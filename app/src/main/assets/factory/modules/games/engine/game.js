@@ -875,17 +875,22 @@
     }
 
     function offlineSheet(report, inbox) {
+      var lines = [];
+      game.currencies.forEach(function (c) {
+        var gain = report.gains[c.id];
+        if (gain !== undefined && !Big.isZero(gain)) lines.push(line(c.title, amountText(gain)));
+      });
+      for (var k in report.extra) {
+        if (!Big.isZero(report.extra[k])) lines.push(line(k, amountText(report.extra[k])));
+      }
+      // Time and multipliers explain the outcome. They are not outcomes by themselves.
+      if (!lines.length && !report.events.length) return null;
       var p = report.plan;
       var t = function (ms) { return Fmt.time(ms / 1000); };
       var rows = [h('h3', {}, 'Пока вас не было — ' + t(p.away))];
       rows.push(note(p.capped ? 'Засчитано ' + t(p.creditedMs) + ' из ' + t(p.away) + ' — потолок можно поднять в настройках игры'
         : 'Засчитано ' + t(p.creditedMs) + ' из ' + t(p.capMs)));
       if (p.efficiency < 1) rows.push(note('Доля офлайн-дохода ' + Fmt.pct(p.efficiency)));
-      var lines = [];
-      game.currencies.forEach(function (c) {
-        if (report.gains[c.id]) lines.push(line(c.title, amountText(report.gains[c.id])));
-      });
-      for (var k in report.extra) lines.push(line(k, amountText(report.extra[k])));
       report.multiplied.forEach(function (m) {
         var trip = m.kinds.indexOf('passenger') >= 0;
         var walk = m.kinds.indexOf('steps') >= 0;
@@ -900,7 +905,6 @@
         });
         lines = lines.concat(moveLines(inbox.moves));
       }
-      if (!lines.length) lines.push(note('Ничего не накопилось.'));
       rows.push(h('div', { class: 'g-lines' }, lines));
       var decl = game.links && game.links.steps && Core.find(game.links.steps.spend, 'double-offline');
       var positive = game.currencies.filter(function (c) { return report.gains[c.id] && Big.gt(report.gains[c.id], 0); });
@@ -944,8 +948,8 @@
       resuming = (async function () {
         var report = await catchUp();
         var inbox = await pullInbox(true);
-        if (report && !report.plan.silent) offlineSheet(report, inbox);
-        else if (inbox) announce(inbox);
+        var shown = report && !report.plan.silent && offlineSheet(report, inbox);
+        if (!shown && inbox) announce(inbox);
         if (report || inbox) save('offline');
         return report;
       })().finally(function () { resuming = null; });

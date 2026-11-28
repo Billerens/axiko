@@ -87,6 +87,9 @@ two different implementations.
 ## Saves, migration and reset
 
 The engine owns persistence, sequence numbers, backups, offline reconciliation and prestige.
+After `offline.minSec`, the offline summary appears when catch-up changes a declared
+currency, returns a nonzero extra result, or reports a game event. Link multipliers
+alone do not open the summary. Inbox rewards can also announce themselves separately.
 Change state through `g.act(fn,options?)`; use `{now:true,reason,keep}` for an important action
 that must be saved immediately, or `g.saveNow(reason?,keep?)`. Ordinary actions are debounced
 with a maximum delay and mirrored to browser storage. Do not bypass the sequence check or replace

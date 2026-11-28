@@ -160,6 +160,16 @@ exports['сохранение переживает перезагрузку'] = 
 
 exports['сводка «Пока вас не было» после пропуска'] = function (t) {
   var page = openGame(t);
+  var empty = page.eval('(async function(){__game.act(function(s){s.run.forges=0});' +
+    'var off=__game.on("offline",function(r){r.extra.zero=Big.ZERO;r.multiplied.push({ms:60000,mult:2,kinds:["passenger"]})});' +
+    'try{var r=await __game.debug.offline(3);return {r:r,shown:!!document.querySelector("#g-offline-take")}}finally{off()}})()', 0);
+  t.ok(empty && empty.r && !empty.r.silent && empty.r.gains === 0, 'нужен длительный пропуск без дохода: ' + JSON.stringify(empty));
+  t.ok(!empty.shown, 'открылась пустая сводка');
+  var event = page.eval('(async function(){' +
+    'var off=__game.on("offline",function(r){r.events.push("Игровое событие без дохода")});' +
+    'try{await __game.debug.offline(3);return document.querySelector(".g-lines").textContent}finally{off()}})()', 0);
+  t.ok(event && event.indexOf('Игровое событие без дохода') >= 0, 'событие без валюты не попало в сводку');
+  page.click('#g-offline-take');
   var r = page.eval('(async function(){__game.act(function(s){s.run.forges=3});var r=await __game.debug.offline(3);' +
     'var h=[].slice.call(document.querySelectorAll("h3")).map(function(x){return x.textContent});return {r:r,h:h,sparks:String(__game.state.run.sparks)}})()', 0);
   t.ok(r && r.r && !r.r.silent, 'пропуск не засчитан: ' + JSON.stringify(r));
