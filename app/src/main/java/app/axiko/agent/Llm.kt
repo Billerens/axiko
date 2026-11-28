@@ -28,6 +28,7 @@ object Llm {
         val reasoning: JSONArray? = null,
         /** Tokens (and money, when the provider tells) this answer cost. */
         val usage: JSONObject? = null,
+        val finishReason: String? = null,
     )
 
     val client: OkHttpClient = OkHttpClient.Builder()
@@ -190,7 +191,7 @@ object Llm {
         val calls = indexes.sorted().map { index ->
             toolCall(index, ids[index].orEmpty(), names[index]?.toString().orEmpty(), arguments[index]?.toString().orEmpty())
         }
-        return Reply(text.toString(), uniqueCalls(calls), if (reasoning.isEmpty()) null else JSONArray(reasoning), usage)
+        return Reply(text.toString(), uniqueCalls(calls), if (reasoning.isEmpty()) null else JSONArray(reasoning), usage, finishReason)
     }
 
     /** A plain (not streamed) response read into a [Reply]. */
@@ -212,7 +213,7 @@ object Llm {
             toolCall(i, part.optString("id"), function.optString("name"), function.optString("arguments"))
         }
         val text = if (message.isNull("content")) "" else message.optString("content")
-        return Reply(text, uniqueCalls(calls), message.optJSONArray("reasoning_details"), parsed.optJSONObject("usage"))
+        return Reply(text, uniqueCalls(calls), message.optJSONArray("reasoning_details"), parsed.optJSONObject("usage"), choice.optString("finish_reason"))
     }
 
     private fun incompleteToolCall() = LlmError("Ответ модели содержит незавершённый вызов инструмента", retryable = true)

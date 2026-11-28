@@ -15,6 +15,7 @@ import app.axiko.agent.Agent
 import app.axiko.agent.ChatCommands
 import app.axiko.agent.ChatParticipants
 import app.axiko.agent.ChatSearch
+import app.axiko.agent.ChatWork
 import app.axiko.agent.Inbox
 import app.axiko.agent.Usage
 import app.axiko.agent.Llm
@@ -57,7 +58,7 @@ object Native {
         "vibrate.pattern", "app.visible", "speech.stream", "speech.partial", "transcribe.segments", "speech.render",
         "theme.decor", "widget.image", "home.cards", "usage", "store.v1", "button.face", "launcher.icon",
         "launcher.icons", "ui.scale", "store.adopt", "ui.probe", "bubble.looks", "store.pages", "store.kinds", "store.mods", "store.carry", "store.share", "secrets.sealed",
-        "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search",
+        "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -98,6 +99,8 @@ object Native {
         "chat.commands.manageGlobal" -> ChatCommands.manage(args).also {
             Pages.broadcast("chat.commands.changed", it.toString())
         }
+        "chat.work.state", "chat.work.goal", "chat.work.summarize", "chat.work.compact", "chat.work.tasks", "chat.work.task.retry" ->
+            ChatWork.call(method.removePrefix("chat.work."), tail(args, 2), Agent.chat(args.getString(0), text(args, 1)))
         "chat.cards.list" -> Agent.chat(args.getString(0), text(args, 1)).cards(text(args, 2))
         "chat.cards.action" -> Agent.chat(args.getString(0), text(args, 1))
             .cardAction(args.getString(2), args.optJSONObject(3) ?: JSONObject())

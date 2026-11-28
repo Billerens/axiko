@@ -15,7 +15,9 @@ import java.io.File
  * taken up again instead of being silently lost.
  */
 object Tasks {
-    class Entry(
+    internal data class Scope(val agent: String, val thread: String, val persistent: Boolean)
+
+    class Entry internal constructor(
         val key: String,
         val agent: String,
         val thread: String,
@@ -23,6 +25,11 @@ object Tasks {
         /** The task this one is a part of, for work handed out by another. */
         val parent: String?,
         val started: Long = System.currentTimeMillis(),
+        internal val scope: Scope,
+        internal val root: String = key,
+        internal val depth: Int = 0,
+        internal val replay: String? = null,
+        internal val retryOf: String? = null,
     ) {
         @Volatile var step = 0
         @Volatile var note = ""
@@ -59,6 +66,9 @@ object Tasks {
             .put("key", key).put("agent", agent).put("thread", thread).put("title", title).put("parent", parent ?: JSONObject.NULL)
             .put("started", started).put("ended", ended).put("step", step).put("note", note).put("state", state).put("result", result)
             .put("costs", synchronized(costs) { JSONObject(costs.toString()) })
+
+        internal fun stored(): JSONObject = json().put("scopeAgent", scope.agent).put("scopeThread", scope.thread)
+            .put("root", root).put("depth", depth).put("replay", replay).put("retryOf", retryOf)
     }
 
     const val RUNNING = "run"
@@ -66,58 +76,92 @@ object Tasks {
     const val STOPPED = "stopped"
     const val FAILED = "error"
     const val INTERRUPTED = "interrupted"
-    private const val KEEP = 40
 
+    private val journal = TaskJournal({ File(Workspace.state, "tasks.json") }) { Pages.broadcast("tasks", "null") }
+
+    internal fun begin(agent: String, thread: String, title: String, parent: Entry?,
+                       scope: Scope, replay: String?) = journal.begin(agent, thread, title, parent, scope, replay)
+    fun progress(task: Entry, step: Int, note: String) = journal.progress(task, step, note)
+    fun end(task: Entry, state: String, result: String) = journal.end(task, state, result)
+    fun list(): JSONArray = journal.list()
+    fun interrupted(): List<Entry> = journal.interrupted()
+    fun forget(key: String) = journal.forget(key)
+    internal fun forgetThread(agent: String, thread: String) = journal.forgetThread(agent, thread)
+    internal fun inChat(scope: Scope, idle: Boolean): JSONArray = journal.inChat(scope, idle)
+    internal fun retry(scope: Scope, key: String): Entry? = journal.retry(scope, key)
+}
+
+/** Keeps the task tree and saves only the rows associated with durable work. */
+internal class TaskJournal(private val file: () -> File, private val changed: () -> Unit = {}) {
     private val live = LinkedHashMap<String, Entry>()
     private val recent = ArrayList<Entry>()
     private var loaded = false
 
-    private val file: File get() = File(Workspace.state, "tasks.json")
-
-    private fun entry(saved: JSONObject): Entry = Entry(
-        saved.getString("key"), saved.getString("agent"), saved.optString("thread"), saved.optString("title"),
-        saved.optString("parent").takeIf { it.isNotEmpty() && it != "null" }, saved.optLong("started"),
-    ).apply {
-        step = saved.optInt("step")
-        note = saved.optString("note")
-        state = saved.optString("state", DONE)
-        ended = saved.optLong("ended")
-        result = saved.optString("result")
-        saved.optJSONObject("costs")?.let { stored -> stored.keys().forEach { costs.put(it, stored.get(it)) } }
+    private fun read(saved: JSONObject): Entry? {
+        fun optional(key: String): String? = (saved.opt(key) as? String)?.takeIf(String::isNotBlank)
+        val parent = optional("parent")
+        // Old journals never retained child reports and stored no owning chat for live children.
+        if (parent != null && !saved.has("scopeThread")) return null
+        val key = saved.getString("key")
+        val agent = saved.getString("agent")
+        val thread = saved.optString("thread")
+        return Entry(key, agent, thread, saved.optString("title"), parent, saved.optLong("started"),
+            Scope(saved.optString("scopeAgent", agent), saved.optString("scopeThread", thread), true),
+            saved.optString("root", key), saved.optInt("depth"),
+            optional("replay"), optional("retryOf")).apply {
+            step = saved.optInt("step")
+            note = saved.optString("note")
+            state = saved.optString("state", Tasks.DONE)
+            ended = saved.optLong("ended")
+            result = saved.optString("result")
+            saved.optJSONObject("costs")?.let { stored -> stored.keys().forEach { costs.put(it, stored.get(it)) } }
+        }
     }
 
     /** Reads what was saved. Whatever was still running then did not finish: the app was killed under it. */
     private fun load() {
         if (loaded) return
         loaded = true
-        val saved = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return
+        val saved = runCatching { JSONObject(file().readText()) }.getOrNull() ?: return
         val all = saved.optJSONArray("tasks") ?: return
         for (i in 0 until all.length()) {
-            val task = entry(all.getJSONObject(i))
-            if (task.state == RUNNING) {
-                task.state = INTERRUPTED
+            val task = runCatching { read(all.getJSONObject(i)) }.getOrNull() ?: continue
+            if (task.state == Tasks.RUNNING) {
+                task.state = Tasks.INTERRUPTED
                 task.ended = saved.optLong("saved", task.started)
             }
-            // Parts of an interrupted task are of no use on their own.
-            if (task.state == INTERRUPTED && task.parent != null) continue
             recent.add(task)
         }
+        trim()
     }
 
     private fun save() {
         val all = JSONArray()
-        (live.values + recent).forEach { all.put(it.json()) }
-        runCatching { file.writeText(JSONObject().put("saved", System.currentTimeMillis()).put("tasks", all).toString()) }
+        (live.values + recent).filter { it.scope.persistent }.forEach { all.put(it.stored()) }
+        runCatching { writeChatState(file(), JSONObject().put("saved", System.currentTimeMillis()).put("tasks", all)) }
     }
 
-    private fun changed() = Pages.broadcast("tasks", "null")
+    private fun trim() {
+        var roots = 0
+        var children = 0
+        recent.removeAll { if (it.parent == null) ++roots > KEEP_ROOTS else ++children > KEEP_CHILDREN }
+        val rootKeys = (live.values + recent).filter { it.parent == null }.mapTo(HashSet()) { it.key }
+        recent.removeAll { it.parent != null && it.root !in rootKeys }
+    }
+
+    private fun freshKey() = "t" + java.util.UUID.randomUUID().toString()
 
     @Synchronized
-    fun begin(agent: String, thread: String, title: String, parent: Entry? = null): Entry {
+    fun begin(agent: String, thread: String, title: String, parent: Entry?, scope: Scope, replay: String?): Entry {
         load()
-        val task = Entry("t" + System.nanoTime(), agent, thread, title.lineSequence().firstOrNull().orEmpty().take(120), parent?.key)
-        // A chat taken up again is no longer an interrupted one.
-        if (parent == null) recent.removeAll { it.state == INTERRUPTED && it.agent == agent && it.thread == thread }
+        val key = freshKey()
+        val task = Entry(key, agent, thread, title.lineSequence().firstOrNull().orEmpty().take(120), parent?.key,
+            scope = scope, root = parent?.root ?: key, depth = (parent?.depth ?: -1) + 1,
+            replay = replay?.takeIf { parent != null && it.length <= MAX_REPLAY })
+        // Resuming moves the former root out of the global interrupted list and keeps its reports.
+        if (parent == null) recent.filter {
+            it.parent == null && it.scope == scope && it.state == Tasks.INTERRUPTED
+        }.forEach { it.state = Tasks.STOPPED }
         live[task.key] = task
         save()
         changed()
@@ -133,41 +177,100 @@ object Tasks {
     @Synchronized
     fun end(task: Entry, state: String, result: String) {
         task.state = state
-        task.result = result.take(400)
+        task.result = result.take(if (task.parent == null) 400 else MAX_REPORT)
         task.ended = System.currentTimeMillis()
-        live.remove(task.key)
-        // The parts of a task are kept only while it runs: the task's own result says the rest.
-        if (task.parent == null) {
-            recent.add(0, task)
-            while (recent.size > KEEP) recent.removeAt(recent.size - 1)
-        }
+        if (live.remove(task.key) == null) return
+        recent.add(0, task)
+        trim()
         save()
         changed()
     }
+
+    @Synchronized
+    fun retry(scope: Scope, key: String): Entry? {
+        load()
+        val failed = recent.firstOrNull { it.key == key && it.scope == scope && retryable(it) } ?: return null
+        if ((live.values + recent).any { it.retryOf == key && it.state != Tasks.STOPPED }) return null
+        val retry = Entry(freshKey(), failed.agent, failed.thread, failed.title, failed.parent,
+            scope = scope, root = failed.root, depth = failed.depth, replay = failed.replay, retryOf = failed.key)
+        live[retry.key] = retry
+        save()
+        changed()
+        return retry
+    }
+
+    @Synchronized
+    fun inChat(scope: Scope, idle: Boolean): JSONArray {
+        load()
+        val entries = (live.values + recent).filter { it.scope == scope }
+        val superseded = entries.filter { it.state != Tasks.STOPPED }.mapNotNullTo(HashSet()) { it.retryOf }
+        val children = entries.groupBy { it.parent }
+        val out = JSONArray()
+        val visited = HashSet<String>()
+        fun add(task: Entry, depth: Int) {
+            if (!visited.add(task.key)) return
+            out.put(task.json().put("depth", depth).put("retryOf", task.retryOf)
+                .put("canRetry", idle && retryable(task) && task.key !in superseded))
+            children[task.key].orEmpty().sortedBy { it.started }.forEach { add(it, depth + 1) }
+        }
+        children[null].orEmpty().sortedWith(compareByDescending<Entry> { it.state == Tasks.RUNNING }.thenByDescending { it.started })
+            .forEach { add(it, 0) }
+        entries.filter { it.key !in visited }.forEach { add(it, it.depth) }
+        return out
+    }
+
+    private fun retryable(task: Entry) = task.replay != null && task.parent != null &&
+        (task.state == Tasks.FAILED || task.state == Tasks.INTERRUPTED)
 
     /** Running first (parts right after their task), then the interrupted and the recent ones. */
     @Synchronized
     fun list(): JSONArray {
         load()
         val out = JSONArray()
-        live.values.filter { it.parent == null }.forEach { task ->
+        val children = live.values.groupBy { it.parent }
+        fun add(task: Entry) {
             out.put(task.json())
-            live.values.filter { it.parent == task.key }.forEach { out.put(it.json()) }
+            children[task.key].orEmpty().forEach(::add)
         }
-        recent.forEach { out.put(it.json()) }
+        live.values.filter { it.parent == null || !live.containsKey(it.parent) }.forEach(::add)
+        recent.filter { it.parent == null }.forEach { out.put(it.json()) }
         return out
     }
 
     @Synchronized
     fun interrupted(): List<Entry> {
         load()
-        return recent.filter { it.state == INTERRUPTED }
+        return recent.filter { it.parent == null && it.state == Tasks.INTERRUPTED }
     }
 
     @Synchronized
     fun forget(key: String) {
         load()
-        if (recent.removeAll { it.key == key || key == "*" && it.state != INTERRUPTED }) save()
+        val removedRoots = recent.filter { it.parent == null && (it.key == key || key == "*" && it.state != Tasks.INTERRUPTED) }
+            .mapTo(HashSet()) { it.key }
+        if (recent.removeAll { it.key == key || it.root in removedRoots }) save()
         changed()
     }
+
+    @Synchronized
+    fun forgetThread(agent: String, thread: String) {
+        load()
+        val scope = Scope(agent, thread, true)
+        val running = live.values.removeAll { it.scope == scope }
+        val completed = recent.removeAll { it.scope == scope }
+        if (running || completed) {
+            save()
+            changed()
+        }
+    }
+
+    private companion object {
+        const val KEEP_ROOTS = 40
+        const val KEEP_CHILDREN = 160
+        const val MAX_REPLAY = 32_000
+        const val MAX_REPORT = 16_000
+    }
 }
+
+private typealias Entry = Tasks.Entry
+private typealias Scope = Tasks.Scope

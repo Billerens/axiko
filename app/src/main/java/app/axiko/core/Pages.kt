@@ -92,7 +92,7 @@ object Pages {
         // work. Screens nobody sees would only queue them up and choke on them when seen again,
         // so out of sight these are not sent: a chat reads the conversation anew when it is shown.
         if (event == "agent" && !MainActivity.shown && STREAMED.any { json.startsWith(it) }) return
-        val shared = event == "theme" || event == "mascot" || event == "modules" || event == "chat.commands.changed"
+        val shared = event == "theme" || event == "mascot" || event == "modules" || event == "chat.commands.changed" || event == "tasks"
         main.post { bridges.filter { it.name != "assistant" || shared }.forEach { it.push(message) } }
     }
 

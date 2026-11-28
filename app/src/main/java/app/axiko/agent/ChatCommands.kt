@@ -25,6 +25,7 @@ internal object ChatCommands {
 
     fun manage(args: JSONArray): JSONObject = registry.manage(
         args.getString(0), args.getBoolean(1), if (args.isNull(2)) null else args.optString(2).takeIf { it.isNotBlank() },
+        args.opt(3) as? String,
     )
 
     fun call(operation: String, args: JSONArray, chat: Conversation): Any? {
@@ -46,6 +47,7 @@ internal object ChatCommands {
     private fun suggest(name: String, query: String, chat: Conversation): JSONArray {
         if (!registry.available(name)) return JSONArray()
         val term = query.take(160).trim()
+        if (!registry.factoryEnabled(name)) return registry.suggest(name, term)
         val items = when (name) {
             "help" -> objects(registry.list()).filter {
                 it.optBoolean("enabled") && it.optBoolean("available", true) &&
@@ -62,6 +64,12 @@ internal object ChatCommands {
             "chats" -> chats(term)
             "note" -> sequenceOf("Итоги этой сессии", "План следующих шагов", "Список задач")
                 .map(I18n::t).filter { it.contains(term, ignoreCase = true) }.map { CommandSuggestion(it, it).json() }
+            "summarize" -> sequenceOf("Решения и договорённости", "Открытые вопросы", "Следующие шаги")
+                .map(I18n::t).filter { it.contains(term, ignoreCase = true) }.map { CommandSuggestion(it, it).json() }
+            "goal" -> sequenceOf("status" to "Посмотреть цель", "pause" to "Поставить работу на паузу",
+                "resume" to "Продолжить работу", "clear" to "Убрать цель")
+                .filter { (action, description) -> action.startsWith(term, true) || I18n.t(description).contains(term, true) }
+                .map { (action, description) -> CommandSuggestion(action, action, description).json() }
             else -> return registry.suggest(name, term)
         }
         return JSONArray(items.take(12).toList())
@@ -134,7 +142,7 @@ internal class ChatCommandRegistry(
             }
 
         val model: Boolean
-            get() = prompt != null || name == "note"
+            get() = prompt != null || name in setOf("note", "summarize", "compact", "goal")
 
         fun metadata(): JSONObject = JSONObject()
             .put("name", name).put("description", description).put("argument", argument)
@@ -155,9 +163,13 @@ internal class ChatCommandRegistry(
     @Synchronized
     fun available(name: String): Boolean {
         val state = readable()
-        if (name in RESERVED) return state.optJSONObject("disabledBuiltins")?.optBoolean(name) != true
+        if (name in RESERVED && state.optJSONObject("disabledBuiltins")?.optBoolean(name) != true) return true
         return entries(state).any { it.name == name && it.enabled && it.reason == null }
     }
+
+    @Synchronized
+    fun factoryEnabled(name: String): Boolean =
+        name in RESERVED && readable().optJSONObject("disabledBuiltins")?.optBoolean(name) != true
 
     @Synchronized
     fun suggest(name: String, query: String): JSONArray {
@@ -171,6 +183,7 @@ internal class ChatCommandRegistry(
     @Synchronized
     fun register(args: JSONObject, agentId: String): JSONObject {
         val entry = promptEntry(args, Source.AGENT, agent = agentId)
+        require(entry.name !in RESERVED) { "Это имя зарезервировано заводской командой" }
         val state = read()
         val custom = customEntries(state)
         val existing = custom.firstOrNull { it.name == entry.name }
@@ -184,10 +197,11 @@ internal class ChatCommandRegistry(
     }
 
     @Synchronized
-    fun manage(name: String, enabled: Boolean, module: String? = null): JSONObject {
+    fun manage(name: String, enabled: Boolean, module: String? = null, source: String? = null): JSONObject {
         val state = read()
         val matching = entries(state).filter { it.name == normalizeName(name) }
-        val entry = if (module == null) matching.firstOrNull { it.module == null } ?: matching.singleOrNull()
+        val entry = if (source != null) matching.firstOrNull { it.source.key == source && it.module == module }
+        else if (module == null) matching.firstOrNull { it.module == null } ?: matching.singleOrNull()
         else matching.firstOrNull { it.module == module }
         requireNotNull(entry) { "Команда не найдена" }
         when (entry.source) {
@@ -197,7 +211,7 @@ internal class ChatCommandRegistry(
             })
             Source.MODULE -> configure(state, "disabledModules", entry.module + "/" + entry.name, enabled)
         }
-        return entries(state).first { it.name == entry.name && it.module == entry.module }.metadata()
+        return entries(state).first { it.name == entry.name && it.module == entry.module && it.source == entry.source }.metadata()
     }
 
     private fun configure(state: JSONObject, group: String, key: String, enabled: Boolean) {
@@ -225,8 +239,11 @@ internal class ChatCommandRegistry(
     private fun entries(state: JSONObject): List<Entry> {
         val disabledBuiltins = state.optJSONObject("disabledBuiltins")
         val builtins = BUILTINS.map { it.copy(enabled = disabledBuiltins?.optBoolean(it.name) != true) }
-        val custom = customEntries(state)
-        val customNames = custom.filter { it.enabled }.mapTo(HashSet()) { it.name }
+        val factoryNames = builtins.filter { it.enabled }.mapTo(HashSet()) { it.name }
+        val custom = customEntries(state).map {
+            it.copy(reason = FACTORY_CONFLICT.takeIf { _ -> it.enabled && it.name in factoryNames })
+        }
+        val customNames = custom.filter { it.enabled && it.reason == null }.mapTo(HashSet()) { it.name }
         val disabled = state.optJSONObject("disabledModules")
         val installed = moduleEntries().map {
             it.copy(enabled = disabled?.optBoolean(it.module + "/" + it.name) != true)
@@ -235,6 +252,7 @@ internal class ChatCommandRegistry(
         val checked = installed.map {
             val reason = when {
                 !it.enabled -> null
+                it.name in factoryNames -> FACTORY_CONFLICT
                 it.name in customNames -> "Это имя уже занято локальной командой"
                 (countByName[it.name] ?: 0) > 1 -> "Эту команду объявили несколько модулей"
                 else -> null
@@ -322,7 +340,6 @@ internal class ChatCommandRegistry(
     private fun commandName(value: JSONObject): String {
         val name = normalizeName(string(value, "name", 33).orEmpty())
         require(NAME.matches(name)) { "Имя команды должно содержать латинские буквы, цифры или дефис" }
-        require(name !in RESERVED) { "Это имя зарезервировано заводской командой" }
         return name
     }
 
@@ -341,6 +358,7 @@ internal class ChatCommandRegistry(
         private const val MAX_TEMPLATE = 4_000
         private const val MAX_EXPANDED = 12_000
         private const val MAX_CHOICES = 16
+        private const val FACTORY_CONFLICT = "Это имя занято включённой заводской командой"
         private val NAME = Regex("[a-z][a-z0-9-]{0,31}")
         private val MODULE_NAME = Regex("[a-z0-9][a-z0-9._-]{0,127}")
         private val HTML_EXTENSIONS = setOf("html", "htm")
@@ -361,6 +379,11 @@ internal class ChatCommandRegistry(
             Entry("tools", "Посмотреть инструменты чата", "[инструмент]", suggests = true),
             Entry("context", "Посмотреть размер контекста и историю сжатия"),
             Entry("usage", "Посмотреть расход токенов и стоимость этой сессии"),
+            Entry("summarize", "Собрать сводку разговора", "[акцент]", suggests = true),
+            Entry("compact", "Сжать контекст модели, сохранив историю"),
+            Entry("goal", "Управлять закреплённой целью", "[цель или действие]", suggests = true),
+            Entry("plan", "Посмотреть план работы"),
+            Entry("tasks", "Посмотреть работу агента и субагентов"),
             Entry("note", "Создать заметку с помощью агента", "[тема]", suggests = true),
             Entry("links", "Собрать ссылки из текущей сессии"),
             Entry("files", "Посмотреть файлы из текущей сессии"),
@@ -378,14 +401,16 @@ private data class CommandSuggestion(val value: String, val label: String, val d
 private fun objects(array: JSONArray?): Sequence<JSONObject> =
     if (array == null) emptySequence() else (0 until array.length()).asSequence().mapNotNull(array::optJSONObject)
 
-internal fun writeChatState(file: File, json: JSONObject) {
+internal fun writeChatState(file: File, json: JSONObject) = writeChatState(file, json.toString())
+
+internal fun writeChatState(file: File, json: String, sync: Boolean = true) {
     val dir = requireNotNull(file.parentFile)
     require(dir.isDirectory || dir.mkdirs())
     val temporary = File.createTempFile(file.name, ".tmp", dir)
     try {
         FileOutputStream(temporary).use { output ->
-            output.write(json.toString().toByteArray(Charsets.UTF_8))
-            output.fd.sync()
+            output.write(json.toByteArray(Charsets.UTF_8))
+            if (sync) output.fd.sync()
         }
         try {
             Files.move(temporary.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)

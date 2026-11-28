@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/ui/kit/kit.css">
 <link rel="stylesheet" href="/ui/kit/chat-commands.css">
 <link rel="stylesheet" href="/ui/kit/chat-rich.css">
+<link rel="stylesheet" href="/ui/kit/chat-work.css">
 <style>
   body {
     background: var(--surface);
@@ -622,26 +623,7 @@
     display: inline-flex;
   }
 
-  /* The plan of the work in hand: a line under the header, the steps on a tap. */
-  .planbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 8px 16px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-    color: var(--ink-2);
-    font-size: 13px;
-    text-align: left;
-  }
-
-  .planbar .count {
-    flex: none;
-    color: var(--accent);
-    font-weight: 600;
-  }
+  #chat-work-panel { padding: 3px 8px; border-bottom: 1px solid var(--line); }
 
   .steps {
     display: flex;
@@ -927,7 +909,7 @@
 </header>
 <section id="chat-search-panel" hidden></section>
 <div class="meter" id="meter" hidden><div></div></div>
-<button class="planbar" id="planbar" hidden></button>
+<section class="chat-work-bar" id="chat-work-panel" aria-label="Работа в чате" hidden></section>
 <div class="log" id="log"></div>
 <div class="status" id="status" hidden>
   <span class="spinner"></span>
@@ -969,6 +951,7 @@
 <script src="/ui/kit/kit.js"></script>
 <script src="/ui/kit/chat-commands.js"></script>
 <script src="/ui/kit/chat-rich.js"></script>
+<script src="/ui/kit/chat-work.js"></script>
 <script>
   const h = ui.h;
   const TOOL_NAMES = {
@@ -1024,6 +1007,7 @@
 
   function setBusy(value) {
     busy = value;
+    workPanel?.setState({ busy });
     refreshSend();
     retryButton.disabled = busy || retryPending || !retry.available;
     if (!value) setStatus('');
@@ -1394,7 +1378,7 @@
 
   // ---- the plan of a big piece of work -----------------------------------------------------------
 
-  let planNow = null;
+  let planRequestId = null;
   const STEP_ICON = { todo: 'box', doing: 'right', done: 'check', skipped: 'close' };
 
   function planSteps(plan) {
@@ -1404,27 +1388,11 @@
         h('span', { class: 'grow', 'data-raw': '' }, step.text, step.note && h('div', { class: 'small muted' }, step.note)))));
   }
 
-  /** The line under the header: which step the work is at. Hidden when there is no plan in hand. */
-  function setPlan(plan) {
-    planNow = plan;
-    const bar = document.getElementById('planbar');
-    const steps = plan && plan.state === 'approved' ? plan.steps : [];
-    const left = steps.filter(step => step.status === 'todo' || step.status === 'doing');
-    bar.hidden = !left.length;
-    if (bar.hidden) return;
-    const now = steps.find(step => step.status === 'doing') || left[0];
-    bar.replaceChildren(ui.icon('list'),
-      h('span', { class: 'grow truncate', 'data-raw': '' }, now.text),
-      h('span', { class: 'count' }, ui.raw(ui.t('{} из {}', steps.length - left.length, steps.length))));
-  }
-
-  document.getElementById('planbar').onclick = () => {
-    if (planNow) ui.sheet([h('h3', { 'data-raw': '' }, planNow.title || ui.t('План')), planSteps(planNow)]);
-  };
-
   /** The plan as the agent proposes it: a go-ahead, or what to change. */
   function planRow(event) {
-    if (document.getElementById(event.id)) return;
+    planRequestId = event.id;
+    workPanel?.setState({plan: event.plan, planRequestId});
+    if (!event.id || document.getElementById(event.id)) return;
     const change = h('textarea', { class: 'input', rows: 2, placeholder: 'Что изменить в плане' });
     const decide = async text => {
       const taken = await axiko.native('agent.answer', agentId, threadId, event.id, text);
@@ -1704,7 +1672,13 @@
         break;
       case 'status':
         step = event.step || 1;
-        setStatus(loadingModel ? 'Загружаю модель «' + loadingModel + '» в память' : event.local ? 'Модель читает запрос' : 'Жду ответа модели');
+        if (event.stage === 'task.retry') {
+          setBusy(true);
+          setStatus('Повторяю подзадачу…');
+        } else if (event.stage === 'summarize' || event.stage === 'compact') {
+          setBusy(true);
+          setStatus(event.stage === 'summarize' ? 'Готовлю сводку…' : 'Сжимаю контекст…');
+        } else setStatus(loadingModel ? 'Загружаю модель «' + loadingModel + '» в память' : event.local ? 'Модель читает запрос' : 'Жду ответа модели');
         break;
       case 'thought':
         if (!thought) { setStatus('Размышляет'); mood('thinking'); }
@@ -1720,11 +1694,23 @@
         if (card) card.replaceWith(h('div', { class: 'aside' }, event.taken ? 'Черновик принят: изменения в приложении' : 'Черновик отклонён'));
         break;
       }
-      case 'plan': if (event.id) { planRow(event); mood('plan'); } else setPlan(event.plan); break;
+      case 'goal': workPanel?.setState({ goal: event.goal }); break;
+      case 'plan':
+        if (event.id) { planRow(event); mood('plan'); }
+        else workPanel?.setState({ plan: event.plan, planRequestId });
+        break;
       case 'part': partLine(event); mood('building'); break;
       case 'queue': showQueue(event.items); break;
       case 'model': showModel(event.model); break;
-      case 'asked': { const form = document.getElementById(event.id); if (form) form.remove(); break; }
+      case 'asked': {
+        const form = document.getElementById(event.id);
+        if (form) form.remove();
+        if (event.id === planRequestId) {
+          planRequestId = null;
+          workPanel?.setState({ planRequestId });
+        }
+        break;
+      }
       case 'retry': {
         const state = event.retry;
         if (state.phase === 'waiting' || state.phase === 'failed') {
@@ -1903,11 +1889,12 @@
     written = '';
     thought = null;
     setMeter(0, 0);
-    axiko.native('agent.plan', who, thread).then(value => { if (stillCurrent()) setPlan(value); }).catch(() => {});
     axiko.native('agent.queue', who, thread).then(value => { if (stillCurrent()) showQueue(value); }).catch(() => {});
     axiko.native('agent.model', who, thread).then(value => { if (stillCurrent()) showModel(value); }).catch(() => {});
     refreshRetry();
     log.replaceChildren();
+    planRequestId = null;
+    workPanel?.setState({ planRequestId });
     messageOrdinal = 0;
     if (!history.length) blank(stillCurrent).catch(error => { if (stillCurrent()) failRow(error.message); });
     for (const item of history) {
@@ -1929,6 +1916,7 @@
     }
     foldTools();
     setBusy(running);
+    workPanel?.refresh().catch(() => {});
     toBottom();
   }
 
@@ -1949,8 +1937,11 @@
       clearVoicePreview();
       sessionSearch?.reset();
       slashCommands?.reset();
+      planRequestId = null;
+      workPanel?.reset();
     }
     threadId = selectedThread;
+    workPanel?.allowCreate(Boolean(threadId));
     participantsButton.disabled = !selectedThread;
     const version = agentEventsVersion;
     const [history, running] = await Promise.all([
@@ -2587,6 +2578,17 @@
       Number(node.dataset.chatMessage) === item.index && node.classList.contains(item.role === 'user' ? 'me' : 'it')),
   });
 
+  const workPanel = window.ChatWork?.mount({
+    container: document.getElementById('chat-work-panel'), createVisible: false,
+    current: () => agentId + '/' + threadId,
+    request: (method, ...args) => axiko.native('chat.work.' + method, agentId, threadId, ...args,
+      ...(method === 'goal' && browserVoice ? [browserVoice] : [])),
+    present: commandSheet,
+    decidePlan: (id, text) => axiko.native('agent.answer', agentId, threadId, id, text),
+    error: error => ui.toast(error),
+    compacted: () => load().catch(error => ui.toast(error.message)),
+  });
+
   const slashCommands = window.ChatCommands?.mount({
     input, container: document.getElementById('chat-command-menu'), request: command,
     current: () => agentId + '/' + threadId, error: error => ui.toast(error),
@@ -2621,6 +2623,7 @@
       tools: commandTools,
       context: commandContext,
       usage: commandUsage,
+      ...workPanel?.commands,
       note: topic => topic ? submit(ui.t('Изучи тему и подготовь содержательную заметку Markdown. Если нужна дополнительная информация, сначала уточни её у меня. Покажи готовую заметку карточкой через chat_present с типом note. Тема: {}', topic)) : ChatRich.open('note', cardActions()),
       links: () => ChatRich.open('links', cardActions()), files: () => ChatRich.open('files', cardActions()),
       custom: async (argument, entry) => {
@@ -2820,6 +2823,7 @@
 
 
   axiko.on('agent', onAgent);
+  axiko.on('tasks', () => workPanel?.refreshTasks());
   axiko.on('chat.commands.changed', () => slashCommands?.invalidate());
   axiko.on('modules', () => slashCommands?.invalidate());
   axiko.on('chat.agent', id => switchTo(id));

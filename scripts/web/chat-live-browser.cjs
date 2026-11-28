@@ -35,7 +35,8 @@ const audioWave = (() => {
   return data;
 })();
 function resetPhone() {
-  Object.assign(phone, { streams: new Set(), dead: new Set(), opened: 0, refuse: 0, current: 't1', threads: { t1: [] }, busy: {}, sent: [], stopped: 0, audio: [], phoneAudio: [] });
+  Object.assign(phone, { streams: new Set(), dead: new Set(), opened: 0, refuse: 0, current: 't1', threads: { t1: [] }, busy: {}, sent: [], stopped: 0, audio: [], phoneAudio: [],
+    work: { goal: null, plan: null, planRequestId: null, busy: false }, taskRetry: [], tasks: [] });
 }
 function write(line) {
   for (const res of phone.streams) if (!phone.dead.has(res)) res.write(line);
@@ -89,12 +90,41 @@ function native(method, args) {
     }
     case 'agent.stop': phone.stopped++; return true;
     case 'agent.queue': return [];
+    case 'agent.answer': {
+      assert.equal(args[2], phone.work.planRequestId);
+      const id = phone.work.planRequestId;
+      phone.work.planRequestId = null;
+      phone.work.plan.state = 'approved';
+      phone.work.plan.steps[0].status = 'doing';
+      agentEvent(args[1], { type: 'asked', id });
+      agentEvent(args[1], { type: 'plan', plan: phone.work.plan });
+      return true;
+    }
+    case 'chat.work.state': return phone.work;
+    case 'chat.work.goal': {
+      const action = args[2], fields = args[3];
+      const current = phone.work.goal;
+      if (action === 'set') phone.work.goal = { ...fields, status: 'active', progress: 'Открыт черновик.', running: true };
+      if (action === 'edit') phone.work.goal = { ...current, ...fields };
+      if (action === 'pause') phone.work.goal = { ...current, status: 'paused', running: false };
+      if (action === 'resume') phone.work.goal = { ...current, status: 'active', running: true };
+      if (action === 'clear') phone.work.goal = null;
+      return phone.work;
+    }
+    case 'chat.work.summarize': return { text: '**Сводка** ' + args[2] };
+    case 'chat.work.compact': return { compacted: true };
+    case 'chat.work.tasks': return phone.tasks;
+    case 'chat.work.task.retry':
+      phone.taskRetry.push(args[2]);
+      phone.tasks = phone.tasks.map(task => task.key === args[2] ? { ...task, canRetry: false, state: 'run' } : task);
+      return true;
     case 'chat.commands.list': return [
       { name: 'find', argument: '[текст]', builtin: true, enabled: true, available: true },
       { name: 'help', argument: '[команда]', description: 'Справка по командам', suggestions: true, builtin: true, enabled: true, available: true },
       { name: 'tools', argument: '[инструмент]', description: 'Посмотреть инструменты чата', suggestions: true, builtin: true, enabled: true, available: true },
       { name: 'new', description: 'Начать новую сессию', builtin: true, enabled: true, available: true },
       { name: 'note', argument: '[тема]', description: 'Создать заметку', builtin: true, enabled: true, available: true },
+      ...['goal', 'plan', 'tasks', 'summarize', 'compact'].map(name => ({ name, builtin: true, enabled: true })),
       { name: 'sample', description: 'Команда модуля', builtin: false, enabled: true, available: true },
     ];
     case 'chat.commands.suggest':
@@ -213,6 +243,74 @@ async function waitForAudio(frame) {
 }
 
 const scenarios = {
+  async persistentGoalAndPlan(page) {
+    const frame = await chat(page);
+    const panel = frame.locator('#chat-work-panel');
+    const view = kind => frame.locator('[data-work-view="' + kind + '"]');
+    const close = () => frame.locator('.sheet-back').click({ position: { x: 2, y: 2 } });
+    await panel.getByText('Задать цель').click();
+    await view('goal-edit').locator('[name=objective]').fill('Подготовить отчёт');
+    await view('goal-edit').locator('[name=criterion]').fill('В отчёте три раздела');
+    await view('goal-edit').getByText('Сохранить и начать').click();
+    await view('goal').getByText('В отчёте три раздела').waitFor();
+    assert.equal(await view('goal').getByText('Открыт черновик.').count(), 1);
+    await close();
+    assert.equal(await panel.locator('[data-work-item=goal]').getByText('Подготовить отчёт').count(), 1);
+    await panel.getByRole('button', { name: 'Приостановить цель' }).click();
+    await panel.getByText('На паузе').waitFor();
+    await panel.locator('[data-work-item=goal] .chat-work-open').click();
+    await view('goal').getByText('Изменить цель').click();
+    await view('goal-edit').locator('[name=criterion]').fill('В отчёте четыре раздела');
+    await view('goal-edit').getByText('Сохранить цель', { exact: true }).click();
+    await view('goal').getByText('В отчёте четыре раздела').waitFor();
+    assert.equal(phone.work.goal.status, 'paused');
+    await close();
+    await panel.getByRole('button', { name: 'Продолжить цель' }).click();
+    await panel.getByRole('button', { name: 'Приостановить цель' }).waitFor();
+    phone.work.goal.running = false;
+    agentEvent('t1', { type: 'goal', goal: phone.work.goal });
+    await panel.getByRole('button', { name: 'Продолжить цель' }).click();
+    await panel.getByRole('button', { name: 'Приостановить цель' }).waitFor();
+
+    phone.work.planRequestId = 'plan-test';
+    phone.work.plan = { title: 'План отчёта', state: 'proposed', steps: [
+      { text: 'Подготовить исходные данные', status: 'todo' }, { text: 'Написать выводы', status: 'todo' },
+    ] };
+    agentEvent('t1', { type: 'plan', id: phone.work.planRequestId, plan: phone.work.plan });
+    await panel.locator('[data-work-item=plan] .chat-work-open').click();
+    await view('plan').getByText('Принять план').click();
+    await view('plan').locator('[aria-current=step]').getByText('Подготовить исходные данные').waitFor();
+    await close();
+    await panel.getByText('Подготовить исходные данные').waitFor();
+
+    await ask(frame, '/summarize выводы');
+    await view('summarize').getByText('Сводка', { exact: true }).waitFor();
+    assert.match(await view('summarize').textContent(), /выводы/);
+    await close();
+    await ask(frame, '/compact');
+    await view('compact').getByText('Контекст сжат. История чата сохранена.').waitFor();
+    await close();
+
+    phone.tasks = [
+      { key: 'test-root', title: 'Общий результат', agent: 'axiko', state: 'done' },
+      { key: 'test-leaf', parent: 'test-root', title: 'Анализ данных', agent: 'nora', state: 'error', result: 'Не получен файл', canRetry: true },
+    ];
+    await panel.locator('[data-work-item=plan] .chat-work-open').click();
+    await view('plan').getByText('Задачи чата').click();
+    await view('tasks').getByText('Не получен файл').waitFor();
+    assert.equal(await view('tasks').locator('li ul li').getByText('Анализ данных').count(), 1);
+    await view('tasks').getByText('Повторить подзадачу').click();
+    await view('tasks').getByText('В работе').waitFor();
+    assert.deepEqual(phone.taskRetry, ['test-leaf']);
+    await close();
+
+    await ask(frame, '/goal clear');
+    await view('goal-clear').getByRole('button', { name: 'Снять цель' }).click();
+    await panel.getByText('Задать цель').waitFor();
+    assert.equal(await panel.locator('[data-work-item=plan]').count(), 1);
+    assert.deepEqual(phone.sent, []);
+  },
+
   async commandsAndSessionSearch(page) {
     const frame = await chat(page);
     const input = frame.locator('#input');

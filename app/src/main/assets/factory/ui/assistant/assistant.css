@@ -26,9 +26,15 @@
 
 [data-assistant-touch] { pointer-events: auto; }
 
-.assistant-bubbles, .assistant-drawer, .assistant-actions, .assistant-error {
+.assistant-bubbles, .assistant-drawer, .assistant-actions, .assistant-error, .assistant-work-panel {
   width: min(100%, 34rem);
 }
+
+.assistant-work-panel .chat-work-item, .assistant-work-panel .chat-work-add {
+  background: var(--assistant-glass);
+}
+.assistant-work-panel .chat-work-add { padding-inline: 10px; }
+.assistant-work-panel .chat-work-item { flex-basis: 11rem; }
 
 .assistant-bubbles {
   flex: 0 1 auto;

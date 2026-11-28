@@ -52,8 +52,8 @@ async function main() {
       const switchTo = (thread, next) => {
         drafts.set(state.thread, { title: state.messages[0]?.text || 'Current conversation', messages: state.messages,
           agent: state.agent, agentTitle: state.agentTitle, draft: state.draft, draftRevision: state.draftRevision,
-          draftAudioRevision: state.draftAudioRevision, saved: state.saved });
-        Object.assign(state, { agent: 'axiko', agentTitle: 'Axiko' }, next, { thread, busy: false, reply: '', work: '',
+          draftAudioRevision: state.draftAudioRevision, saved: state.saved, goal: state.goal, plan: state.plan });
+        Object.assign(state, { agent: 'axiko', agentTitle: 'Axiko', goal: null, plan: null, question: null }, next, { thread, busy: false, reply: '', work: '',
           audio: { active: false, state: 'off' }, conversation: false, retry: { phase: 'idle', available: false },
           attachmentsPicking: false, attachments: [] });
         push();
@@ -87,6 +87,23 @@ async function main() {
           if (method === 'assistant.status' || method === 'assistant.ready') return structuredClone(state);
           if (method === 'assistant.hitAreas') return true;
 
+          if (method === 'assistant.work.goal') {
+            const [action, value] = args;
+            if (action === 'set') state.goal = { ...value, status: 'active', progress: 'First checkpoint', running: true };
+            if (action === 'edit') state.goal = { ...state.goal, ...value };
+            if (action === 'pause') Object.assign(state.goal, { status: 'paused', running: false });
+            if (action === 'resume') Object.assign(state.goal, { status: 'active', running: true });
+            if (action === 'clear') state.goal = null;
+            push();
+            return { goal: structuredClone(state.goal), plan: structuredClone(state.plan), busy: state.busy };
+          }
+          if (method === 'assistant.work.tasks') return state.workItems || [];
+          if (method === 'assistant.work.task.retry') {
+            state.workItems = state.workItems.map(item => item.key === args[0] ? { ...item, state: 'run', canRetry: false } : item);
+            push();
+            return true;
+          }
+
           if (method === 'assistant.commands.list') return [
             { name: 'new', description: 'Start a new session', enabled: true, builtin: true },
             { name: 'note', description: 'Draft a note', argument: '[topic]', enabled: true, builtin: true },
@@ -94,6 +111,7 @@ async function main() {
             { name: 'find', description: 'Search this conversation', argument: '[text]', enabled: true, builtin: true },
             { name: 'links', description: 'Inspect links', enabled: true, builtin: true },
             { name: 'chats', description: 'Open a session', argument: '[query]', suggestions: true, enabled: true, builtin: true },
+            ...['goal', 'plan', 'tasks', 'summarize', 'compact'].map(name => ({ name, builtin: true, enabled: true })),
           ];
           if (method === 'assistant.commands.suggest') {
             if (args[0] === 'tools') return [{ value: 'chat_present', label: 'chat_present' }];
@@ -602,6 +620,46 @@ async function main() {
     await page.waitForFunction(() => window.fixture.state.thread === 'creatine-thread');
     await log.getByText('Notes from Nora', { exact: true }).waitFor();
 
+    const work = page.locator('#assistant-work-panel');
+    const workView = kind => page.locator('[data-work-view="' + kind + '"]');
+    await work.locator('.chat-work-add').click();
+    await workView('goal-edit').locator('[name=objective]').fill('Review the notes');
+    await workView('goal-edit').locator('[name=criterion]').fill('List the open questions');
+    await workView('goal-edit').locator('button[type=submit]').click();
+    await called('work.goal', 'set', { objective: 'Review the notes', criterion: 'List the open questions' });
+    await workView('goal').getByText('First checkpoint').waitFor();
+    await page.locator('#assistant-drawer-close').click();
+    await work.locator('[data-work-item=goal] .chat-work-quick').click();
+    await called('work.goal', 'pause', {});
+    await work.locator('[data-state=paused]').waitFor();
+    await page.locator('#assistant-chat').click();
+    await page.locator('#assistant-drawer').waitFor({state:'hidden'});
+    await work.getByText('Review the notes').waitFor();
+    await page.evaluate(() => {
+      const { state, push } = window.fixture;
+      state.plan = { title: 'Review plan', state: 'approved', steps: [
+        { text: 'Check the source', status: 'done' }, { text: 'Write down questions', status: 'doing' },
+      ] };
+      state.workItems = [
+        {key:'review', agent:'nora', title:'Review', state:'done'},
+        {key:'find-source', parent:'review', agent:'nora', title:'Find the source', state:'error', canRetry:true, result:'Source missing'},
+      ];
+      push();
+    });
+    await work.getByText('Write down questions').click();
+    await workView('plan').locator('[aria-current=step]').getByText('Write down questions').waitFor();
+    await workView('plan').getByRole('button').click();
+    await workView('tasks').getByText('Source missing').waitFor();
+    await workView('tasks').locator('details button').click();
+    await called('work.task.retry', 'find-source');
+    await workView('tasks').locator('[data-state=run]').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+    await page.locator('#assistant-drawer-close').click();
+    await page.locator('#assistant-chat').click();
+    await composer.fill('/goal resume');
+    await composer.press('Enter');
+    await called('work.goal', 'resume', {});
+    await work.locator('[data-state=active]').first().waitFor();
 
     light = true;
     await page.reload();

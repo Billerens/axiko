@@ -163,11 +163,20 @@ command declarations and modules without a launcher.
 | `chat.commands` | `chat.commands.list(agent, thread)`, `chat.commands.suggest(agent, thread, name, query)` and `chat.commands.resolve(agent, thread, name, argument)` provide command metadata and resolve declarative actions. `chat.commands.registry()` lists command provenance and availability for Settings. |
 | `chat.search` | `chat.search(agent, thread, query)` returns the total and matching transcript positions with excerpts. |
 | `chat.cards` | `chat.cards.list(agent, thread, kind?)` and `chat.cards.action(agent, thread, method, arguments)` work with notes, links, files and polls from that conversation. Cards arrive on the `agent` event with `type: "card"`. |
+| `chat.work` | `chat.work.state(agent, thread)` reports the pinned goal and current plan. `chat.work.goal(agent, thread, action, options)` accepts `set`, `edit`, `pause`, `resume` and `clear`. Set and edit take `{objective, criterion}`. |
 
 The on-screen bridge exposes the corresponding `assistant.commands.*`,
 `assistant.search` and `assistant.cards.*` operations in its active conversation.
 `chat.commands.usage(agent, thread)` reports model calls since tracking began.
 Token counts, cache use and cost appear when the provider reports them.
+
+`chat.work.summarize(agent, thread, focus?)` returns a recap without rewriting the
+transcript. `chat.work.compact(agent, thread)` keeps the original messages available
+for reading and search while replacing their model context with a summary. A failed
+compaction preserves the preceding context. `chat.work.tasks(agent, thread)` returns
+the task tree for the conversation. `chat.work.task.retry(agent, thread, key)` retries
+an eligible subtask with its original assignment. The on-screen assistant provides
+the corresponding `assistant.work.*` operations within its active conversation.
 
 ## App updates
 

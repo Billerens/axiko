@@ -571,6 +571,11 @@ object Lan {
                         else chat.stop(phoneVoice = false),
                     )
                 }
+                "chat.work.goal" -> {
+                    val thread = (args.opt(1) as? String)?.takeIf { it.isNotBlank() }
+                    val chat = Agent.chat(args.getString(0), thread)
+                    Native.encode(chat.workGoal(args.getString(2), args.optJSONObject(3) ?: JSONObject(), browserVoice(args.optString(4))))
+                }
                 else -> Native.encode(Native.call(method, args))
             }
         }

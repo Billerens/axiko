@@ -14,6 +14,7 @@ import app.axiko.agent.ChatCommands
 import app.axiko.agent.ChatNavigation
 import app.axiko.agent.ChatParticipants
 import app.axiko.agent.ChatSearch
+import app.axiko.agent.ChatWork
 import app.axiko.agent.Conversation
 import app.axiko.agent.Inbox
 import app.axiko.agent.Models
@@ -211,8 +212,18 @@ object OnScreenAssistant {
     }
 
     /** Scope is supplied by the bridge or native controls, never by editable page code. */
-    @Synchronized
     fun call(method: String, args: JSONArray, boundId: String? = null): Any? {
+        if (method == "assistant.work.summarize" || method == "assistant.work.compact") {
+            val chat = synchronized(this) {
+                current?.takeIf { it.id == boundId && it.visible }?.dialog?.chat
+            } ?: error("Сессия ассистента закрыта")
+            return ChatWork.call(method.removePrefix("assistant.work."), args, chat)
+        }
+        return callInPanel(method, args, boundId)
+    }
+
+    @Synchronized
+    private fun callInPanel(method: String, args: JSONArray, boundId: String?): Any? {
         if (boundId == null) return when (method) {
             "assistant.pref.get" -> profile()
             "assistant.pref.set" -> saveProfile(args.getJSONObject(0))
@@ -236,6 +247,12 @@ object OnScreenAssistant {
             "assistant.commands.tools", "assistant.commands.context", "assistant.commands.usage" ->
                 ChatCommands.call(method.removePrefix("assistant.commands."), args, chat)
             "assistant.commands.action" -> commandAction(session, args)
+            "assistant.work.state", "assistant.work.tasks", "assistant.work.task.retry" ->
+                ChatWork.call(method.removePrefix("assistant.work."), args, chat)
+            "assistant.work.goal" -> {
+                if (args.optString(0) in setOf("set", "resume")) EngineService.start(App.instance)
+                ChatWork.call("goal", args, chat).also { refresh(session) }
+            }
             "assistant.cards.list" -> chat.cards(args.optString(0).takeIf { it.isNotBlank() && it != "null" })
             "assistant.cards.action" -> chat.cardAction(args.getString(0), args.optJSONObject(1) ?: JSONObject())
             "assistant.newSession" -> {
@@ -769,4 +786,8 @@ object OnScreenAssistant {
         .put("restoredAttachments", session.dialog.restored.size)
         .put("canResume", previous()?.chat?.let { it !== session.dialog.chat } == true)
         .put("canOpenChat", session.dialog.saved && startedDialog(session.dialog))
+        .also { snapshot ->
+            val work = session.dialog.chat.workState()
+            for (key in listOf("goal", "plan", "planRequestId")) snapshot.put(key, work.get(key))
+        }
 }

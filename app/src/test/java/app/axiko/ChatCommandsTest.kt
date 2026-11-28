@@ -22,10 +22,10 @@ class ChatCommandsTest {
         val state = File(workspace, "commands.json")
         val first = ChatCommandRegistry({ state }, { moduleRoot })
         val reserved = listOf("help", "new", "chats", "find", "agent", "model", "stop", "retry", "queue",
-            "attach", "changes", "tools", "context", "usage", "note", "links", "files")
+            "attach", "changes", "tools", "context", "usage", "summarize", "compact", "goal", "plan", "tasks", "note", "links", "files")
 
         assertEquals(reserved, entries(first.list()).map { it.getString("name") })
-        assertEquals(setOf("help", "chats", "agent", "tools", "note"),
+        assertEquals(setOf("help", "chats", "agent", "tools", "summarize", "goal", "note"),
             entries(first.list()).filter { it.getBoolean("suggestions") }.map { it.getString("name") }.toSet())
         for (name in reserved) assertThrows(IllegalArgumentException::class.java) {
             first.register(prompt("/" + name), "agent")
@@ -52,7 +52,7 @@ class ChatCommandsTest {
         val moduleRoot = File(workspace, "modules")
         val registry = ChatCommandRegistry({ File(workspace, "commands.json") }, { moduleRoot })
         manifest(moduleRoot, "headless",
-            prompt("summarize"),
+            prompt("reading-digest"),
             open("missing"),
             open("escaped", "../notes/ui/index.html"),
             prompt("links"),
@@ -64,12 +64,25 @@ class ChatCommandsTest {
         file.writeText(JSONObject(file.readText()).put("entry", "ui/index.html").toString())
 
         val commands = entries(registry.list()).filter { !it.getBoolean("builtin") }
-        assertEquals(listOf("notebook", "summarize"), commands.map { it.getString("name") })
+        assertEquals(listOf("links", "notebook", "reading-digest"), commands.map { it.getString("name") })
         assertEquals("The headless module", commands.last().getString("moduleTitle"))
-        assertEquals("Work with this literally", registry.resolve("summarize", "this").getString("prompt"))
+        assertEquals("Work with this literally", registry.resolve("reading-digest", "this").getString("prompt"))
         assertEquals("modules/notes/ui/index.html", registry.resolve("notebook", "").getString("path"))
         assertTrue(File(notes, "ui/index.html").delete())
         assertFalse(registry.available("notebook"))
+    }
+
+    @Test fun newlyReservedNamePreservesTheExistingLocalCommand() {
+        val file = File(folder.newFolder(), "commands.json")
+        file.writeText(JSONObject().put("custom", JSONArray().put(prompt("summarize").put("agent", "owner"))).toString())
+        val registry = ChatCommandRegistry({ file }, { null })
+        val overlapping = entries(registry.list()).filter { it.getString("name") == "summarize" }
+        assertEquals(listOf("builtin", "agent"), overlapping.map { it.getString("source") })
+        assertFalse(overlapping.last().getBoolean("available"))
+        registry.manage("summarize", false, source = "builtin")
+        assertEquals("Work with topic literally", registry.resolve("summarize", "topic").getString("prompt"))
+        registry.manage("summarize", false, source = "agent")
+        assertFalse(registry.available("summarize"))
     }
 
     @Test fun moduleNameCollisionsAreVisibleAndAreResolvedWithSeparateSourceToggles() {

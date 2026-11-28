@@ -295,6 +295,10 @@ object Tools {
         ),
         tool("chat_poll_result", "Прочитать ответы владельца на опрос текущего чата. Не ждёт ответа.",
             Param("id", "string", "Идентификатор карточки из chat_present. Если нет, берётся последний опрос.", required = false)),
+        tool("goal_update",
+            "Отметить проверенный прогресс по закреплённой цели владельца. Ставьте done только после проверки критерия готовности.",
+            Param("progress", "string", "Что проверено, что осталось или чем заблокирована работа"),
+            Param("done", "boolean", "Критерий готовности выполнен", required = false)),
         function(
             "command_register",
             "Только по прямой просьбе владельца добавить новую пользовательскую команду для обоих чатов. " +
@@ -321,7 +325,7 @@ object Tools {
 
     /** Tools that need the owner at the chat, or hand work on: not for a caller from outside. */
     private val INSIDE = setOf(ASK, PLAN, STEP, PARTS, DELEGATE, DRAFT, "chat_find", "chat_open", "chat_invite",
-        "chat_present", "chat_poll_result", "command_register")
+        "chat_present", "chat_poll_result", "command_register", "goal_update")
 
     /**
      * What the phone offers to agents elsewhere (see Lan: the phone as an MCP server): its own
@@ -341,11 +345,12 @@ object Tools {
      * Built-in tools plus the ones the workspace defines, narrowed to what the agent may use.
      * [delegate] is false at the bottom of a chain of agents; [vision] says whether the model takes pictures.
      */
-    fun schemas(filter: List<String>?, delegate: Boolean, vision: Boolean = true, builtinOnly: Boolean = false): JSONArray {
+    fun schemas(filter: List<String>?, delegate: Boolean, vision: Boolean = true, builtinOnly: Boolean = false, goalUpdates: Boolean = false): JSONArray {
         val all = JSONArray()
         builtin.forEach {
             val name = it.getJSONObject("function").getString("name")
             // A model that cannot see gets no screenshots: the picture would only break the request.
+            if (name == "goal_update" && !goalUpdates) return@forEach
             if (allowed(name, filter) && (delegate || (name != DELEGATE && name != PARTS)) && (vision || name !in PICTURES)) all.put(it)
         }
         if (builtinOnly) return all
@@ -424,6 +429,7 @@ object Tools {
         else if (name == "chat_present") conversation.presentCard(args).toString()
         else if (name == "chat_poll_result") conversation.pollResult(args.optString("id")).toString()
         else if (name == "command_register") conversation.registerCommand(args).toString()
+        else if (name == "goal_update") conversation.reportGoal(args.getString("progress"), args.optBoolean("done")).toString()
         else if (name in builtinNames) builtin(name, args, images, runCatching { conversation.target().vision }.getOrDefault(true))
         else if (name.startsWith("mcp_")) Mcp.run(name, args)
         else Engine.call("__toolRun", name, args.toString(), timeoutMs = 300_000) as String? ?: "готово"

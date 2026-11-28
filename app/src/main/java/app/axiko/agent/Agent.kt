@@ -98,7 +98,10 @@ object Agent {
     fun forget(id: String, thread: String): String {
         synchronized(chats) { chats.remove("$id/$thread") }?.stop()
         ChatParticipants.forget(id, thread)
-        return Threads.delete(id, thread).also { Usage.forget(id, thread) }
+        return Threads.delete(id, thread).also {
+            Usage.forget(id, thread)
+            Tasks.forgetThread(id, thread)
+        }
     }
 
     /** Gives the agent one task in a fresh conversation and waits for its final answer. */

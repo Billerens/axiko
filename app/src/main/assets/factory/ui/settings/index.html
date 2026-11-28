@@ -603,7 +603,7 @@
       const toggle = h('input', { type: 'checkbox', checked: entry.enabled, 'aria-label': label, onchange: async () => {
         toggle.disabled = true;
         try {
-          await axiko.native('chat.commands.manageGlobal', entry.name, toggle.checked, ...(entry.module ? [entry.module] : []));
+          await axiko.native('chat.commands.manageGlobal', entry.name, toggle.checked, entry.module || null, entry.source);
           await refreshModuleManager();
         } catch (error) {
           toggle.checked = entry.enabled;

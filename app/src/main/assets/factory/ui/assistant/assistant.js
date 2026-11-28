@@ -25,6 +25,7 @@
   let pane = '';
   let commandTitle = '';
   let commands;
+  let workPanel;
   let historySearch;
   let sending = false;
   let switching = false;
@@ -297,6 +298,7 @@
     drawer.hidden = !next;
     byId('drawer-close').hidden = next === 'question';
     const transcriptVisible = next === 'text' || next === 'history';
+    workPanel?.allowCreate(transcriptVisible && Boolean(state?.thread));
     byId('log').hidden = !transcriptVisible;
     const searchToggle = byId('history-search-toggle');
     if (searchToggle) searchToggle.hidden = !transcriptVisible;
@@ -530,8 +532,11 @@
       if (pane === 'participants' || pane === 'commands') pane = '';
       commands?.reset();
       historySearch?.reset();
+      workPanel?.reset();
     }
     state = next;
+    workPanel?.setState({ goal: next.goal || null, plan: next.plan || next.question?.plan || null,
+      planRequestId: next.planRequestId || (next.question?.type === 'plan' ? next.question.id : null), busy: Boolean(next.busy) });
     acceptDraft(next);
     if (seenAudioVersion === audioVersion || next.audio?.generation > (audio.generation ?? -1)) audio = next.audio || {};
     const profile = state.profile || {};
@@ -1085,6 +1090,14 @@
   }
 
   function mountCommands() {
+    const workContainer = byId('work-panel');
+    if (workContainer && window.ChatWork) workPanel = ChatWork.mount({
+      container: workContainer, createVisible: false,
+      current: commandScope, request: (method, ...args) => native('work.' + method, ...args),
+      present: presentCommand, changed: queueHitAreas, error: errorText,
+      decidePlan: (id, text) => text ? native('planAction', id, 'revise', text) : native('planAction', id, 'approve'),
+      compacted: () => schedule(0),
+    });
     if (!window.ChatCommands) return;
     const popup = byId('command-popup');
     const toggle = byId('history-search-toggle');
@@ -1142,6 +1155,7 @@
         tools: showCommandTools,
         context: () => showCommandStats('context'),
         usage: () => showCommandStats('usage'),
+        ...workPanel?.commands,
         note: query => openCards('note', query),
         links: () => openCards('links'),
         files: () => openCards('files'),
@@ -1229,7 +1243,8 @@
     ui.icons(panel);
     mountCommands();
     actions();
-    axiko.on('assistant', () => schedule());
+    axiko.on('assistant', () => { schedule(); workPanel?.refreshTasks(); });
+    axiko.on('tasks', () => workPanel?.refreshTasks());
     axiko.on('chat.commands.changed', () => commands?.invalidate());
     axiko.on('assistant.audio', event => {
       if (!event || (event.id && event.id !== state?.id)) return;

@@ -158,11 +158,20 @@ tag и group могут быть `null`. Пустой `messages` означае�
 | `chat.commands` | `chat.commands.list(agent, thread)`, `chat.commands.suggest(agent, thread, name, query)` и `chat.commands.resolve(agent, thread, name, argument)` возвращают команды, подсказки и действие. `chat.commands.registry()` показывает источники и доступность в настройках. |
 | `chat.search` | `chat.search(agent, thread, query)` возвращает число совпадений, позиции и фрагменты реплик. |
 | `chat.cards` | `chat.cards.list(agent, thread, kind?)` и `chat.cards.action(agent, thread, method, arguments)` работают с заметками, ссылками, файлами и опросами текущего разговора. Карточки приходят в событии `agent` с `type: "card"`. |
+| `chat.work` | `chat.work.state(agent, thread)` возвращает закреплённую цель и текущий план. `chat.work.goal(agent, thread, action, options)` принимает действия `set`, `edit`, `pause`, `resume` и `clear`. Для создания и редактирования передаются `{objective, criterion}`. |
 
 Наэкранный интерфейс использует `assistant.commands.*`, `assistant.search` и
 `assistant.cards.*` в рамках открытого разговора. `chat.commands.usage(agent, thread)`
 показывает вызовы моделей с начала сбора статистики. Токены, кэш и стоимость
 учитываются по данным провайдера.
+
+`chat.work.summarize(agent, thread, focus?)` возвращает сводку без изменения истории.
+`chat.work.compact(agent, thread)` заменяет ранний контекст модели сводкой и сохраняет
+исходные реплики для чтения и поиска. При сбое прежний контекст сохраняется.
+`chat.work.tasks(agent, thread)` возвращает дерево задач разговора, а
+`chat.work.task.retry(agent, thread, key)` повторно запускает доступную подзадачу
+с исходным поручением. Наэкранный ассистент предоставляет операции
+`assistant.work.*` для открытого разговора.
 
 ## Обновления приложения
 
