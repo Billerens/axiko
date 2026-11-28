@@ -88,6 +88,8 @@ async function main() {
           if (method === 'assistant.hitAreas') return true;
 
           if (method === 'assistant.commands.list') return [
+            { name: 'new', description: 'Start a new session', enabled: true, builtin: true },
+            { name: 'note', description: 'Draft a note', argument: '[topic]', enabled: true, builtin: true },
             { name: 'tools', description: 'Tools available in this chat', argument: '[tool]', suggestions: true, enabled: true, builtin: true },
             { name: 'find', description: 'Search this conversation', argument: '[text]', enabled: true, builtin: true },
             { name: 'links', description: 'Inspect links', enabled: true, builtin: true },
@@ -535,6 +537,20 @@ async function main() {
     await composer.fill('Unsent message');
     await called('setDraft', 'Unsent message', 'new-thread-1', 0, 'axiko');
 
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await composer.fill('/');
+      await page.getByRole('option', { name: /\/tools/ }).waitFor();
+      await cdp.send('Input.imeSetComposition', { text: 'n', selectionStart: 1, selectionEnd: 1 });
+      assert.equal(await composer.inputValue(), '/n');
+      await page.getByRole('option', { name: /\/note/ }).waitFor({ timeout: 3000 });
+      await page.getByRole('option', { name: /\/new/ }).waitFor({ timeout: 3000 });
+      assert.equal(await page.getByRole('option').count(), 2);
+      await cdp.send('Input.insertText', { text: 'n' });
+      assert.equal(await composer.inputValue(), '/n');
+    } finally {
+      await cdp.detach();
+    }
     await composer.fill('/to');
     await page.getByRole('option', { name: /\/tools/ }).waitFor();
     await composer.press('ArrowDown');

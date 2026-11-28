@@ -128,6 +128,8 @@
     function apply(index) {
       const row = rows[index];
       if (!row) return;
+      // End the keyboard's edit before replacing the text with a tapped suggestion.
+      if (composing) input.blur();
       input.value = row.insert;
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
@@ -174,7 +176,7 @@
       const ticket = ++serial;
       const original = input.value;
       const line = parse(original);
-      if (!line || composing || document.activeElement !== input || dismissedValue === original || running) {
+      if (!line || document.activeElement !== input || dismissedValue === original || running) {
         hide();
         return;
       }
@@ -213,6 +215,7 @@
 
     input.addEventListener('focus', invalidate);
     input.addEventListener('blur', () => {
+      composing = false;
       ++serial;
       clearTimeout(timer);
       hide();

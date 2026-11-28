@@ -93,6 +93,8 @@ function native(method, args) {
       { name: 'find', argument: '[текст]', builtin: true, enabled: true, available: true },
       { name: 'help', argument: '[команда]', description: 'Справка по командам', suggestions: true, builtin: true, enabled: true, available: true },
       { name: 'tools', argument: '[инструмент]', description: 'Посмотреть инструменты чата', suggestions: true, builtin: true, enabled: true, available: true },
+      { name: 'new', description: 'Начать новую сессию', builtin: true, enabled: true, available: true },
+      { name: 'note', argument: '[тема]', description: 'Создать заметку', builtin: true, enabled: true, available: true },
       { name: 'sample', description: 'Команда модуля', builtin: false, enabled: true, available: true },
     ];
     case 'chat.commands.suggest':
@@ -214,11 +216,31 @@ const scenarios = {
   async commandsAndSessionSearch(page) {
     const frame = await chat(page);
     const input = frame.locator('#input');
-    await input.fill('/to');
-    await frame.locator('#chat-command-menu [role=option]').first().waitFor();
-    await input.press('Tab');
-    assert.equal(await input.inputValue(), '/tools ');
-    await frame.locator('#chat-command-menu [role=option]').filter({ hasText: 'fs_read' }).waitFor();
+    const options = frame.locator('#chat-command-menu [role=option]');
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await input.fill('/');
+      await options.filter({ hasText: '/tools' }).waitFor();
+      await cdp.send('Input.imeSetComposition', { text: 'n', selectionStart: 1, selectionEnd: 1 });
+      assert.equal(await input.inputValue(), '/n');
+      await options.filter({ hasText: '/note' }).waitFor({ timeout: 3000 });
+      await options.filter({ hasText: '/new' }).waitFor({ timeout: 3000 });
+      assert.equal(await options.count(), 2);
+      await cdp.send('Input.imeSetComposition', { text: 'ne', selectionStart: 2, selectionEnd: 2 });
+      await options.filter({ hasText: '/note' }).waitFor({ state: 'hidden', timeout: 3000 });
+      await options.filter({ hasText: '/new' }).waitFor({ timeout: 3000 });
+      await cdp.send('Input.insertText', { text: 'ne' });
+      assert.equal(await input.inputValue(), '/ne');
+      assert.equal(await input.getAttribute('aria-expanded'), 'true');
+
+      await input.fill('/');
+      await cdp.send('Input.imeSetComposition', { text: 'to', selectionStart: 2, selectionEnd: 2 });
+      await options.filter({ hasText: '/tools' }).click();
+      assert.equal(await input.inputValue(), '/tools ');
+    } finally {
+      await cdp.detach();
+    }
+    await options.filter({ hasText: 'fs_read' }).waitFor();
     await input.press('Tab');
     assert.equal(await input.inputValue(), '/tools fs_read');
     await input.press('Enter');
