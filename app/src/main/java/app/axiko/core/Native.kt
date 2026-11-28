@@ -12,7 +12,9 @@ import app.axiko.MainActivity
 import app.axiko.R
 import android.util.Base64
 import app.axiko.agent.Agent
+import app.axiko.agent.ChatCommands
 import app.axiko.agent.ChatParticipants
+import app.axiko.agent.ChatSearch
 import app.axiko.agent.Inbox
 import app.axiko.agent.Usage
 import app.axiko.agent.Llm
@@ -55,7 +57,7 @@ object Native {
         "vibrate.pattern", "app.visible", "speech.stream", "speech.partial", "transcribe.segments", "speech.render",
         "theme.decor", "widget.image", "home.cards", "usage", "store.v1", "button.face", "launcher.icon",
         "launcher.icons", "ui.scale", "store.adopt", "ui.probe", "bubble.looks", "store.pages", "store.kinds", "store.mods", "store.carry", "store.share", "secrets.sealed",
-        "assistant.panel", "app.update", "screen.suspicions",
+        "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -80,6 +82,7 @@ object Native {
             .send(args.getString(1), if (args.optBoolean(3, false)) Inbox.take() else emptyList(), where(), steer(args, 4))
         // Messages that wait while the agent works: the list, taking one back, changing how it is delivered.
         "agent.queue" -> Agent.chat(args.getString(0), text(args, 1)).waiting()
+        "agent.queue.move" -> Agent.chat(args.getString(0), text(args, 1)).moveWaiting(args.getString(2), args.getInt(3))
         "agent.unqueue" -> Agent.chat(args.getString(0), text(args, 1)).unqueue(args.getString(2))
         "agent.requeue" -> Agent.chat(args.getString(0), text(args, 1)).requeue(args.getString(2), args.optString(3) != "after")
         // The model of one chat: what it runs on, and the owner's choice for it ({provider, model, effort…} or null).
@@ -87,6 +90,17 @@ object Native {
         "agent.setModel" -> Agent.chat(args.getString(0), text(args, 1)).setModel(args.optJSONObject(2))
         "agent.stop" -> Agent.chat(args.getString(0), text(args, 1)).stop()
         "agent.history" -> Agent.chat(args.getString(0), text(args, 1)).display()
+        "chat.search" -> ChatSearch.search(Agent.chat(args.getString(0), text(args, 1)), args.optString(2))
+        "chat.commands.list", "chat.commands.suggest", "chat.commands.resolve", "chat.commands.tools",
+        "chat.commands.context", "chat.commands.usage" ->
+            ChatCommands.call(method.removePrefix("chat.commands."), tail(args, 2), Agent.chat(args.getString(0), text(args, 1)))
+        "chat.commands.registry" -> ChatCommands.list()
+        "chat.commands.manageGlobal" -> ChatCommands.manage(args).also {
+            Pages.broadcast("chat.commands.changed", it.toString())
+        }
+        "chat.cards.list" -> Agent.chat(args.getString(0), text(args, 1)).cards(text(args, 2))
+        "chat.cards.action" -> Agent.chat(args.getString(0), text(args, 1))
+            .cardAction(args.getString(2), args.optJSONObject(3) ?: JSONObject())
         // (agent, thread, ask, text) — the owner's answers to a form the agent showed.
         "agent.answer" -> Agent.chat(args.getString(0), text(args, 1)).answer(args.getString(2), args.getString(3))
         "agent.plan" -> Agent.chat(args.getString(0), text(args, 1)).plan()
@@ -101,7 +115,7 @@ object Native {
             Agent.chat(args.getString(0), args.getString(1)).send("Работа была прервана: приложение закрылось. Посмотрите, что уже сделано, и продолжайте с того места.")
         }
         "agent.busy" -> Agent.chat(args.getString(0), text(args, 1)).busy
-        "agent.retry" -> Agent.chat(args.getString(0), text(args, 1)).retry()
+        "agent.retry" -> Agent.chat(args.getString(0), text(args, 1)).retry(text(args, 2), text(args, 3))
         "agent.retryStatus" -> Agent.chat(args.getString(0), text(args, 1)).retryStatus()
         "agent.participants" -> ChatParticipants.view(Agent.chat(args.getString(0), text(args, 1)))
         "agent.participant" -> ChatParticipants.set(Agent.chat(args.getString(0), text(args, 1)), args.getString(2), args.getBoolean(3))
@@ -145,10 +159,20 @@ object Native {
         "modules.list" -> JSONArray().apply {
             File(Workspace.root, "modules").listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }.forEach { dir ->
                 val meta = runCatching { JSONObject(File(dir, "module.json").readText()) }.getOrElse { JSONObject() }
+                val own = "modules/${dir.name}/"
+                val path = meta.optString("entry").ifBlank { "ui/index.html" }.removePrefix(own)
+                val screen = path.takeIf { meta.optBoolean("launcher", true) && it.substringAfterLast('.').lowercase() in setOf("html", "htm") &&
+                    runCatching {
+                        val file = File(dir, it).canonicalFile
+                        file.toPath().startsWith(dir.canonicalFile.toPath()) && file.isFile
+                    }.getOrDefault(false)
+                }
                 val entry = JSONObject().put("id", dir.name)
                     .put("title", meta.optString("title").ifBlank { dir.name })
                     .put("description", meta.optString("description"))
-                    .put("entry", "modules/${dir.name}/" + meta.optString("entry").ifBlank { "ui/index.html" })
+                    .put("entry", screen?.let { own + it })
+                    .put("headless", screen == null)
+                    .put("background", meta.optBoolean("autostart"))
                     .put("models", meta.optJSONArray("models") ?: JSONArray())
                 // A small page of its own on the home screen: a widget of "homeSize" cells (columns x rows),
                 // resizable by the owner to one of "homeSizes"; old cards give only "homeHeight".
@@ -691,6 +715,10 @@ object Native {
     }
 
     private fun speechRequestId(options: JSONObject?): String? = options?.opt("id") as? String
+
+    private fun tail(args: JSONArray, from: Int): JSONArray = JSONArray().apply {
+        for (i in from until args.length()) put(args.get(i))
+    }
 
     private fun text(args: JSONArray, index: Int): String? =
         if (args.isNull(index)) null else args.optString(index).takeIf { it.isNotBlank() }

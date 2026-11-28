@@ -92,8 +92,8 @@ object Pages {
         // work. Screens nobody sees would only queue them up and choke on them when seen again,
         // so out of sight these are not sent: a chat reads the conversation anew when it is shown.
         if (event == "agent" && !MainActivity.shown && STREAMED.any { json.startsWith(it) }) return
-        val appearance = event == "theme" || event == "mascot"
-        main.post { bridges.filter { it.name != "assistant" || appearance }.forEach { it.push(message) } }
+        val shared = event == "theme" || event == "mascot" || event == "modules" || event == "chat.commands.changed"
+        main.post { bridges.filter { it.name != "assistant" || shared }.forEach { it.push(message) } }
     }
 
     /** The file behind a local URL: the workspace, module data, or the factory copy in safe mode. */

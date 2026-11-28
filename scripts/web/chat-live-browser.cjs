@@ -89,6 +89,22 @@ function native(method, args) {
     }
     case 'agent.stop': phone.stopped++; return true;
     case 'agent.queue': return [];
+    case 'chat.commands.list': return [
+      { name: 'find', argument: '[текст]', builtin: true, enabled: true, available: true },
+      { name: 'help', argument: '[команда]', description: 'Справка по командам', suggestions: true, builtin: true, enabled: true, available: true },
+      { name: 'tools', argument: '[инструмент]', description: 'Посмотреть инструменты чата', suggestions: true, builtin: true, enabled: true, available: true },
+      { name: 'sample', description: 'Команда модуля', builtin: false, enabled: true, available: true },
+    ];
+    case 'chat.commands.suggest':
+      return args[2] === 'tools' ? [{ value: 'fs_read', label: 'fs_read' }] : [];
+    case 'chat.commands.resolve': return { action: 'prompt', prompt: 'Описание темы ' + args[3] };
+    case 'chat.commands.tools': return [{ name: 'fs_read', description: 'Читает файл', parameters: { properties: { path: { type: 'string' } } } }];
+    case 'chat.search': {
+      const rows = (phone.threads[args[1]] || []).filter(item => item.type === 'user' || item.type === 'assistant');
+      const items = rows.map((row, index) => ({ role: row.type, index, excerpt: row.text }))
+        .filter(row => row.excerpt.toLowerCase().includes(args[2].toLowerCase()));
+      return { items, total: items.length };
+    }
     case 'pref.get': return String(args[0]).startsWith('tours') ? '*' : null;
     default: return null;
   }
@@ -195,6 +211,35 @@ async function waitForAudio(frame) {
 }
 
 const scenarios = {
+  async commandsAndSessionSearch(page) {
+    const frame = await chat(page);
+    const input = frame.locator('#input');
+    await input.fill('/to');
+    await frame.locator('#chat-command-menu [role=option]').first().waitFor();
+    await input.press('Tab');
+    assert.equal(await input.inputValue(), '/tools ');
+    await frame.locator('#chat-command-menu [role=option]').filter({ hasText: 'fs_read' }).waitFor();
+    await input.press('Tab');
+    assert.equal(await input.inputValue(), '/tools fs_read');
+    await input.press('Enter');
+    await frame.locator('.sheet summary').getByText('fs_read').waitFor();
+    assert.deepEqual(phone.sent, []);
+    await frame.locator('.sheet-back').click({ position: { x: 2, y: 2 } });
+
+    await ask(frame, '/sample проверка');
+    await until(frame, value => value.me.includes('Описание темы проверка'), 4000, 'custom command becomes an ordinary prompt');
+    assert.equal(phone.sent[0].text, 'Описание темы проверка');
+    await ask(frame, '/find темы');
+    await frame.locator('#chat-search-panel input').waitFor();
+    await frame.locator('.chat-search-hit.me').waitFor();
+    assert.equal(await frame.locator('.chat-search-hit.me').textContent(), 'Описание темы проверка');
+    await frame.locator('#chat-search-panel input').press('Escape');
+    await frame.locator('#chat-search').click();
+    assert.equal(await frame.locator('#chat-search-panel input').inputValue(), '');
+    assert.equal(phone.sent.length, 1);
+    await until(frame, value => value.answer.includes('слово11') && !value.status, 6000, 'the model finished the custom prompt');
+  },
+
   async unlimitedRetryShowsCountdownAndCanBeStopped(page) {
     const frame = await chat(page);
     const retryStatus = frame.locator('#retry-status');

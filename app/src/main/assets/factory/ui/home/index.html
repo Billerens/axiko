@@ -349,7 +349,7 @@
           saveLayout();
         },
       }, ui.icon('grid'), 'Вернуть карточку на главный экран'),
-      kind === 'module' && h('button', {
+      kind === 'module' && item.entry && h('button', {
         class: 'btn wide',
         onclick: async () => {
           await axiko.native('shortcut.pin', item.title, item.entry);
@@ -466,7 +466,7 @@
           }
           win.addEventListener('click', event => {
             const own = event.target.closest && event.target.closest('a, button, input, select, textarea, label, [onclick]');
-            if (!event.defaultPrevented && !own && editing !== module.id) axiko.open(module.entry);
+            if (module.entry && !event.defaultPrevented && !own && editing !== module.id) axiko.open(module.entry);
           });
           win.addEventListener('contextmenu', event => {
             event.preventDefault();
@@ -581,7 +581,7 @@
       h('div', { class: 'actions' },
         at > 0 && h('button', { class: 'btn', onclick: () => move(-1) }, ui.icon('back'), 'Раньше'),
         at < shown.length - 1 && h('button', { class: 'btn', onclick: () => move(1) }, ui.icon('right'), 'Позже')),
-      h('button', { class: 'btn wide', onclick: () => axiko.open(module.entry).then(close) }, ui.icon('box'), 'Открыть модуль'),
+      module.entry && h('button', { class: 'btn wide', onclick: () => axiko.open(module.entry).then(close) }, ui.icon('box'), 'Открыть модуль'),
       h('button', {
         class: 'btn wide',
         onclick: () => {
@@ -632,7 +632,8 @@
     await readLayout();
     cards(modules);
     const grid = document.getElementById('modules');
-    grid.replaceChildren(...modules.map(module =>
+    const launchable = modules.filter(module => module.entry);
+    grid.replaceChildren(...launchable.map(module =>
       pressable(
         h('button', { class: 'tile' },
           h('div', { class: 'icon' }, ui.mark(module)),
@@ -640,7 +641,7 @@
           module.description && h('div', { class: 'about' }, module.description)),
         () => axiko.open(module.entry),
         () => manage('module', module))));
-    if (!modules.length) {
+    if (!launchable.length) {
       const none = h('div', { class: 'empty', style: 'grid-column: 1 / -1' },
         'Модулей пока нет. Опишите Axiko, что вам нужно, — и здесь появится экран.');
       ui.mascot.say('empty', none.textContent).then(phrase => { none.textContent = phrase; });
@@ -658,7 +659,7 @@
         () => axiko.native('ui.chat', true, agent.id),
         () => manage('agent', agent))));
 
-    document.getElementById('ideas-section').hidden = modules.length > 2;
+    document.getElementById('ideas-section').hidden = launchable.length > 2;
     document.getElementById('ideas').replaceChildren(...IDEAS.map(([icon, text]) =>
       h('button', { class: 'idea', onclick: () => ask(text) }, ui.icon(icon), h('span', {}, text))));
   }

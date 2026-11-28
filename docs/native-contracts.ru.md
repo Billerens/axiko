@@ -148,6 +148,22 @@ tag и group могут быть `null`. Пустой `messages` означае�
 `mascot.changed`. Нативные элементы лежат вне CSS-контекста страницы: диалоги и руководства должны
 держать управление вне их областей нажатия. Подробности — [brand.md](brand.md).
 
+## Чаты
+
+Основной чат и наэкранный ассистент используют общий реестр команд. Декларации
+команд и модули без ярлыка описаны в [соглашениях для модулей](modules.ru.md).
+
+| Возможность | API основного чата |
+| --- | --- |
+| `chat.commands` | `chat.commands.list(agent, thread)`, `chat.commands.suggest(agent, thread, name, query)` и `chat.commands.resolve(agent, thread, name, argument)` возвращают команды, подсказки и действие. `chat.commands.registry()` показывает источники и доступность в настройках. |
+| `chat.search` | `chat.search(agent, thread, query)` возвращает число совпадений, позиции и фрагменты реплик. |
+| `chat.cards` | `chat.cards.list(agent, thread, kind?)` и `chat.cards.action(agent, thread, method, arguments)` работают с заметками, ссылками, файлами и опросами текущего разговора. Карточки приходят в событии `agent` с `type: "card"`. |
+
+Наэкранный интерфейс использует `assistant.commands.*`, `assistant.search` и
+`assistant.cards.*` в рамках открытого разговора. `chat.commands.usage(agent, thread)`
+показывает вызовы моделей с начала сбора статистики. Токены, кэш и стоимость
+учитываются по данным провайдера.
+
 ## Обновления приложения
 
 При наличии `app.update` метод `update.state` возвращает состояние проверки публичного релиза

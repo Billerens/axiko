@@ -567,7 +567,7 @@ object Lan {
                     val thread = if (args.isNull(1)) null else args.optString(1).takeIf { it.isNotBlank() }
                     val chat = Agent.chat(args.getString(0), thread)
                     Native.encode(
-                        if (method == "agent.retry") chat.retry(browserVoice(args.optString(2)))
+                        if (method == "agent.retry") chat.retry(browserVoice(args.optString(2)), args.opt(3) as? String)
                         else chat.stop(phoneVoice = false),
                     )
                 }

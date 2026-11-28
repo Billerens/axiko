@@ -1,5 +1,6 @@
 package app.axiko
 
+import app.axiko.agent.ChatCommandRegistry
 import app.axiko.store.StoreFormat
 import app.axiko.store.StoreInstaller
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
@@ -128,6 +129,29 @@ class StoreInstallerTest {
         assertEquals("modules/example.counter/ui/index.html", store.installed().getJSONObject(0).getString("entryPath"))
         val backend = pkg("1.1.0", extra = mapOf("code/module.json" to "{\"id\":\"example.counter\",\"title\":\"Background counter\"}".toByteArray()), remove = setOf("code/ui/index.html"), mutateManifest = { it.put("entry", "code/main.js") })
         apply(store, prepare(store, backend)); assertEquals("", store.installed().getJSONObject(0).getString("entryPath"))
+    }
+
+    @Test fun installingACommandOnlyPackageRegistersItsCommandWithoutALauncher() {
+        val commands = ChatCommandRegistry(
+            settings = { File(temp.root, "state/chat-commands.json") },
+            modules = { File(workspace, "modules") },
+        )
+        val pack = pkg(
+            extra = mapOf("code/module.json" to """
+                {"id":"example.counter","title":"Background counter","chatCommands":[
+                  {"name":"counter-report","description":"Show the counter","action":"prompt","prompt":"Report {{input}}"}
+                ]}
+            """.trimIndent().toByteArray()),
+            remove = setOf("code/ui/index.html", "code/main.js"),
+            mutateManifest = { it.put("entry", "code/module.json") },
+        )
+        val store = installer()
+        val plan = prepare(store, pack)
+        assertThrows(IllegalArgumentException::class.java) { commands.resolve("counter-report", "today") }
+        apply(store, plan)
+        assertEquals("", store.installed().getJSONObject(0).getString("entryPath"))
+        assertEquals("Report today", commands.resolve("counter-report", "today").getString("prompt"))
+        assertTrue(commands.list().toString().contains("\"module\":\"example.counter\""))
     }
 
     @Test fun sourceOwnershipUnmanagedFoldersAndSameVersionReplacementAreBlocked() {

@@ -42,6 +42,41 @@ subset defined in the game contract.
 keep startup fast and failure-isolated. The boot library also supports explicit starters.
 A hidden UI page must not act as a background service.
 
+## Chat commands and modules without a launcher
+
+A module can provide commands or background work without a screen. Omit `entry` if
+the module has no screen. Set `"launcher": false` to keep an existing screen off the
+Home and web hub launch lists. Settings → Modules shows installed modules and their
+commands regardless of launcher visibility. The store archive still declares a file as
+its package entry. For a command-only module that file can be `code/module.json`.
+
+Declare commands in `chatCommands` in the module descriptor. For example:
+
+```json
+{
+  "id": "reading-list",
+  "title": "Reading List",
+  "chatCommands": [
+    {
+      "name": "reading-summary",
+      "description": "Prepare a summary with the current agent",
+      "action": "prompt",
+      "argument": "[topic]",
+      "prompt": "Prepare a reading list on {{input}} and present the links in chat.",
+      "suggestions": [{ "value": "photography", "label": "Photography" }]
+    }
+  ]
+}
+```
+
+`prompt` substitutes `{{input}}` and submits ordinary text to the active agent. An
+`open` action opens a relative HTML `path` inside the same installed module. It can use
+the module's screen when the path is omitted. Command names start with a lowercase Latin
+letter and can include digits and hyphens. Factory names are reserved. Settings shows
+the publisher of each command and lets the owner disable it. If two enabled modules
+claim the same available name, the owner can choose which one to leave enabled.
+Detect this capability via `chat.commands` in `shell.features`.
+
 ## Data and updates
 
 - Mutable state, databases, downloads and saves belong in `data/`, separate from code.

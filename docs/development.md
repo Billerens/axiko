@@ -35,6 +35,11 @@ version in the GitHub tag, such as `v0.3.2`. Upload the APK as `axiko-0.3.2-arm6
 and add the English and Russian release notes in GitHub Releases. Axiko uses that asset and
 its SHA-256 digest to check and download the update.
 
+When an owner-requested update is complete and verified, publish the next stable release
+without waiting for a separate release request. Publish changes to any Store packages
+included in the update. Discussion, prototypes and work explicitly requested as a draft
+stay in development. Test updates on an emulator or a separate QA installation.
+
 The embedded PRoot build requires 4 KiB memory pages. Settings report the limitation on
 16 KiB devices. Shizuku is a separate app started by the owner; do not assume privileged
 operations or Android permissions are available.

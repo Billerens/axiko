@@ -86,6 +86,30 @@ async function main() {
           calls.push([method, ...args]);
           if (method === 'assistant.status' || method === 'assistant.ready') return structuredClone(state);
           if (method === 'assistant.hitAreas') return true;
+
+          if (method === 'assistant.commands.list') return [
+            { name: 'tools', description: 'Tools available in this chat', argument: '[tool]', suggestions: true, enabled: true, builtin: true },
+            { name: 'find', description: 'Search this conversation', argument: '[text]', enabled: true, builtin: true },
+            { name: 'links', description: 'Inspect links', enabled: true, builtin: true },
+            { name: 'chats', description: 'Open a session', argument: '[query]', suggestions: true, enabled: true, builtin: true },
+          ];
+          if (method === 'assistant.commands.suggest') {
+            if (args[0] === 'tools') return [{ value: 'chat_present', label: 'chat_present' }];
+            if (args[0] === 'chats') return [
+              { value: 'Creatine dosing', label: 'Creatine dosing', description: 'Axiko', agent: 'axiko', thread: 'older-thread' },
+              { value: 'Creatine dosing', label: 'Creatine dosing', description: 'Nora', agent: 'nora', thread: 'creatine-thread' },
+            ];
+            return [];
+          }
+          if (method === 'assistant.commands.tools') return [{ name: 'chat_present', description: 'Show a result', parameters: {} }];
+          if (method === 'assistant.search') {
+            const matches = state.messages.flatMap((message, index) => message.text.includes(args[0]) ? [{
+              index, sourceIndex: message.index, role: message.role, text: message.text, excerpt: message.text,
+            }] : []);
+            return { total: matches.length, items: matches };
+          }
+          if (method === 'assistant.cards.list') return state.cards || [];
+
           if (method === 'assistant.setMode') {
             state.mode = args[0];
             state.conversation = false;
@@ -493,6 +517,75 @@ async function main() {
     await composer.press('Enter');
     await called('send', 'What is in this photo?', 'new-thread-1', 'axiko');
     await attachments.waitFor({ state: 'hidden' });
+
+
+    await page.setViewportSize({ width: 360, height: 405 });
+    await page.evaluate(() => {
+      const { state, push } = window.fixture;
+      state.messages = [
+        { role: 'assistant', index: 31, text: '**Repeated** reply' },
+        { role: 'assistant', index: 32, text: '**Repeated** reply' },
+      ];
+      state.cards = [{ id: 'test-links', type: 'links', title: 'Research sources',
+        links: [{ title: 'Reference', url: 'https://example.org/' }] }];
+      push();
+    });
+    await log.getByText('Repeated', { exact: true }).first().waitFor();
+    assert.equal(await log.locator('strong', { hasText: 'Repeated' }).count(), 2);
+    await composer.fill('Unsent message');
+    await called('setDraft', 'Unsent message', 'new-thread-1', 0, 'axiko');
+
+    await composer.fill('/to');
+    await page.getByRole('option', { name: /\/tools/ }).waitFor();
+    await composer.press('ArrowDown');
+    await composer.press('Enter');
+    assert.equal(await composer.inputValue(), '/tools ');
+    await called('commands.suggest', 'tools', '');
+    await page.getByRole('option', { name: 'chat_present' }).click();
+    assert.equal(await composer.inputValue(), '/tools chat_present');
+    await composer.press('Enter');
+    await called('commands.tools', 'chat_present');
+    await page.locator('#assistant-command-view summary').getByText('chat_present').waitFor();
+    assert.equal(await composer.inputValue(), 'Unsent message');
+    await page.locator('#assistant-drawer-close').click();
+
+    const searchCount = await countCalls('commands.suggest');
+    await composer.fill('/find Repeated');
+    await composer.press('Enter');
+    await called('search', 'Repeated');
+    const search = page.locator('#assistant-history-search');
+    await search.locator('.chat-search-count').getByText('1 / 2').waitFor();
+    assert.equal(await log.locator('.chat-search-hit').getAttribute('data-index'), '31');
+    await search.locator('.chat-search-field').press('Enter');
+    assert.equal(await log.locator('.chat-search-hit').getAttribute('data-index'), '32');
+    await search.locator('.chat-search-field').press('Escape');
+    assert.equal(await search.isVisible(), false);
+    assert.equal(await log.locator('.chat-search-hit').count(), 0);
+    assert.equal(await countCalls('commands.suggest'), searchCount, 'free-form search has no argument suggestions');
+    const searchButton = page.locator('#assistant-history-search-toggle');
+    await searchButton.click();
+    assert.equal(await search.locator('.chat-search-field').evaluate(node => document.activeElement === node), true);
+    await searchButton.click();
+
+    await composer.fill('/links');
+    await composer.press('Enter');
+    await called('cards.list', 'links');
+    await page.locator('#assistant-command-view').getByText('Research sources').waitFor();
+    await page.locator('#assistant-drawer-close').click();
+
+    const sent = await countCalls('send');
+    await composer.fill('/missing');
+    await composer.press('Enter');
+    await page.locator('#assistant-error').waitFor();
+    assert.equal(await countCalls('send'), sent, 'unknown commands stay in the composer');
+    assert.equal(await composer.inputValue(), '/missing');
+
+    await composer.fill('/chats creatine');
+    await page.getByRole('option', { name: /Creatine dosing/ }).last().click();
+    await composer.press('Enter');
+    await page.waitForFunction(() => window.fixture.state.thread === 'creatine-thread');
+    await log.getByText('Notes from Nora', { exact: true }).waitFor();
+
 
     light = true;
     await page.reload();

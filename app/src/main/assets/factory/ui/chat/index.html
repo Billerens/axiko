@@ -4,6 +4,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Чат</title>
 <link rel="stylesheet" href="/ui/kit/kit.css">
+<link rel="stylesheet" href="/ui/kit/chat-commands.css">
+<link rel="stylesheet" href="/ui/kit/chat-rich.css">
 <style>
   body {
     background: var(--surface);
@@ -20,6 +22,17 @@
     padding: 8px 6px 8px 10px;
     border-bottom: 1px solid var(--line);
   }
+
+  @media (max-width: 360px) {
+    .bar > .icon-btn { width: 36px; min-width: 36px; }
+    .bar .who { padding-inline: 2px; column-gap: 6px; }
+  }
+
+  #chat-command-menu, #chat-search-panel { flex: none; }
+  #chat-command-menu { margin-inline: 8px; }
+  .chat-command-session { gap: 8px; }
+  .chat-command-session strong { overflow-wrap: anywhere; }
+  .chat-command-summary { white-space: pre-wrap; overflow-wrap: anywhere; }
 
   .who {
     display: grid;
@@ -908,9 +921,11 @@
   </div>
   <button class="icon-btn" id="voice" aria-label="Озвучивать ответы"></button>
   <button class="icon-btn" id="participants" aria-label="Участники чата" data-icon="user" disabled></button>
+  <button class="icon-btn" id="chat-search" aria-label="Поиск в разговоре" data-icon="search"></button>
   <button class="icon-btn" id="threads" aria-label="Чаты" data-icon="message"></button>
   <button class="icon-btn" id="close" aria-label="Закрыть чат" data-icon="close"></button>
 </header>
+<section id="chat-search-panel" hidden></section>
 <div class="meter" id="meter" hidden><div></div></div>
 <button class="planbar" id="planbar" hidden></button>
 <div class="log" id="log"></div>
@@ -942,14 +957,18 @@
   <p class="speech-preview-label" id="speech-preview-label">Распознаю…</p>
   <p class="speech-preview-text" id="speech-preview-text" data-raw></p>
 </section>
+<section id="chat-command-menu" hidden></section>
 <footer class="composer">
   <button class="round ghost" id="clip" aria-label="Приложить файл или картинку" data-icon="clip"></button>
   <input type="file" id="files" multiple hidden>
+  <input type="file" id="camera-file" accept="image/*" capture="environment" hidden>
   <textarea id="input" rows="1" placeholder="Что сделать?" enterkeyhint="enter"></textarea>
   <button class="round ghost" id="mic" aria-label="Сказать голосом" data-icon="mic"></button>
   <button class="round" id="send" aria-label="Отправить" disabled></button>
 </footer>
 <script src="/ui/kit/kit.js"></script>
+<script src="/ui/kit/chat-commands.js"></script>
+<script src="/ui/kit/chat-rich.js"></script>
 <script>
   const h = ui.h;
   const TOOL_NAMES = {
@@ -1137,15 +1156,23 @@
         IDEAS.map(text => h('button', { class: 'chip', onclick: () => submit(text) }, text)))));
   }
 
-  function userRow(text) { add(h('div', { class: 'me', 'data-raw': '' }, text)); }
+  let messageOrdinal = 0;
+  const markdown = text => window.ChatRich?.markdown(text) ?? ui.md(text);
+
+  function messageRow(node) {
+    node.dataset.chatMessage = messageOrdinal++;
+    return add(node);
+  }
+
+  function userRow(text) { return messageRow(h('div', { class: 'me', 'data-raw': '' }, text)); }
 
   function answerRow(text) {
-    return add(h('div', { class: 'it md', 'data-raw': '', html: ui.md(text) }));
+    return messageRow(h('div', { class: 'it md', 'data-raw': '', html: markdown(text) }));
   }
 
   function finishedAnswer(text, author, autoSpeak = false) {
     if (author) add(h('div', { class: 'participant-author' }, ui.raw(author)));
-    answerRow(text);
+    window.ChatRich?.enhance(answerRow(text));
     if (text.trim()) add(sayRow(text, autoSpeak));
   }
 
@@ -1607,7 +1634,7 @@
     retryMessage.textContent = failed ? retry.message || '' : '';
     if (becameFailure || retryPartial.hidden || !retry.partial) retryPartial.open = failed;
     retryPartial.hidden = !retry.partial;
-    retryPartial.lastElementChild.innerHTML = ui.md(retry.partial || '');
+    retryPartial.lastElementChild.innerHTML = markdown(retry.partial || '');
   }
 
   async function refreshRetry() {
@@ -1619,14 +1646,14 @@
     } catch { /* Retry state will be read on the next successful connection or chat load. */ }
   }
 
-  async function retryRequest() {
+  async function retryRequest(expectedRequest = null) {
     if (retryButton.disabled || !threadId) return;
     const who = agentId, thread = threadId, ticket = chatLoadVersion, version = agentEventsVersion;
     const revision = retryRevision;
     retryPending = true;
     retryButton.disabled = true;
     try {
-      const accepted = await axiko.native('agent.retry', who, thread, ...(browserVoice ? [browserVoice] : []));
+      const accepted = await axiko.native('agent.retry', who, thread, browserVoice || null, expectedRequest);
       if (!sameChat(who, thread, ticket)) return;
       if (accepted) {
         if (revision === retryRevision) {
@@ -1654,7 +1681,7 @@
     drawing = false;
     if (!bubble) return;
     const stick = nearBottom();
-    bubble.innerHTML = ui.md(written);
+    bubble.innerHTML = markdown(written);
     if (stick) toBottom();
   }
 
@@ -1685,6 +1712,7 @@
         break;
       case 'usage': setMeter(event.used, event.window); break;
       case 'ask': askRow(event); mood('asking'); break;
+      case 'card': richCard(event.card); break;
       case 'draft': draftRow(event.draft); break;
       case 'drafted': {
         // The card leaves a line behind, so the chat shows what was decided.
@@ -1700,6 +1728,7 @@
       case 'retry': {
         const state = event.retry;
         if (state.phase === 'waiting' || state.phase === 'failed') {
+          if (bubble) messageOrdinal--;
           bubble?.remove();
           bubble = null;
           written = '';
@@ -1719,6 +1748,7 @@
       case 'message':
         draw();
         thoughtDone();
+        if (bubble) window.ChatRich?.enhance(bubble);
         if (bubble && written.trim()) bubble.after(sayRow(written, autoSpeakHere(event)));
         bubble = null;
         written = '';
@@ -1878,6 +1908,7 @@
     axiko.native('agent.model', who, thread).then(value => { if (stillCurrent()) showModel(value); }).catch(() => {});
     refreshRetry();
     log.replaceChildren();
+    messageOrdinal = 0;
     if (!history.length) blank(stillCurrent).catch(error => { if (stillCurrent()) failRow(error.message); });
     for (const item of history) {
       if (item.type === 'user') userRow(item.text);
@@ -1889,6 +1920,7 @@
       else if (item.type === 'shot') shotRow(item.image);
       else if (item.type === 'thought') { thinking(item.text); thoughtDone(); }
       else if (item.type === 'ask') askRow(item);
+      else if (item.type === 'card') richCard(item.card);
       else if (item.type === 'draft') draftRow(item.draft);
       else if (item.type === 'plan') planRow(item);
       else if (item.type === 'changes') changesRow(item);
@@ -1915,6 +1947,8 @@
     if (selectedThread !== threadId) {
       if (browserVoice) stopBrowserSpeech();
       clearVoicePreview();
+      sessionSearch?.reset();
+      slashCommands?.reset();
     }
     threadId = selectedThread;
     participantsButton.disabled = !selectedThread;
@@ -2114,7 +2148,9 @@
   }
 
   async function submit(text) {
-    text = (text || input.value).trim();
+    const typed = typeof text !== 'string';
+    if (typed && await slashCommands?.submit()) return;
+    text = (typed ? window.ChatCommands?.literal(input.value) ?? input.value : text).trim();
     if (!text) return;
     if (browserVoice && !busy) stopBrowserSpeech();
     input.value = '';
@@ -2199,6 +2235,7 @@
   }
 
   const files = document.getElementById('files');
+  const cameraFile = document.getElementById('camera-file');
   // What can go along with a message: a file or a picture — or an action shown on the phone.
   document.getElementById('clip').onclick = async () => {
     const state = await axiko.native('record.status').catch(() => ({ screen: false }));
@@ -2208,6 +2245,9 @@
         h('button', { onclick: () => { close(); files.click(); } },
           h('span', { class: 'muted' }, ui.icon('clip')),
           h('span', { class: 'grow' }, h('div', { style: 'font-weight: 600' }, 'Файл или картинка'))),
+        axiko.platform !== 'web' && h('button', { onclick: () => { close(); cameraFile.click(); } },
+          h('span', { class: 'muted' }, ui.icon('camera')),
+          h('span', { class: 'grow' }, 'Сделать фото')),
         h('button', { onclick: async () => {
           close();
           if (!state.screen) { ui.toast('Сначала включите «Видеть экран» в настройках, вкладка «Телефон»'); return; }
@@ -2219,8 +2259,8 @@
             h('div', { class: 'small muted' }, 'Сделайте что-нибудь в другом приложении — ассистент запомнит шаги и научится это повторять')))),
     ]);
   };
-  files.onchange = async () => {
-    for (const file of Array.from(files.files)) {
+  async function attachFiles(source) {
+    for (const file of Array.from(source.files)) {
       if (file.size > 25 * 1048576) { ui.toast(file.name + ': больше 25 МБ, не приложен'); continue; }
       try {
         showAttach(await axiko.native('inbox.add', { name: file.name, data: await readFile(file) }));
@@ -2228,8 +2268,10 @@
         ui.toast(error.message);
       }
     }
-    files.value = '';
-  };
+    source.value = '';
+  }
+  files.onchange = () => attachFiles(files);
+  cameraFile.onchange = () => attachFiles(cameraFile);
 
   // ---- agents and chats ----------------------------------------------------------------------
 
@@ -2349,6 +2391,250 @@
       threads.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty' }, 'Прежних чатов пока нет.'),
     ]);
   }
+
+  const command = (op, ...args) => axiko.native('chat.commands.' + op, agentId, threadId, ...args);
+  const cardActions = (who = agentId, thread = threadId) => ({
+    list: kind => axiko.native('chat.cards.list', who, thread, kind ?? null),
+    action: (method, data) => axiko.native('chat.cards.action', who, thread, method, data || {}),
+    latest: async () => {
+      const history = await axiko.native('agent.history', who, thread);
+      return history.findLast(item => item.type === 'assistant' && !item.live)?.text ||
+        history.findLast(item => item.type === 'user')?.text || '';
+    },
+  });
+
+  function richCard(card) {
+    if (!card || !window.ChatRich) return;
+    const node = ChatRich.renderCard(card, cardActions());
+    if (!node) return;
+    node.dataset.richCard = card.id;
+    const previous = Array.from(log.querySelectorAll('[data-rich-card]')).find(item => item.dataset.richCard === card.id);
+    if (previous) previous.replaceWith(node);
+    else add(node);
+  }
+
+  function commandSheet(title, content, onClose) {
+    return ui.sheet([h('h3', {}, title), content], onClose);
+  }
+
+  async function commandChats(query, entry, selected) {
+    if (selected?.agent && selected?.thread) {
+      const typed = input.value;
+      await axiko.native('agent.openThread', selected.agent, selected.thread);
+      if (input.value === typed) {
+        input.value = '';
+        grow();
+      }
+      await switchTo(selected.agent);
+      return;
+    }
+    if (!query) return pickThread();
+    const matches = await command('suggest', 'chats', query);
+    let close;
+    close = commandSheet('Найденные чаты', matches.length ? h('div', { class: 'list' }, matches.map(chat =>
+      h('button', { class: 'chat-command-session', onclick: async () => {
+        close();
+        try {
+          await axiko.native('agent.openThread', chat.agent, chat.thread);
+          await switchTo(chat.agent);
+        } catch (error) { ui.toast(error.message); }
+      } }, h('span', { class: 'grow' }, h('strong', {}, ui.raw(chat.label)),
+        h('div', { class: 'small muted' }, ui.raw(chat.description || '')))))) :
+      h('p', { class: 'empty' }, 'Совпадений нет'));
+  }
+
+  async function commandAgent(query) {
+    if (!query) return pickAgent();
+    const options = await command('suggest', 'agent', query);
+    const term = query.toLocaleLowerCase();
+    const exact = options.filter(item => item.value.toLocaleLowerCase() === term || item.label.toLocaleLowerCase() === term);
+    const matches = exact.length ? exact : options;
+    const who = agentId, thread = threadId;
+    let close;
+    close = commandSheet('Выбрать агента', matches.length ? h('div', { class: 'list' }, matches.map(item =>
+      h('div', { class: 'chat-command-session' },
+        h('strong', {}, ui.raw(item.label)),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn small', onclick: () => { close(); switchTo(item.value); } }, 'Открыть чат агента'),
+          item.value !== who && h('button', { class: 'btn small', onclick: async () => {
+            if (who !== agentId || thread !== threadId) return close();
+            try {
+              if (await axiko.native('agent.participant', who, thread, item.value, true)) {
+                close();
+                ui.toast('Агент добавлен в чат');
+              }
+            } catch (error) { ui.toast(error.message); }
+          } }, 'Позвать агента'))))) : h('p', { class: 'empty' }, 'Совпадений нет'));
+  }
+
+  async function commandQueue() {
+    const who = agentId, thread = threadId;
+    const list = h('div', { class: 'list' });
+    let close;
+    const refresh = async () => {
+      const rows = await axiko.native('agent.queue', who, thread);
+      const items = rows.map((item, index) => {
+        const move = async delta => {
+          try { await axiko.native('agent.queue.move', who, thread, item.id, delta); await refresh(); }
+          catch (error) { ui.toast(error.message); }
+        };
+        const restore = async () => {
+          if (who !== agentId || thread !== threadId) return close();
+          if (input.value.trim() && !/^\/queue\s*$/i.test(input.value) &&
+              !await ui.confirm('Заменить текст в поле ввода сообщением из очереди?', 'Вернуть в поле ввода')) return;
+          try {
+            const result = await axiko.native('agent.unqueue', who, thread, item.id);
+            if (!result) return refresh();
+            close();
+            input.value = result.text;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            if (result.attached) showAttach(await axiko.native('inbox.peek'));
+            input.focus();
+          } catch (error) { ui.toast(error.message); }
+        };
+        const arrows = (delta, icon, label, disabled) =>
+          h('button', { class: 'icon-btn', 'aria-label': label, disabled, onclick: () => move(delta) }, ui.icon(icon));
+        return h('div', {},
+          h('p', { class: 'chat-command-summary' }, ui.raw(item.text)),
+          h('div', { class: 'actions' },
+            arrows(-1, 'up', 'Переместить выше', index === 0),
+            arrows(1, 'down', 'Переместить ниже', index === rows.length - 1),
+            h('button', { class: 'btn small', onclick: restore }, 'Вернуть в поле ввода')));
+      });
+      list.replaceChildren(...(items.length ? items : [h('p', { class: 'empty' }, 'Очередь пуста')]));
+    };
+    await refresh();
+    close = commandSheet('Очередь сообщений', list);
+  }
+
+  async function commandChanges() {
+    const history = await axiko.native('agent.history', agentId, threadId);
+    const rows = history.filter(item => item.type === 'changes' || item.type === 'draft').reverse();
+    return commandSheet('Изменения в этом чате', rows.length ? h('div', { class: 'list' }, rows.map(item => {
+      const draft = item.draft;
+      const files = draft?.files || item.files || [];
+      return h('details', {},
+        h('summary', {}, draft ? ui.raw(draft.title || ui.t('Черновик')) : ui.raw(ui.t('Изменено файлов: ') + files.length)),
+        h('div', { class: 'list' }, files.map(file => h('button', {
+          onclick: async () => {
+            if (!draft) return showDiff(item.snapshot, file);
+            try {
+              const difference = await axiko.native('draft.diff', draft.id, file.path);
+              commandSheet(ui.raw(file.path), diffView(difference));
+            } catch (error) { ui.toast(error.message); }
+          },
+        }, h('span', { class: 'mono grow truncate' }, ui.raw(file.path))))),
+        !draft && h('button', { class: 'btn small', onclick: async () => {
+          if (await ui.confirm('Вернуть приложение к состоянию до этого ответа? Изменения, сделанные позже, тоже отменятся. Данные модулей не пострадают.', 'Отменить', true)) {
+            await axiko.native('snap.restore', item.snapshot);
+          }
+        } }, 'Отменить эти изменения'));
+    })) : h('p', { class: 'empty' }, 'Изменений пока нет'));
+  }
+
+  async function commandTools(query) {
+    const tools = await command('tools', query);
+    return commandSheet('Инструменты чата', tools.length ? h('div', { class: 'list' }, tools.map(item => {
+      const fields = Object.entries(item.parameters?.properties || {});
+      const required = item.parameters?.required || [];
+      return h('details', {}, h('summary', { class: 'mono' }, ui.raw(item.name)),
+        h('p', { class: 'small muted' }, ui.raw(item.description)),
+        fields.map(([name, field]) => h('p', { class: 'small' }, h('code', {}, ui.raw(name + (required.includes(name) ? ' *' : ''))),
+          ui.raw(' · ' + [field.type, field.description].filter(Boolean).join(' · ')))));
+    })) : h('p', { class: 'empty' }, 'Инструменты не найдены'));
+  }
+
+  function metric(label, value, fractionDigits = 0) {
+    const shown = value == null ? '—' : new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: fractionDigits }).format(value);
+    return h('div', { class: 'row' }, h('span', { class: 'grow' }, label), h('strong', {}, ui.raw(shown)));
+  }
+
+  async function commandUsage() {
+    const data = await command('usage');
+    const metrics = row => [
+      metric('Запросы к моделям', row.calls), metric('Входные токены', row.input),
+      metric('Выходные токены', row.output), metric('Токены из кэша', row.cached), metric('Стоимость, USD', row.cost, 8),
+    ];
+    commandSheet('Использование в этой сессии', data.tracked ? h('div', {},
+      metrics(data),
+      ...(data.models || []).map(row => h('details', {}, h('summary', {}, ui.raw(row.model)), metrics(row)))) :
+      h('p', { class: 'empty' }, 'Для этой сессии пока нет замеров'));
+  }
+
+  async function commandContext() {
+    const data = await command('context');
+    commandSheet('Контекст разговора', h('div', {}, metric('Размер окна', data.window),
+      metric(data.used == null ? 'Оценка токенов' : 'Токены последнего запроса', data.used ?? data.estimated),
+      metric('Сообщения в контексте', data.messages),
+      data.compacted && h('p', { class: 'small muted' }, 'Ранняя история сжата в сводку')));
+  }
+
+  async function commandHelp(query) {
+    const name = query.replace(/^\//, '').toLowerCase();
+    const rows = (await command('list')).filter(entry => entry.enabled && entry.available &&
+      (!name || entry.name.includes(name)));
+    const cards = rows.map(entry => h('div', {},
+      h('strong', { class: 'mono' }, ui.raw('/' + entry.name + (entry.argument ? ' ' + ui.t(entry.argument) : ''))),
+      h('div', { class: 'small muted' }, ui.raw(ui.t(entry.description)))));
+    commandSheet('Команды чата', cards.length ? h('div', { class: 'list' }, cards) :
+      h('p', { class: 'empty' }, 'Команда не найдена'));
+  }
+
+  const sessionSearch = window.ChatCommands?.search({
+    button: document.getElementById('chat-search'), container: document.getElementById('chat-search-panel'),
+    request: query => axiko.native('chat.search', agentId, threadId, query),
+    target: item => Array.from(log.querySelectorAll('[data-chat-message]')).find(node =>
+      Number(node.dataset.chatMessage) === item.index && node.classList.contains(item.role === 'user' ? 'me' : 'it')),
+  });
+
+  const slashCommands = window.ChatCommands?.mount({
+    input, container: document.getElementById('chat-command-menu'), request: command,
+    current: () => agentId + '/' + threadId, error: error => ui.toast(error),
+    actions: {
+      help: commandHelp,
+      new: async () => {
+        const typed = input.value;
+        await axiko.native('agent.newThread', agentId);
+        if (input.value === typed) {
+          input.value = '';
+          grow();
+        }
+        await load();
+      },
+      chats: commandChats,
+      find: query => sessionSearch.open(query),
+      agent: commandAgent,
+      model: pickModel,
+      stop: stopWork,
+      retry: async () => {
+        const who = agentId, thread = threadId, ticket = chatLoadVersion;
+        const state = await axiko.native('agent.retryStatus', who, thread);
+        if (!state.available) throw new Error(ui.t('Нет запроса для повтора'));
+        const title = ui.t('Повторить последний неудачный запрос?');
+        const confirmed = await ui.confirm(title + (state.requestText ? '\n\n' + state.requestText.slice(0, 500) : ''), 'Повторить запрос');
+        if (confirmed && sameChat(who, thread, ticket)) await retryRequest(state.requestId);
+        return confirmed;
+      },
+      queue: commandQueue,
+      attach: () => document.getElementById('clip').click(),
+      changes: commandChanges,
+      tools: commandTools,
+      context: commandContext,
+      usage: commandUsage,
+      note: topic => topic ? submit(ui.t('Изучи тему и подготовь содержательную заметку Markdown. Если нужна дополнительная информация, сначала уточни её у меня. Покажи готовую заметку карточкой через chat_present с типом note. Тема: {}', topic)) : ChatRich.open('note', cardActions()),
+      links: () => ChatRich.open('links', cardActions()), files: () => ChatRich.open('files', cardActions()),
+      custom: async (argument, entry) => {
+        const who = agentId, thread = threadId, ticket = chatLoadVersion;
+        const resolved = await command('resolve', entry.name, argument);
+        if (!sameChat(who, thread, ticket)) return false;
+        if (resolved.action === 'prompt') await submit(resolved.prompt);
+        if (resolved.action === 'open') {
+          await axiko.open(resolved.path);
+          if (narrow() && axiko.platform !== 'web') await axiko.native('ui.chat', false);
+        }
+      },
+    },
+  });
 
   // ---- voice -----------------------------------------------------------------------------------
 
@@ -2521,7 +2807,7 @@
   document.getElementById('mark').onclick = pickAgent;
   document.getElementById('model').onclick = pickModel;
   participantsButton.onclick = pickParticipants;
-  retryButton.onclick = retryRequest;
+  retryButton.onclick = () => retryRequest();
   retryStop.onclick = async () => {
     retryStop.disabled = true;
     try { await stopWork(); }
@@ -2534,6 +2820,8 @@
 
 
   axiko.on('agent', onAgent);
+  axiko.on('chat.commands.changed', () => slashCommands?.invalidate());
+  axiko.on('modules', () => slashCommands?.invalidate());
   axiko.on('chat.agent', id => switchTo(id));
   // The first time the chat is opened it is shown around.
   const showAround = () => ui.tour.offer('chat', [
@@ -2548,6 +2836,7 @@
   axiko.on('chat.visible', async visible => {
     if (visible) showAround();
     if (!visible) return;
+    slashCommands?.reset();
     // Another screen may have started a new chat or sent a request while this one was hidden.
     if ((await axiko.native('agent.thread', agentId)) !== threadId) load();
     else { header().then(toBottom); refreshModel(); }

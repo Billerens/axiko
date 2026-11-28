@@ -34,6 +34,7 @@ class Conversation(
     private val label: String? = null,
     /** A temporary assistant dialog can use the full agent loop without saving the transcript. */
     private val persist: Boolean = lasting,
+    private val chatParticipant: Boolean = false,
 ) {
     val depth: Int = (parent?.depth ?: 0) + 1
     internal val persists: Boolean get() = persist
@@ -121,6 +122,7 @@ class Conversation(
     /** A failed request can start from the existing transcript, at the same model step. */
     private data class Replay(
         val text: String, val step: Int, val finishing: Boolean = false, val guest: Conversation? = null,
+        val requestId: String = java.util.UUID.randomUUID().toString(),
     )
 
     private class GuestModelFailure(val guest: Conversation, val error: Throwable) : Exception(error.message, error)
@@ -219,7 +221,7 @@ class Conversation(
     }
 
     internal fun askParticipant(agent: String, task: String, attached: List<Attach>): String {
-        val guest = Conversation(agent, lasting = false, parent = this, label = Agent.spec(agent).title)
+        val guest = Conversation(agent, lasting = false, parent = this, label = Agent.spec(agent).title, chatParticipant = true)
         return guest.answerAsParticipant(task, attached)
     }
 
@@ -244,11 +246,11 @@ class Conversation(
         return true
     }
 
-    fun retry(browserVoice: String? = null): Boolean {
+    fun retry(browserVoice: String? = null, expectedRequest: String? = null): Boolean {
         synchronized(queue) {
             val state = retryState
             val replay = state.replay ?: return false
-            if (busy || state.phase != "failed") return false
+            if (busy || state.phase != "failed" || (expectedRequest != null && replay.requestId != expectedRequest)) return false
             busy = true
             stopping = false
             worker.execute { turn(replay.text, previousFailure = state, browserVoice = browserVoice) }
@@ -262,6 +264,9 @@ class Conversation(
         return JSONObject().put("phase", state.phase).put("attempt", state.attempt).put("limit", state.limit)
             .put("partial", state.partial).put("message", state.message).put("delayMs", delay)
             .put("available", state.replay != null && state.phase == "failed" && !busy)
+            .also { json -> if (state.phase == "failed") state.replay?.let {
+                json.put("requestId", it.requestId).put("requestText", spoken(it.text).take(4_000))
+            } }
     }
 
     private fun updateRetry(next: RetryState) {
@@ -284,14 +289,26 @@ class Conversation(
         JSONArray(queue.map { JSONObject().put("id", it.id).put("text", it.text).put("steer", it.steer).put("attached", it.attached.size) })
     }
 
+    fun moveWaiting(id: String, delta: Int): Boolean {
+        if (delta != -1 && delta != 1) return false
+        synchronized(queue) {
+            val from = queue.indexOfFirst { it.id == id }
+            val to = from + delta
+            if (from < 0 || to !in queue.indices) return false
+            queue.add(to, queue.removeAt(from))
+        }
+        emitQueue()
+        return true
+    }
+
     private fun emitQueue() {
         if (lasting) emit(JSONObject().put("type", "queue").put("items", waiting()))
     }
 
     /** Takes a waiting message back: its text returns to the owner, what was attached — to the inbox. */
-    fun unqueue(item: String): JSONObject? {
+    fun unqueue(item: String, restore: (List<Attach>) -> Unit = { it.forEach(Inbox::add) }): JSONObject? {
         val taken = synchronized(queue) { queue.firstOrNull { it.id == item }?.also { queue.remove(it) } } ?: return null
-        taken.attached.forEach { Inbox.add(it) }
+        restore(taken.attached)
         emitQueue()
         return JSONObject().put("text", taken.text).put("attached", taken.attached.size)
     }
@@ -519,27 +536,156 @@ class Conversation(
         )
     }
 
+    /** Structured results survive context compaction along with the conversation. */
+    fun cards(kind: String? = null): JSONArray = synchronized(messages) {
+        val type = if (kind == "notes") "note" else kind
+        JSONArray(marks.mapNotNull { mark ->
+            val card = mark.optJSONObject("card") ?: return@mapNotNull null
+            if (type.isNullOrBlank() || card.optString("type") == type) JSONObject(card.toString()) else null
+        }).also { results ->
+            if (type == "links") {
+                val supplied = (0 until results.length()).flatMap { index ->
+                    val links = results.getJSONObject(index).optJSONArray("links") ?: return@flatMap emptyList()
+                    List(links.length()) { links.getJSONObject(it).getString("url") }
+                }.toSet()
+                val entries = (marks.asReversed().asSequence().mapNotNull { it.optJSONArray("links") }
+                    .flatMap { links -> (0 until links.length()).asSequence().map(links::getJSONObject) } +
+                    messages.asReversed().asSequence()
+                        .filter { it.optString("role") in setOf("user", "assistant") && it.opt("content") is String }
+                        .flatMap { ChatCards.linksIn(it.getString("content")).asSequence() })
+                    .filter { it.getString("url") !in supplied }.distinctBy { it.getString("url") }.take(40).toList()
+                if (entries.isNotEmpty()) results.put(JSONObject().put("id", "session-links").put("type", "links")
+                    .put("title", app.axiko.core.I18n.t("Ссылки из разговора")).put("links", JSONArray(entries)))
+            } else if (type == "files") {
+                sessionFiles()?.let(results::put)
+            }
+        }
+    }
+
+    internal fun presentCard(args: JSONObject): JSONObject {
+        check(lasting && depth == 1 || chatParticipant) { "Показывать карточки можно в разговоре с владельцем." }
+        val card = ChatCards.build(args)
+        home.publishCard(card)
+        return JSONObject().put("id", card.getString("id")).put("type", card.getString("type")).put("title", card.getString("title"))
+    }
+
+    private fun publishCard(card: JSONObject) {
+        val event = JSONObject().put("type", "card").put("card", card)
+        synchronized(messages) {
+            marks.add(JSONObject(event.toString()).put("at", messages.size))
+        }
+        save()
+        emit(event)
+    }
+
+    internal fun registerCommand(args: JSONObject): JSONObject {
+        check(lasting && depth == 1 || chatParticipant) { "Добавить команду можно в разговоре с владельцем." }
+        return ChatCommands.register(args, id).also { Pages.broadcast("chat.commands.changed", "null") }
+    }
+
+    internal fun pollResult(id: String): JSONObject {
+        check(lasting && depth == 1 || chatParticipant) { "Опрос доступен в разговоре с владельцем." }
+        return home.readPollResult(id)
+    }
+
+    private fun readPollResult(id: String): JSONObject = synchronized(messages) {
+        val card = if (id.isNotBlank()) findCard(id) else marks.asReversed().asSequence()
+            .mapNotNull { it.optJSONObject("card") }.firstOrNull { it.optString("type") == "poll" }
+            ?: return@synchronized JSONObject().put("answered", false).put("answers", JSONArray())
+        require(card.optString("type") == "poll") { "Карточка не является опросом." }
+        val options = card.getJSONArray("options")
+        val selected = card.optJSONArray("selected")
+        val answers = JSONArray()
+        if (selected != null) for (index in 0 until selected.length()) answers.put(options.getString(selected.getInt(index)))
+        JSONObject().put("id", card.getString("id")).put("title", card.getString("title")).put("answered", selected != null).put("answers", answers)
+    }
+
+    /** Must be called with the messages lock held. */
+    private fun sessionFiles(): JSONObject? {
+        val shelf = marks.firstOrNull { it.optString("type") == "files" }?.optJSONArray("files")
+        val stored = if (shelf == null) emptyList() else List(shelf.length()) { shelf.getJSONObject(it) }
+        val older = messages.asSequence().mapNotNull { message ->
+            val content = message.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
+            if (!content.startsWith(ATTACH_OPEN)) return@mapNotNull null
+            val name = content.substringBefore('\n').removePrefix(ATTACH_OPEN).removeSuffix("]")
+            ChatCards.storedUpload(name, content.substringAfter('\n', ""))
+        }.toList()
+        val files = (older + stored).distinctBy { it.getString("path") }
+        return if (files.isEmpty()) null else JSONObject().put("id", "session-files").put("type", "files")
+            .put("title", app.axiko.core.I18n.t("Вложения из разговора")).put("files", JSONArray(files))
+    }
+
+    private fun rememberUpload(entry: JSONObject) = synchronized(messages) {
+        val shelf = marks.firstOrNull { it.optString("type") == "files" }
+            ?: JSONObject().put("type", "files").put("at", 0).put("files", JSONArray()).also { marks.add(it) }
+        val files = shelf.getJSONArray("files")
+        if ((0 until files.length()).none { files.getJSONObject(it).getString("path") == entry.getString("path") }) files.put(entry)
+    }
+
+    /** Must be called with the messages lock held. */
+    private fun findCard(id: String): JSONObject = (if (id == "session-files") sessionFiles() else marks.asSequence()
+        .mapNotNull { it.optJSONObject("card") }.firstOrNull { it.optString("id") == id })
+        ?: error("Карточка недоступна в этом чате.")
+
+    fun cardAction(method: String, args: JSONObject): JSONObject {
+        if (method == "saveNote") {
+            val note = ChatCards.saveNote(args)
+            publishCard(ChatCards.linkedNote(note))
+            return note
+        }
+        if (method == "openUrl") return ChatCards.openUrl(args.getString("url"))
+        val cardId = args.getString("id")
+        if (method != "vote") {
+            val card = synchronized(messages) { JSONObject(findCard(cardId).toString()) }
+            val result = ChatCards.action(card, method, args)
+            if (method == "editNote" && result.optString("title") != card.optString("title")) {
+                val updated = synchronized(messages) {
+                    JSONObject(findCard(cardId).put("title", result.getString("title")).toString())
+                }
+                save()
+                emit(JSONObject().put("type", "card").put("card", updated))
+            }
+            return result
+        }
+        val updated = synchronized(messages) {
+            val card = findCard(cardId)
+            require(card.optString("type") == "poll")
+            val options = card.getJSONArray("options")
+            val selected = args.getJSONArray("selected")
+            val indexes = List(selected.length()) { selected.getInt(it) }.distinct().sorted()
+            val limit = if (card.optBoolean("multiple")) options.length() else 1
+            require(indexes.size in 1..limit && indexes.all { it in 0 until options.length() }) { "Выберите допустимый вариант опроса." }
+            card.put("selected", JSONArray(indexes))
+            JSONObject(card.toString())
+        }
+        save()
+        emit(JSONObject().put("type", "card").put("card", updated))
+        return updated
+    }
+
     /** The conversation as the chat draws it. */
-    fun display(): JSONArray {
+    fun display(searchOnly: Boolean = false): JSONArray {
         val out = JSONArray()
         synchronized(messages) {
             fun marksAt(index: Int, last: Boolean) {
                 for (mark in marks) {
                     val at = mark.optInt("at")
-                    if (at == index || (last && at > index)) out.put(mark)
+                    if (mark.optString("type") !in CARDS_SHELVES && (at == index || last && at > index)) out.put(JSONObject(mark.toString()))
                 }
             }
             messages.forEachIndexed { index, message ->
-                marksAt(index, false)
+                if (!searchOnly) marksAt(index, false)
                 when (message.optString("role")) {
                     "user" -> if (message.opt("content") is String) {
                         val text = message.getString("content")
                         if (text.startsWith(SUMMARY_NOTE)) {
-                            out.put(JSONObject().put("type", "note").put("text", "Более ранняя часть разговора сжата в сводку"))
+                            if (!searchOnly) out.put(JSONObject().put("type", "note").put("text", "Более ранняя часть разговора сжата в сводку"))
                         } else {
-                            out.put(JSONObject().put("type", "user").put("text", spoken(text)))
+                            val row = JSONObject().put("type", "user").put("text", spoken(text))
+                            if (searchOnly) row.put("sourceIndex", index)
+                            out.put(row)
                         }
-                    } else {
+                    } else if (!searchOnly) {
                         val note = message.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
                         if (note.startsWith(ATTACH_OPEN)) {
                             out.put(JSONObject().put("type", "attach").put("text", note.removePrefix(ATTACH_OPEN).substringBefore(']')))
@@ -554,15 +700,19 @@ class Conversation(
                     }
                     "assistant" -> {
                         val text = if (message.isNull("content")) "" else message.optString("content")
-                        message.optString(THOUGHT).takeIf { it.isNotBlank() }?.let { out.put(JSONObject().put("type", "thought").put("text", it)) }
-                        if (text.isNotBlank()) out.put(withAuthor(JSONObject().put("type", "assistant").put("text", text), message))
+                        if (!searchOnly) message.optString(THOUGHT).takeIf { it.isNotBlank() }?.let { out.put(JSONObject().put("type", "thought").put("text", it)) }
+                        if (text.isNotBlank()) {
+                            val row = JSONObject().put("type", "assistant").put("text", text)
+                            if (searchOnly) row.put("sourceIndex", index)
+                            out.put(withAuthor(row, message))
+                        }
                         val calls = message.optJSONArray("tool_calls")
                         if (calls != null) {
                             for (i in 0 until calls.length()) {
                                 val call = calls.getJSONObject(i)
                                 val function = call.getJSONObject("function")
                                 val outcome = outcomes.optJSONObject(call.getString("id"))
-                                out.put(
+                                if (!searchOnly) out.put(
                                     JSONObject().put("type", "tool").put("id", call.getString("id"))
                                         .put("name", function.getString("name"))
                                         .put("args", Tools.summary(function.getString("name"), function.optString("arguments")))
@@ -579,10 +729,11 @@ class Conversation(
                     }
                 }
             }
-            marksAt(messages.size, true)
+            if (!searchOnly) marksAt(messages.size, true)
         }
         // An answer in the middle of being written: the chat goes on with it from here.
         writing.toString().takeIf { it.isNotBlank() }?.let { out.put(JSONObject().put("type", "assistant").put("text", it).put("live", true)) }
+        if (searchOnly) return out
         // Drafts of this chat that wait for the owner's decision.
         if (lasting) {
             val waiting = app.axiko.core.Drafts.list(id, thread)
@@ -598,18 +749,37 @@ class Conversation(
     /** Only the fields needed by a compact assistant panel. No captured images or tool arguments. */
     fun assistantView(): JSONObject {
         val transcript = synchronized(messages) {
-            messages.asReversed().asSequence().mapNotNull { message ->
+            messages.asReversed().asSequence().mapIndexedNotNull { offset, message ->
                 val role = message.optString("role")
-                val text = message.opt("content") as? String ?: return@mapNotNull null
-                if (role !in listOf("user", "assistant") || text.isBlank() || text.startsWith(SUMMARY_NOTE)) return@mapNotNull null
-                withAuthor(JSONObject().put("role", role).put("text", (if (role == "user") spoken(text) else text).take(8_000)), message)
+                val text = message.opt("content") as? String ?: return@mapIndexedNotNull null
+                if (role !in listOf("user", "assistant") || text.isBlank() || text.startsWith(SUMMARY_NOTE)) return@mapIndexedNotNull null
+                val visible = JSONObject().put("role", role).put("index", messages.lastIndex - offset)
+                    .put("text", (if (role == "user") spoken(text) else text).take(8_000))
+                withAuthor(visible, message)
             }.take(24).toList().asReversed()
         }
         val result = JSONObject().put("messages", JSONArray(transcript)).put("reply", writing.toString().takeLast(8_000))
             .put("retry", retryStatus())
+        val panels = synchronized(messages) {
+            marks.asReversed().asSequence().mapNotNull { it.optJSONObject("card") }
+                .take(12).map { JSONObject(it.toString()) }.toList().asReversed()
+        }
+        result.put("cards", JSONArray(panels))
         asked?.let { pending -> result.put("question", JSONObject().put("type", pending.kind).put("id", pending.id)
             .put(if (pending.kind == "plan") "plan" else "form", pending.form)) }
         return result
+    }
+
+    private fun rememberLinks(found: List<JSONObject>) {
+        if (found.isEmpty()) return
+        synchronized(messages) {
+            val old = marks.firstOrNull { it.optString("type") == "links" }
+            val previous = old?.optJSONArray("links") ?: JSONArray()
+            val links = (found + List(previous.length()) { previous.getJSONObject(it) })
+                .distinctBy { it.getString("url") }.take(40)
+            val mark = old ?: JSONObject().put("type", "links").put("at", 0).also { marks.add(it) }
+            mark.put("links", JSONArray(links))
+        }
     }
 
     private fun withAuthor(out: JSONObject, message: JSONObject): JSONObject {
@@ -654,11 +824,13 @@ class Conversation(
         while (!cancelled) {
             val voice = if (!speechQueued && !replay.finishing) speaker(browserVoice) else null
             val pondered = StringBuilder()
+            var awaitingModel = false
             writing.setLength(0)
             try {
                 Usage.guard()
                 emit(JSONObject().put("type", "status").put("stage", "request").put("step", step).put("local", target.onPhone))
                 Tasks.progress(entry, step, "")
+                awaitingModel = true
                 val reply = entry.cost("model") {
                     Llm.stream(target, prompt, tools, { cancelled }, { call = it }, { piece ->
                         pondered.append(piece)
@@ -670,11 +842,13 @@ class Conversation(
                         emit(JSONObject().put("type", "delta").put("text", piece))
                     }
                 }
+                awaitingModel = false
                 if (!cancelled) voice?.finish()
                 updateRetry(RetryState())
                 val complete = if (cancelled && reply.text.isEmpty()) Llm.Reply(partial, emptyList(), usage = reply.usage) else reply
                 return ModelStep(complete, pondered.toString())
             } catch (error: Throwable) {
+                if (awaitingModel) Usage.record(id, target.model, null, session = home)
                 if (cancelled) {
                     partial = writing.toString().ifBlank { partial }
                     break
@@ -799,13 +973,12 @@ class Conversation(
                     lean = lean(spec, target)
                     steered(target)
                 }
-                val tools = if (finishing) JSONArray() else Tools.schemas(StoreAgent.tools(this, spec.tools ?: if (lean) LIGHT_TOOLS else null),
-                    Agent.mayDelegate(this) && !lean, target.vision, StoreAgent.restricted(this))
+                val tools = if (finishing) JSONArray() else toolsFor(spec, target, lean)
                 val (reply, pondered) = modelStep(entry, target, request(spec, target, lean), tools, point,
                     previousFailure.takeIf { resumed != null }, browserVoice)
                 pendingStep = null
                 if (resumed != null) save() // Invalidate the old retry before this answer can start any action.
-                Usage.record(id, target.model, reply.usage)
+                Usage.record(id, target.model, reply.usage, session = home)
                 // What the provider counted for this request: the truest measure of how full the window is.
                 used = reply.usage?.let { it.optInt("prompt_tokens") + it.optInt("completion_tokens") } ?: 0
                 emit(
@@ -832,7 +1005,10 @@ class Conversation(
                     assistant.put("reasoning_details", reply.reasoning)
                 }
                 if (reply.text.isNotEmpty() || !finishing && reply.calls.isNotEmpty()) append(assistant)
-                if (reply.text.isNotEmpty()) answer = reply.text
+                if (reply.text.isNotEmpty()) {
+                    answer = reply.text
+                    if (lasting || chatParticipant) home.rememberLinks(ChatCards.linksIn(reply.text))
+                }
                 emit(JSONObject().put("type", "message").put("browserVoice", browserVoice))
                 if (finishing) {
                     val mark = JSONObject().put("type", "limit").put("steps", (steps - 1).coerceAtLeast(1))
@@ -864,6 +1040,10 @@ class Conversation(
                         !offered -> Tools.Result("Ошибка: инструмент ${call.name} вам недоступен", ok = false)
                         // In a draft the tools see the workspace through the draft's layer.
                         else -> entry.cost("tool:" + call.name) { app.axiko.core.Drafts.within(draft) { Tools.run(call.name, call.arguments, this, images) } }
+                    }
+                    if (result.ok && call.name == "web_read" && (lasting || chatParticipant)) {
+                        val url = runCatching { JSONObject(call.arguments).optString("url") }.getOrDefault("")
+                        home.rememberLinks(ChatCards.linksIn(url))
                     }
                     val summary = result.text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140)
                     // What the step shows when opened: what it did to a file or the code it ran — or else what
@@ -978,6 +1158,7 @@ class Conversation(
     /** What came along with the owner's message: each attachment follows it as a message of its own. */
     private fun attach(attached: List<Attach>, vision: Boolean) {
         for (attach in attached) {
+            if (lasting || chatParticipant) ChatCards.storedUpload(attach.label, attach.note)?.let(home::rememberUpload)
             val parts = JSONArray().put(JSONObject().put("type", "text").put("text", "$ATTACH_OPEN${attach.label}]\n${attach.note}"))
             if (vision) {
                 for (image in attach.images) {
@@ -1045,6 +1226,7 @@ class Conversation(
         else if (label != null) parent?.part(label, event)
     }
 
+    @Synchronized
     private fun save() {
         if (!persist) return
         val saved = synchronized(messages) {
@@ -1083,7 +1265,29 @@ class Conversation(
         message.optString("role") == "user" && message.opt("content") is String
 
     /** Tokens the last request took, by the provider's count; 0 when it did not say. */
+    @Volatile
     private var used = 0
+
+    internal fun commandContext(): JSONObject {
+        val window = runCatching { target().window }.getOrNull()
+        return synchronized(messages) {
+            JSONObject().put("window", window).put("messages", messages.size)
+                .put("estimated", messages.sumOf(::weigh))
+                .put("compacted", messages.any { it.optString("role") == "user" && it.optString("content").startsWith(SUMMARY_NOTE) })
+                .also { result -> if (used > 0) result.put("used", used) }
+        }
+    }
+
+    internal fun commandTools(): JSONArray {
+        val spec = Agent.spec(id)
+        val target = runCatching { target() }.getOrNull()
+        return if (target != null) toolsFor(spec, target, lean(spec, target))
+        else Tools.schemas(StoreAgent.tools(this, spec.tools), Agent.mayDelegate(this), builtinOnly = StoreAgent.restricted(this))
+    }
+
+    private fun toolsFor(spec: Agent.Spec, target: Models.Target, lean: Boolean): JSONArray =
+        Tools.schemas(StoreAgent.tools(this, spec.tools ?: if (lean) LIGHT_TOOLS else null),
+            Agent.mayDelegate(this) && !lean, target.vision, StoreAgent.restricted(this))
 
     /** A guess of a message's tokens when nobody counted them: a picture is taken as a fixed lot. */
     private fun weigh(message: JSONObject): Int {
@@ -1156,7 +1360,7 @@ class Conversation(
                     .put(JSONObject().put("role", "user").put("content", transcript)),
             )
             val response = Llm.complete(target, request)
-            Usage.record(id, target.model, response.optJSONObject("usage"))
+            Usage.record(id, target.model, response.optJSONObject("usage"), session = home)
             response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
         }.getOrNull()?.takeIf { it.isNotBlank() }
 
@@ -1167,8 +1371,8 @@ class Conversation(
                 messages.add(0, JSONObject().put("role", "user").put("content", "$SUMMARY_NOTE\n$summary"))
                 shift -= 1
             }
-            marks.removeAll { it.optInt("at") <= cut }
-            marks.forEach { it.put("at", it.optInt("at") - shift) }
+            marks.removeAll { it.optInt("at") <= cut && it.optString("type") !in CARDS_RETAINED_MARKS }
+            marks.forEach { it.put("at", (it.optInt("at") - shift).coerceAtLeast(0)) }
         }
     }
 
@@ -1309,6 +1513,8 @@ class Conversation(
     companion object {
         /** Opens the note about the screen the owner is looking at, at the end of a message. */
         const val WHERE_OPEN = "[Сейчас у владельца открыт экран: "
+        private val CARDS_SHELVES = setOf("links", "files")
+        private val CARDS_RETAINED_MARKS = CARDS_SHELVES + "card"
         private const val ATTACH_OPEN = "[Вложение: "
         private const val BLIND_NOTE = "(Картинка не показана: модель не видит изображения.)"
 
@@ -1355,7 +1561,7 @@ class Conversation(
         private const val KEEP_SHARE = 0.35
 
         /** What an agent on a phone-sized model works with when it names no tools of its own. */
-        private val LIGHT_TOOLS = listOf("ask_owner", "chat_find", "chat_open", "chat_invite", "fs_list", "fs_read", "fs_write",
+        private val LIGHT_TOOLS = listOf("ask_owner", "chat_find", "chat_open", "chat_invite", "chat_present", "chat_poll_result", "command_register", "fs_list", "fs_read", "fs_write",
             "fs_edit", "js_eval", "web_search", "web_read", "memory_save", "memory_search")
         private const val KEEP_TURNS = 3
         private const val KEEP_IMAGES = 3

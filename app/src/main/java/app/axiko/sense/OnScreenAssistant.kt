@@ -10,15 +10,20 @@ import app.axiko.App
 import app.axiko.MainActivity
 import app.axiko.agent.Agent
 import app.axiko.agent.Attach
+import app.axiko.agent.ChatCommands
 import app.axiko.agent.ChatNavigation
 import app.axiko.agent.ChatParticipants
+import app.axiko.agent.ChatSearch
 import app.axiko.agent.Conversation
 import app.axiko.agent.Inbox
+import app.axiko.agent.Models
 import app.axiko.agent.Threads
 import app.axiko.core.Engine
 import app.axiko.core.EngineService
 import app.axiko.core.I18n
 import app.axiko.core.Pages
+import app.axiko.core.Drafts
+import app.axiko.core.Workspace
 import app.axiko.voice.Live
 import app.axiko.voice.Speaker
 import app.axiko.voice.Tts
@@ -44,6 +49,7 @@ object OnScreenAssistant {
             private set
         var title = ""
         var time = System.currentTimeMillis()
+        val restored = ArrayList<Attach>()
 
         fun edit(text: String, fromVoice: Boolean = false) {
             val next = text.take(MESSAGE_LIMIT)
@@ -225,15 +231,22 @@ object OnScreenAssistant {
             "assistant.selectSession" -> selectSession(session, args.getString(0), args.optString(1).ifBlank { chat.id })
             "assistant.agents" -> ChatParticipants.options(chat)
             "assistant.participant" -> ChatParticipants.set(chat, args.getString(0), args.getBoolean(1)).also { refresh(session) }
+            "assistant.search" -> ChatSearch.search(chat, args.optString(0))
+            "assistant.commands.list", "assistant.commands.suggest", "assistant.commands.resolve",
+            "assistant.commands.tools", "assistant.commands.context", "assistant.commands.usage" ->
+                ChatCommands.call(method.removePrefix("assistant.commands."), args, chat)
+            "assistant.commands.action" -> commandAction(session, args)
+            "assistant.cards.list" -> chat.cards(args.optString(0).takeIf { it.isNotBlank() && it != "null" })
+            "assistant.cards.action" -> chat.cardAction(args.getString(0), args.optJSONObject(1) ?: JSONObject())
             "assistant.newSession" -> {
-                switchDialog(session, newDialog(session.profile), continueVoice = false)
+                switchDialog(session, newDialog(JSONObject(session.profile.toString()).put("agent", chat.id)), continueVoice = false)
                 true
             }
             "assistant.setMode" -> setMode(session, args.getString(0))
             "assistant.setDraft" -> setDraft(session, args)
             "assistant.startVoice" -> session.picker == null && startVoice(session)
             "assistant.startConversation" -> session.picker == null && startConversation(session)
-            "assistant.retry" -> chat.retry().also { accepted ->
+            "assistant.retry" -> chat.retry(expectedRequest = (args.opt(0) as? String)?.takeIf { it.isNotBlank() }).also { accepted ->
                 if (accepted) session.error = ""
                 refresh(session)
             }
@@ -333,13 +346,76 @@ object OnScreenAssistant {
         return openApp(session, session.dialog.chat)
     }
 
-    private fun openApp(session: Session, chat: Conversation? = null): Boolean {
+    private fun openApp(session: Session, chat: Conversation? = null, path: String? = null): Boolean {
         val intent = Intent(App.instance, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (chat != null) intent.putExtra("chat", chat.id).putExtra("thread", chat.thread)
+        if (path != null) intent.putExtra("open", path)
         App.instance.startActivity(intent)
         closeWindow?.invoke(session.id)
         return true
+    }
+
+    private fun commandAction(session: Session, args: JSONArray): Any? {
+        val dialog = session.dialog
+        val chat = dialog.chat
+        fun changes(type: String? = null): List<JSONObject> {
+            val history = chat.display()
+            return (0 until history.length()).map { history.getJSONObject(it) }.filter {
+                val kind = it.optString("type")
+                kind in setOf("changes", "draft") && (type == null || kind == type)
+            }
+        }
+        return when (args.getString(0)) {
+            "agent" -> {
+                val id = args.getString(1)
+                if (!knownAgent(id)) return false
+                if (id == chat.id) return true
+                val recent = Threads.list(id).optJSONObject(0)?.optString("id")
+                if (recent != null && selectSession(session, recent, id)) return true
+                switchDialog(session, newDialog(JSONObject(session.profile.toString()).put("agent", id)), continueVoice = false)
+                true
+            }
+            "model" -> JSONObject().put("state", chat.model()).put("roles", Models.roles()).put("providers", JSONArray().apply {
+                val providers = Models.providers()
+                for (i in 0 until providers.length()) providers.optJSONObject(i)?.let {
+                    put(JSONObject().put("id", it.optString("id")).put("name", it.optString("name")))
+                }
+            })
+            "model.set" -> chat.setModel(args.optJSONObject(1))
+            "queue" -> chat.waiting()
+            "queue.move" -> chat.moveWaiting(args.getString(1), args.getInt(2))
+            "queue.restore" -> chat.unqueue(args.getString(1)) { dialog.restored.addAll(it) }.also { refresh(session) }
+            "queue.dropAttachments" -> { dialog.restored.clear(); refresh(session); true }
+            "changes" -> JSONArray(changes().map { row ->
+                row.optJSONObject("draft")?.let { draft -> draft.put("files", Drafts.changes(draft.getString("id"))) }
+                row
+            })
+            "change.diff" -> {
+                val snapshot = args.getString(1)
+                require(changes("changes").any { it.optString("snapshot") == snapshot })
+                Workspace.diff(snapshot, args.getString(2))
+            }
+            "change.restore" -> {
+                val snapshot = args.getString(1)
+                require(changes("changes").any { it.optString("snapshot") == snapshot })
+                Workspace.restore(snapshot)
+                MainActivity.current?.reloadPages()
+                true
+            }
+            "draft.diff" -> {
+                val id = args.getString(1)
+                require(changes("draft").any { it.optJSONObject("draft")?.optString("id") == id })
+                Drafts.diff(id, args.getString(2))
+            }
+            "openPath" -> {
+                val result = ChatCommands.call("resolve", JSONArray().put(args.getString(1)).put(""), chat) as? JSONObject
+                    ?: return false
+                if (result.optString("action") != "open") return false
+                openApp(session, path = result.getString("path"))
+            }
+            else -> false
+        }
     }
 
     private fun send(session: Session, text: String, fromVoice: Boolean): Boolean {
@@ -364,7 +440,7 @@ object OnScreenAssistant {
         }
         val accepted = try {
             EngineService.start(App.instance)
-            session.dialog.chat.send(trimmed, listOfNotNull(attachment) + uploads.map { it.attachment }, steer = true)
+            session.dialog.chat.send(trimmed, listOfNotNull(attachment) + session.dialog.restored + uploads.map { it.attachment }, steer = true)
         } catch (failure: Exception) {
             uploads.forEach { it.file.delete() }
             throw failure
@@ -376,7 +452,9 @@ object OnScreenAssistant {
         clearAttachments(session)
         session.attach = false
         val dialog = session.dialog
-        if (!fromVoice && dialog.draft.trim() == trimmed) dialog.edit("")
+        dialog.restored.clear()
+        val draft = dialog.draft.trim()
+        if (!fromVoice && (draft == trimmed || draft.startsWith("//") && draft.drop(1) == trimmed)) dialog.edit("")
         if (dialog.title.isEmpty()) dialog.title = trimmed.take(80)
         remember(dialog)
         last = dialog
@@ -688,6 +766,7 @@ object OnScreenAssistant {
         .put("attachmentsAvailable", attachmentWindow != null)
         .put("attachmentsPicking", session.picker != null)
         .put("attachments", JSONArray(session.attachments.map(AssistantAttachment::json)))
+        .put("restoredAttachments", session.dialog.restored.size)
         .put("canResume", previous()?.chat?.let { it !== session.dialog.chat } == true)
         .put("canOpenChat", session.dialog.saved && startedDialog(session.dialog))
 }

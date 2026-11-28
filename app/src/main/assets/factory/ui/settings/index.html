@@ -463,6 +463,20 @@
     </section>
   </div>
 
+  <div class="tab" data-tab="modules">
+    <section class="section" aria-labelledby="installed-modules-heading">
+      <h2 id="installed-modules-heading">Установленные модули</h2>
+      <p class="muted small">Здесь видны и модули, которые работают без ярлыка на главном экране.</p>
+      <div class="list" id="installed-modules"></div>
+    </section>
+    <section class="section" aria-labelledby="chat-commands-heading">
+      <h2 id="chat-commands-heading">Команды чата</h2>
+      <input class="input" type="search" id="chat-command-filter" aria-label="Поиск команд" placeholder="Поиск команд">
+      <div class="list" id="chat-command-registry"></div>
+      <p id="chat-module-status" class="muted small" role="status"></p>
+    </section>
+  </div>
+
   <div class="tab" data-tab="system">
     <section class="section app-updates" aria-labelledby="update-heading">
       <h2 id="update-heading">Обновления Axiko</h2>
@@ -548,8 +562,9 @@
   const DEFAULT_TTS_MODEL = 'google/gemini-3.8-flash-tts';
 
   const showTab = ui.tabs(document.getElementById('tabs'), [
-    ['models', 'Модели'], ['agents', 'Агенты'], ['voice', 'Голос'], ['assistant', 'Ассистент'], ['look', 'Вид'], ['phone', 'Телефон'], ['links', 'Связи'], ['system', 'Система'],
+    ['models', 'Модели'], ['agents', 'Агенты'], ['voice', 'Голос'], ['assistant', 'Ассистент'], ['look', 'Вид'], ['phone', 'Телефон'], ['links', 'Связи'], ['modules', 'Модули'], ['system', 'Система'],
   ], tab => {
+    if (tab === 'modules') queueMicrotask(refreshModuleManager);
     if (tab === 'system') {
       queueMicrotask(refreshUpdate);
       queueMicrotask(refreshSuspicions);
@@ -564,6 +579,84 @@
   let speech = {};
   let prefs = {};
   let assistantLoading = 0;
+  let commandRegistry = [];
+  let moduleRefresh = 0;
+
+  const moduleList = document.getElementById('installed-modules');
+  const registryList = document.getElementById('chat-command-registry');
+  const filterCommands = document.getElementById('chat-command-filter');
+  const moduleStatus = document.getElementById('chat-module-status');
+
+  function commandOrigin(entry) {
+    if (entry.source === 'builtin') return ui.t('Заводская команда');
+    if (entry.source === 'module') return ui.t('Модуль «{}»', entry.moduleTitle || entry.module);
+    const title = agents.find(agent => agent.id === entry.agent)?.title || entry.agent;
+    return title ? ui.t('Локальная команда · {}', title) : ui.t('Локальная команда');
+  }
+
+  function renderCommandRegistry() {
+    const query = filterCommands.value.trim().replace(/^\//, '').toLocaleLowerCase();
+    const entries = commandRegistry.filter(entry =>
+      [entry.name, ui.t(entry.description), commandOrigin(entry)].some(text => text.toLocaleLowerCase().includes(query)));
+    registryList.replaceChildren(...(entries.length ? entries.map(entry => {
+      const label = '/' + entry.name + (entry.argument ? ' ' + ui.t(entry.argument) : '');
+      const toggle = h('input', { type: 'checkbox', checked: entry.enabled, 'aria-label': label, onchange: async () => {
+        toggle.disabled = true;
+        try {
+          await axiko.native('chat.commands.manageGlobal', entry.name, toggle.checked, ...(entry.module ? [entry.module] : []));
+          await refreshModuleManager();
+        } catch (error) {
+          toggle.checked = entry.enabled;
+          moduleStatus.textContent = error.message;
+        } finally { toggle.disabled = false; }
+      } });
+      return h('label', { class: 'row', style: 'align-items: flex-start; gap: 12px' },
+        h('span', { class: 'grow', style: 'min-width: 0; overflow-wrap: anywhere' },
+          h('strong', { class: 'mono' }, ui.raw(label)),
+          h('span', { class: 'value' }, ui.raw(commandOrigin(entry))),
+          h('span', { class: 'value' }, ui.raw(ui.t(entry.description))),
+          entry.reason && h('span', { class: 'value' }, ui.raw(ui.t(entry.reason)))), toggle);
+    }) : [h('p', { class: 'empty' }, 'Команды не найдены')]));
+  }
+
+  async function refreshModuleManager() {
+    const ticket = ++moduleRefresh;
+    try {
+      const [installed, entries] = await Promise.all([
+        axiko.native('modules.list'), axiko.native('chat.commands.registry'),
+      ]);
+      if (ticket !== moduleRefresh) return;
+      moduleStatus.textContent = '';
+      commandRegistry = entries;
+      renderCommandRegistry();
+      const modulesByName = [...installed].sort((a, b) => a.title.localeCompare(b.title));
+      moduleList.replaceChildren(...(modulesByName.length ? modulesByName.map(module => {
+        const commands = entries.filter(entry => entry.module === module.id);
+        const states = [];
+        if (!module.entry) states.push(ui.t('Без ярлыка'));
+        if (module.background) states.push(ui.t('Запуск в фоне'));
+        if (commands.length) states.push(ui.t('Команды · {} из {} включено',
+          commands.filter(entry => entry.enabled && entry.available).length, commands.length));
+        return h('div', { class: 'row', style: 'gap: 12px; flex-wrap: wrap' },
+          h('span', { class: 'muted' }, ui.mark(module)),
+          h('span', { class: 'grow', style: 'min-width: 120px; overflow-wrap: anywhere' },
+            h('strong', {}, ui.raw(module.title)),
+            module.description && h('span', { class: 'value' }, ui.raw(module.description)),
+            states.length ? h('span', { class: 'value' }, ui.raw(states.join(' · '))) : null),
+          h('div', { class: 'actions' },
+            commands.length > 0 && h('button', { class: 'btn small', onclick() {
+              filterCommands.value = module.title;
+              renderCommandRegistry();
+              filterCommands.scrollIntoView({ block: 'nearest' });
+              filterCommands.focus({ preventScroll: true });
+            } }, 'Команды'),
+            module.entry && h('button', { class: 'btn small', onclick: () => axiko.open(module.entry) }, 'Открыть')));
+      }) : [h('p', { class: 'empty' }, 'Нет установленных модулей')]));
+    } catch (error) {
+      if (ticket === moduleRefresh) moduleStatus.textContent = error.message;
+    }
+  }
+  filterCommands.oninput = renderCommandRegistry;
 
   const field = (label, control) => h('label', { class: 'field' }, h('span', {}, label), control);
   const providerName = id => (providers.find(provider => provider.id === id) || {}).name || 'провайдер не выбран';

@@ -114,6 +114,17 @@ class CatalogBuildTests(unittest.TestCase):
             self.assertFalse(any('/tests/' in name or '/data/' in name for name in names))
         self.assertEqual('add-runtime-id', report['packages'][0]['transforms'][0]['kind'])
 
+    def test_descriptor_only_module_uses_module_json_as_package_entry(self):
+        self.package()
+        (self.store / 'clock/ui/index.html').unlink()
+        (self.store / 'clock/main.js').unlink()
+        self.write('clock/module.json', json.dumps({'id': 'clock', 'chatCommands': [
+            {'name': 'clock-summary', 'description': 'Summarize', 'action': 'prompt', 'prompt': 'Show {{input}}'},
+        ]}))
+        self.build()
+        manifest = json.loads((self.out / 'clock-0.1.0.package.json').read_bytes())
+        self.assertEqual('code/module.json', manifest['entry'])
+
     def test_runtime_id_alias_maps_dependencies_and_preserves_save_version(self):
         self.package('life-rpg', 'rpg', version='0.3.2')
         self.package('puzzle', kind='game', requires=['life-rpg'], version='1.4.0')

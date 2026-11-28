@@ -23,6 +23,9 @@
   let audio = {};
   let audioVersion = 0;
   let pane = '';
+  let commandTitle = '';
+  let commands;
+  let historySearch;
   let sending = false;
   let switching = false;
   let attachmentAction = false;
@@ -30,6 +33,7 @@
   let mascot;
   let actionError = '';
   let logKey = '';
+  let logTailKey = '';
   let questionKey = '';
   let refreshTimer = null;
   let refreshAt = Infinity;
@@ -77,7 +81,7 @@
     const attachmentBusy = !ready || switching || sending || attachmentAction || Boolean(state?.attachmentsPicking);
     input.disabled = !ready || switching;
     send.disabled = attachmentBusy || !input.value.trim();
-    input.placeholder = t(state?.attachments?.length ? 'Что с этим сделать?' :
+    input.placeholder = t(state?.attachments?.length || state?.restoredAttachments ? 'Что с этим сделать?' :
       state?.context?.attached ? 'Что сделать с этим экраном?' : 'Написать или сказать…');
     for (const button of [file, camera, ...(attachments?.querySelectorAll('button') || [])]) {
       if (button) button.disabled = attachmentBusy;
@@ -94,7 +98,8 @@
     }
     if (!attachments) return;
     const items = Array.isArray(state?.attachments) ? state.attachments : [];
-    const key = JSON.stringify([state?.id, state?.thread, state?.agent, items]);
+    const restored = Number(state?.restoredAttachments) || 0;
+    const key = JSON.stringify([state?.id, state?.thread, state?.agent, items, restored]);
     if (key === attachmentKey) return;
     attachmentKey = key;
     attachments.replaceChildren(...items.map(item => {
@@ -107,7 +112,17 @@
       name.title = item.name;
       return h('li', { class: 'assistant-attachment' }, ui.icon(item.kind === 'image' ? 'image' : 'clip'), name, remove);
     }));
-    attachments.hidden = !items.length;
+    if (restored) {
+      const remove = h('button', {
+        type: 'button', class: 'assistant-icon', onclick: async () => {
+          if (await run('commands.action', 'queue.dropAttachments')) await readState();
+        },
+      }, ui.icon('close'));
+      label(remove, 'Убрать возвращённые вложения');
+      attachments.append(h('li', { class: 'assistant-attachment' }, ui.icon('clip'),
+        h('span', { class: 'assistant-attachment-name' }, t('Возвращённые вложения ({})', restored)), remove));
+    }
+    attachments.hidden = !items.length && !restored;
   }
 
   function renderSpeechPreview() {
@@ -214,13 +229,21 @@
     previewKeys = keys;
   }
 
-  function messageRow(message) {
+  function messageRow(message, index) {
     const own = message.role === 'user';
+    const body = h('div', { 'data-raw': '' });
+    if (!own && window.ChatRich && index != null) {
+      body.className = 'assistant-rich-message';
+      body.innerHTML = ChatRich.markdown(message.text || '');
+    } else {
+      body.className = 'assistant-message-text';
+      body.textContent = message.text || '';
+    }
     return h('article', {
       class: 'assistant-message' + (own ? ' user' : ' reply'),
       'data-role': message.role,
-    }, h('span', { class: 'assistant-author' }, raw(own ? t('Вы') : message.author || state.agentTitle || 'Axiko')),
-    h('p', { 'data-raw': '' }, raw(message.text || '')));
+      'data-index': message.index ?? index,
+    }, h('span', { class: 'assistant-author' }, raw(own ? t('Вы') : message.author || state.agentTitle || 'Axiko')), body);
   }
 
   function renderTranscript() {
@@ -228,17 +251,37 @@
     if (log.hidden) return;
     const { messages, live } = transcript();
     const partial = !live && ['failed', 'waiting'].includes(state?.retry?.phase) ? state.retry.partial : '';
-    const key = JSON.stringify([state?.agent, state?.thread, messages, live, partial]);
-    if (key === logKey) return;
-    logKey = key;
+    const cards = Array.isArray(state?.cards) ? state.cards : [];
+    const key = JSON.stringify([state?.agent, state?.thread, messages, cards]);
+    const tail = live || partial || '';
+    const tailKey = (live ? 'live:' : 'partial:') + tail;
+    const baseChanged = key !== logKey;
+    if (!baseChanged && tailKey === logTailKey) return;
     const follow = content.scrollHeight - content.scrollTop - content.clientHeight < 36;
-    const rows = messages.map(messageRow);
-    if (live) rows.push(messageRow({ role: 'assistant', text: live }));
-    else if (partial) rows.push(messageRow({ role: 'assistant', author: t('Фрагмент ответа'), text: partial }));
-    if (!rows.length) rows.push(h('p', { class: 'assistant-empty' }, 'В этом разговоре ещё нет реплик.'));
-    log.replaceChildren(...rows);
-    if (follow && !state?.question) content.scrollTop = content.scrollHeight;
+    if (baseChanged) {
+      const rows = messages.map(messageRow);
+      const cardsApi = cardActions();
+      if (window.ChatRich) rows.push(...cards.map(card => ChatRich.renderCard(card, cardsApi)));
+      if (!rows.length) rows.push(h('p', { class: 'assistant-empty', 'data-empty-transcript': '' }, 'В этом разговоре ещё нет реплик.'));
+      log.replaceChildren(...rows);
+      window.ChatRich?.enhance(log, cardsApi);
+      logKey = key;
+    } else {
+      log.querySelector('[data-reply-draft]')?.remove();
+    }
+    const empty = log.querySelector('[data-empty-transcript]');
+    if (empty) empty.hidden = Boolean(tail);
+    if (tail) {
+      const author = partial ? t('Фрагмент ответа') : null;
+      const pending = messageRow({ role: 'assistant', text: tail, author });
+      pending.setAttribute('data-reply-draft', '');
+      log.append(pending);
+    }
+    logTailKey = tailKey;
+    if (follow && !state?.question && !historySearch?.active()) content.scrollTop = content.scrollHeight;
+    if (baseChanged) historySearch?.reapply();
   }
+
 
   function sheet() {
     return pane || (state?.question ? 'question' : state?.mode === 'text' ? 'text' : '');
@@ -253,7 +296,14 @@
     panel.dataset.mode = state?.mode || 'voice';
     drawer.hidden = !next;
     byId('drawer-close').hidden = next === 'question';
-    byId('log').hidden = next !== 'text' && next !== 'history';
+    const transcriptVisible = next === 'text' || next === 'history';
+    byId('log').hidden = !transcriptVisible;
+    const searchToggle = byId('history-search-toggle');
+    if (searchToggle) searchToggle.hidden = !transcriptVisible;
+    if (!transcriptVisible && historySearch?.active()) historySearch.reset();
+    if (next !== 'text') commands?.hide();
+    const commandView = byId('command-view');
+    if (commandView) commandView.hidden = next !== 'commands';
     byId('composer').hidden = next !== 'text';
     byId('question').hidden = next !== 'question';
     sessionList.hidden = next !== 'sessions';
@@ -263,7 +313,8 @@
     byId('new').hidden = next !== 'sessions';
     byId('resume').hidden = next !== 'sessions' || !state?.canResume || !sessionList.dataset.failed;
     byId('open').hidden = !state?.canOpenChat || !next || next === 'question';
-    byId('drawer-title').textContent = t(({ text: 'Текстовый чат', history: 'Переписка', sessions: 'Сессии', participants: 'Участники чата', question: 'Нужен ваш ответ' })[next] || 'Переписка');
+    byId('drawer-title').textContent = next === 'commands' ? commandTitle
+      : t(({ text: 'Текстовый чат', history: 'Переписка', sessions: 'Сессии', participants: 'Участники чата', question: 'Нужен ваш ответ' })[next] || 'Переписка');
     byId('sessions').setAttribute('aria-expanded', String(next === 'sessions'));
     byId('chat').setAttribute('aria-pressed', String(next === 'text'));
     label(byId('chat'), next === 'text' ? 'Вернуться к голосовому режиму' : 'Текстовый чат');
@@ -277,7 +328,7 @@
     renderTranscript();
     renderSpeechPreview();
     if (next === 'participants') renderParticipants();
-    if (newSheet) content.scrollTop = next === 'sessions' || next === 'participants' ? 0 : content.scrollHeight;
+    if (newSheet) content.scrollTop = transcriptVisible ? content.scrollHeight : 0;
     queueHitAreas();
   }
 
@@ -350,6 +401,9 @@
     if (draft.thread !== snapshot.thread || draft.agent !== snapshot.agent) {
       pendingDraft = null;
       input.value = snapshot.text;
+    } else if (window.ChatCommands?.parse(input.value)) {
+      if (snapshot.revision >= draft.revision) draft = snapshot;
+      return;
     } else if (snapshot.revision < draft.revision) return;
     else if (pendingDraft && snapshot.audioRevision > pendingDraft.audioRevision) {
       // Carry the dictation appended by Android into the user's newer local edit.
@@ -396,8 +450,9 @@
 
   function draftChanged() {
     if (!state?.thread) return;
-    pendingDraft = { thread: state.thread, agent: state.agent, text: input.value, audioRevision: draft.audioRevision };
     inputState();
+    if (window.ChatCommands?.parse(input.value)) return;
+    pendingDraft = { thread: state.thread, agent: state.agent, text: input.value, audioRevision: draft.audioRevision };
     queueDraft();
   }
   function renderQuestion(question) {
@@ -472,7 +527,9 @@
     if (changedThread) {
       logKey = '';
       questionKey = '';
-      if (pane === 'participants') pane = '';
+      if (pane === 'participants' || pane === 'commands') pane = '';
+      commands?.reset();
+      historySearch?.reset();
     }
     state = next;
     acceptDraft(next);
@@ -559,17 +616,29 @@
 
   async function submit() {
     if (sending || switching || attachmentAction || state?.attachmentsPicking || !state?.id || !input.value.trim()) return;
+    if (commands && await commands.submit()) return;
+    await sendMessage();
+  }
+
+  async function sendMessage(explicit) {
+    if (explicit === '' || sending || switching) return false;
+    const scope = commandScope();
     sending = true;
     inputState();
     try {
-      if (audio.active && !await run('stopVoice')) return;
-      if (!await flushDraft()) return;
+      if (audio.active && !await run('stopVoice')) return false;
+      if (!await flushDraft() || scope !== commandScope()) return false;
+      const typed = input.value.trim();
+      const message = explicit ?? window.ChatCommands?.literal(typed) ?? typed;
+      if (!message) return false;
       const thread = state.thread;
       const agent = state.agent;
-      const message = input.value.trim();
-      if (message && await run('send', message, thread, ...(agent ? [agent] : []))) await readState();
+      if (!await run('send', message, thread, ...(agent ? [agent] : []))) return false;
+      await readState();
+      return true;
     } catch (error) {
       errorText(error.message);
+      return false;
     } finally {
       sending = false;
       inputState();
@@ -592,15 +661,17 @@
   }
 
   async function changeDialog(method, ...args) {
-    if (switching || sending) return;
+    if (switching || sending) return false;
     switching = true;
     inputState();
     try {
-      if (!await flushDraft() || !await run(method, ...args)) return;
+      if (!await flushDraft() || !await run(method, ...args)) return false;
       pane = '';
       await readState();
+      return true;
     } catch (error) {
       errorText(error.message);
+      return false;
     } finally {
       switching = false;
       inputState();
@@ -706,6 +777,388 @@
     });
   }
 
+
+  const commandScope = () => JSON.stringify([state?.id, state?.agent, state?.thread]);
+  const command = (operation, ...args) => native('commands.' + operation, ...args);
+  const commandAction = (...args) => command('action', ...args);
+  const emptyCommand = text => h('p', { class: 'assistant-empty' }, text);
+  const commandButton = (title, onclick, tone = '') => h('button', {
+    type: 'button',
+    class: 'btn small' + (tone ? ' ' + tone : ''),
+    onclick: async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try { await onclick(); }
+      catch (error) { errorText(error.message || t('Не удалось выполнить команду')); }
+      finally { button.disabled = false; }
+    },
+  }, title);
+
+  function presentCommand(title, nodes) {
+    const view = byId('command-view');
+    if (!view) return () => {};
+    const displayed = Array.isArray(nodes) ? nodes : [nodes];
+    commandTitle = title;
+    view.replaceChildren(...displayed.filter(Boolean));
+    pane = 'commands';
+    renderSheet();
+    content.scrollTop = 0;
+    return () => {
+      if (pane !== 'commands' || view.firstChild !== displayed[0]) return;
+      pane = '';
+      renderSheet();
+    };
+  }
+
+  function cardActions() {
+    const scope = commandScope();
+    const check = () => {
+      if (scope !== commandScope()) throw new Error(t('Текущая сессия изменилась'));
+    };
+    return {
+      list(kind) { check(); return native('cards.list', kind || ''); },
+      action(method, payload) { check(); return native('cards.action', method, payload); },
+      latest: () => transcript().messages.findLast(message => message.role === 'assistant')?.text || '',
+      present(title, nodes) { check(); return presentCommand(title, nodes); },
+    };
+  }
+
+  function commandRow(title, subtitle, children = []) {
+    return h('div', { class: 'assistant-session' },
+      h('span', {}, h('strong', {}, raw(title)), subtitle && h('small', {}, raw(subtitle))), children);
+  }
+
+  function setCommandInput(text) {
+    pane = '';
+    renderSheet();
+    input.value = text;
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  async function showHelp(query) {
+    const scope = commandScope();
+    const name = query.toLowerCase().replace(/^\//, '');
+    const registry = await command('list');
+    if (scope !== commandScope()) return false;
+    const entries = registry.filter(entry => !name || entry.name.includes(name));
+    presentCommand(t('Команды'), entries.length ? entries.map(entry => {
+      const available = entry.enabled !== false && entry.available !== false;
+      const title = '/' + entry.name + (entry.argument ? ' ' + t(entry.argument) : '');
+      const description = [t(entry.description), entry.moduleTitle, !available && t(entry.reason || 'Команда сейчас недоступна')]
+        .filter(Boolean).join(' · ');
+      return commandRow(title, description, available && commandButton('Вставить', () =>
+        setCommandInput('/' + entry.name + (entry.argument ? ' ' : ''))));
+    }) : [emptyCommand('Команда не найдена')]);
+  }
+
+  async function showCommandAgent(query) {
+    const scope = commandScope();
+    const agents = await command('suggest', 'agent', query);
+    if (scope !== commandScope()) return false;
+    presentCommand(t('Агенты'), agents.length ? agents.map(agent => {
+      const active = agent.value === state.agent;
+      const joined = state.participants?.some(item => item.id === agent.value);
+      return commandRow(agent.label, active ? t('Текущий агент') : agent.value, active ? [] : [
+        commandButton('Переключиться', () => changeDialog('commands.action', 'agent', agent.value)),
+        commandButton(joined ? 'Убрать участника' : 'Позвать агента', async () => {
+          if (!await run('participant', agent.value, !joined)) return;
+          await readState();
+          await showCommandAgent(query);
+        }),
+      ]);
+    }) : [emptyCommand('Агенты не найдены')]);
+  }
+
+  async function showCommandModel() {
+    const scope = commandScope();
+    const { state: model, providers, roles } = await commandAction('model');
+    if (scope !== commandScope()) return false;
+    if (!providers.length) {
+      presentCommand(t('Модель этого чата'), [emptyCommand('Сначала добавьте провайдера моделей в настройках')]);
+      return true;
+    }
+    const usual = roles?.['agent:' + state.agent] || roles?.main || {};
+    const field = (title, control) => h('label', { class: 'field' }, h('span', {}, title), control);
+    const providerInput = h('select', { class: 'input' }, providers.map(item => h('option', { value: item.id }, raw(item.name))));
+    providerInput.value = providers.some(item => item.id === model.provider) ? model.provider : providers[0].id;
+    const name = h('input', { class: 'input mono', value: model.model || '', placeholder: 'Название модели',
+      autocomplete: 'off', autocapitalize: 'off' });
+    const vision = h('input', { type: 'checkbox', class: 'switch', checked: model.vision !== false });
+    const efforts = [
+      ['', 'Как решит провайдер'], ['none', 'Без размышлений'], ['minimal', 'Минимальное'], ['low', 'Низкое'],
+      ['medium', 'Среднее'], ['high', 'Высокое'], ['xhigh', 'Максимальное'],
+    ];
+    const effortInput = h('select', { class: 'input' }, efforts.map(([value, label]) => h('option', { value }, label)));
+    effortInput.value = model.effort || '';
+    const suggestions = h('div', { class: 'chips' });
+    const known = Object.values(roles || {}).filter(item => item?.model && providers.some(provider => provider.id === item.provider));
+    const unique = known.filter((item, index) => known.findIndex(other => other.model === item.model && other.provider === item.provider) === index);
+    suggestions.replaceChildren(...unique.slice(0, 8).map(item => h('button', {
+      type: 'button', class: 'chip', onclick: () => {
+        providerInput.value = item.provider;
+        name.value = item.model;
+        vision.checked = item.vision !== false;
+        effortInput.value = item.effort || '';
+      },
+    }, raw(item.model))));
+    const apply = async choice => {
+      if (scope !== commandScope() || !await run('commands.action', 'model.set', choice)) return;
+      close();
+    };
+    const save = () => {
+      const modelName = name.value.trim();
+      if (!modelName) { errorText(t('Укажите модель')); return; }
+      const same = modelName === usual.model && providerInput.value === usual.provider;
+      const choice = same ? {} : { provider: providerInput.value, model: modelName, vision: vision.checked };
+      if (same && vision.checked !== (usual.vision !== false)) choice.vision = vision.checked;
+      if (effortInput.value !== (same ? usual.effort || '' : '')) choice.effort = effortInput.value;
+      return apply(Object.keys(choice).length ? choice : null);
+    };
+    const close = presentCommand(t('Модель этого чата'), [
+      suggestions,
+      field('Провайдер', providerInput),
+      field('Модель', name),
+      field('Усилие размышления', effortInput),
+      h('label', { class: 'row' }, vision, h('span', {}, 'Понимает изображения')),
+      h('div', { class: 'row' },
+        model.own && commandButton('Как в настройках', () => apply(null)),
+        commandButton('Применить', save, 'primary')),
+    ]);
+  }
+
+  function showCommandRetry() {
+    const status = state.retry;
+    if (!status?.available || state.busy) {
+      presentCommand(t('Повторить запрос'), [emptyCommand('Нет запроса для повтора')]);
+      return;
+    }
+    const scope = commandScope();
+    presentCommand(t('Повторить запрос'), [
+      status.requestText && h('p', { class: 'assistant-message-text' }, raw(status.requestText)),
+      status.message && h('p', { class: 'assistant-empty' }, raw(status.message)),
+      commandButton('Повторить запрос', async () => {
+        if (scope !== commandScope() || state.retry?.requestId !== status.requestId) return;
+        if (!await run('retry', ...(status.requestId ? [status.requestId] : []))) return;
+        pane = '';
+        await readState();
+      }, 'primary'),
+    ]);
+  }
+
+  async function showCommandQueue() {
+    const scope = commandScope();
+    const items = await commandAction('queue');
+    if (scope !== commandScope()) return false;
+    presentCommand(t('Очередь сообщений'), items.length ? items.map((item, index) => {
+      const move = delta => async () => {
+        if (scope !== commandScope() || !await run('commands.action', 'queue.move', item.id, delta)) return;
+        await showCommandQueue();
+      };
+      const restore = async () => {
+        if (scope !== commandScope()) return;
+        const result = await commandAction('queue.restore', item.id);
+        if (scope !== commandScope() || result === false || result == null) return;
+        const text = typeof result === 'string' ? result : result.text;
+        const original = pendingDraft?.text ?? draft.text;
+        setCommandInput([original, text].filter(Boolean).join('\n\n'));
+        await readState();
+      };
+      return h('section', { class: 'card' },
+        h('p', { class: 'assistant-message-text' }, raw(item.text)),
+        h('p', { class: 'muted small' }, item.steer ? 'Между шагами работы' : 'После завершения работы'),
+        h('div', { class: 'row' },
+          index > 0 && commandButton('Выше', move(-1)),
+          index + 1 < items.length && commandButton('Ниже', move(1)),
+          commandButton('Вернуть в поле ввода', restore)));
+    }) : [emptyCommand('Очередь пуста')]);
+  }
+
+  function showCommandAttach() {
+    const choose = type => async () => {
+      pane = '';
+      renderSheet();
+      await changeAttachments('pickAttachment', type);
+    };
+    const buttons = state.attachmentsAvailable ? [
+      commandButton('Файл или картинка', choose('file')),
+      commandButton('Снять фото', choose('camera')),
+    ] : [];
+    if (state.context?.available || state.context?.attached) {
+      buttons.push(commandButton(state.context?.attached ? 'Убрать экран' : 'Добавить экран', async () => {
+        if (!await run('attachScreen', !state.context?.attached)) return;
+        pane = '';
+        await readState();
+      }));
+    }
+    presentCommand(t('Вложения'), buttons.length ? buttons : [emptyCommand('Вложения сейчас недоступны')]);
+  }
+
+  async function showCommandChanges() {
+    const scope = commandScope();
+    const history = await commandAction('changes');
+    if (scope !== commandScope()) return false;
+    const items = history.flatMap(item => {
+      const draftChange = item.type === 'draft';
+      const change = draftChange ? item.draft : item;
+      const id = draftChange ? change?.id : change?.snapshot;
+      const nodes = (change?.files || []).map(file => {
+        const readDiff = async () => {
+          if (scope !== commandScope()) return;
+          const diff = await commandAction(draftChange ? 'draft.diff' : 'change.diff', id, file.path);
+          if (scope !== commandScope()) return;
+          presentCommand(file.path, [
+            commandButton('К изменениям', showCommandChanges),
+            h('pre', { class: 'assistant-command-diff' }, raw(diff || t('Нет текстовых изменений'))),
+          ]);
+        };
+        const kind = ({ added: 'Добавлено', changed: 'Изменено', removed: 'Удалено' })[file.kind];
+        return commandRow(file.path, [draftChange ? t('Черновик') : null, kind && t(kind)].filter(Boolean).join(' · '),
+          commandButton('Посмотреть', readDiff));
+      });
+      if (!draftChange && id && nodes.length) {
+        nodes.push(commandButton('Восстановить снимок', () => {
+          presentCommand(t('Восстановить снимок?'), [
+            emptyCommand('Файлы приложения вернутся к состоянию на момент снимка.'),
+            h('div', { class: 'row' },
+              commandButton('Назад', showCommandChanges),
+              commandButton('Восстановить', async () => {
+                if (scope !== commandScope() || !await run('commands.action', 'change.restore', id)) return;
+                await showCommandChanges();
+              }, 'danger')),
+          ]);
+        }));
+      }
+      return nodes;
+    });
+    presentCommand(t('Изменения агента'), items.length ? items : [emptyCommand('В этой сессии изменений ещё нет')]);
+  }
+
+  async function showCommandTools(query) {
+    const scope = commandScope();
+    const tools = await command('tools', query);
+    if (scope !== commandScope()) return false;
+    presentCommand(t('Инструменты'), tools.length ? tools.map(tool => {
+      const properties = Object.entries(tool.parameters?.properties || {});
+      const required = new Set(tool.parameters?.required || []);
+      return h('details', { class: 'card', open: tools.length === 1 },
+        h('summary', {}, raw(tool.name)),
+        h('p', { class: 'small muted' }, raw(tool.description)),
+        properties.length ? h('dl', { class: 'assistant-command-stats' }, properties.flatMap(([name, schema]) => [
+          h('dt', {}, raw(name + (required.has(name) ? ' *' : ''))),
+          h('dd', {}, raw(schema.description || schema.type || '')),
+        ])) : null);
+    }) : [emptyCommand('Инструменты не найдены')]);
+  }
+
+  function stats(values) {
+    return h('dl', { class: 'assistant-command-stats' }, values.flatMap(([title, value]) => [
+      h('dt', {}, title),
+      h('dd', {}, raw(typeof value === 'number' ? value.toLocaleString(document.documentElement.lang) : value ?? t('Нет данных'))),
+    ]));
+  }
+
+  async function showCommandStats(operation) {
+    const scope = commandScope();
+    const value = await command(operation);
+    if (scope !== commandScope()) return false;
+    if (operation === 'context') {
+      presentCommand(t('Контекст сессии'), [stats([
+        ['Лимит токенов', value.window],
+        ['Занято токенов', value.used],
+        ['Сообщений в контексте', value.messages],
+        ['История сжата', t(value.compacted ? 'Да' : 'Нет')],
+      ])]);
+    } else {
+      const measured = value.calls > 0;
+      const cost = typeof value.cost === 'number' ? new Intl.NumberFormat(document.documentElement.lang,
+        { style: 'currency', currency: 'USD', maximumFractionDigits: 6 }).format(value.cost) : null;
+      presentCommand(t('Расход сессии'), measured ? [stats([
+        ['Запросы', value.calls],
+        ['Входные токены', value.input],
+        ['Выходные токены', value.output],
+        ['Токены из кэша', value.cached],
+        ['Стоимость', cost],
+      ])] : [emptyCommand('В этой сессии нет данных о расходе')]);
+    }
+  }
+
+  function mountCommands() {
+    if (!window.ChatCommands) return;
+    const popup = byId('command-popup');
+    const toggle = byId('history-search-toggle');
+    const host = byId('history-search');
+    if (toggle && host) {
+      historySearch = ChatCommands.search({
+        button: toggle, container: host,
+        request: query => native('search', query),
+        target: item => {
+          const log = byId('log');
+          if (!Number.isInteger(item.sourceIndex)) return null;
+          const visible = state.messages?.find(message => message.index === item.sourceIndex);
+          if (!visible || visible.role !== item.role || visible.text !== item.text) return null;
+          return log.querySelector('[data-index="' + item.sourceIndex + '"]');
+        },
+        changed: queueHitAreas,
+      });
+    }
+    if (!popup) return;
+    const openCards = (kind, argument) => {
+      if (!window.ChatRich) throw new Error(t('Команда сейчас недоступна'));
+      if (kind === 'note' && argument) {
+        return sendMessage(t('Изучи тему и подготовь содержательную заметку Markdown. Если нужна дополнительная информация, сначала уточни её у меня. Покажи готовую заметку карточкой через chat_present с типом note. Тема: {}', argument));
+      }
+      return ChatRich.open(kind, cardActions());
+    };
+    commands = ChatCommands.mount({
+      input, container: popup, current: commandScope, request: command, changed: queueHitAreas,
+      complete: () => pendingDraft?.text ?? draft.text,
+      error: errorText,
+      actions: {
+        help: showHelp,
+        new: () => changeDialog('newSession'),
+        chats: async (query, entry, suggestion) => {
+          if (suggestion?.thread) return changeDialog('selectSession', suggestion.thread, suggestion.agent);
+          if (sessionSearch) sessionSearch.value = query;
+          await showSessions(query);
+        },
+        find: query => {
+          if (!historySearch) return false;
+          if (sheet() !== 'text') { pane = 'history'; renderSheet(); }
+          historySearch.open(query);
+        },
+        agent: showCommandAgent,
+        model: showCommandModel,
+        stop: async () => {
+          if (state.busy) return run('cancel');
+          if (audio.state === 'speaking') return run('stopSpeaking');
+          presentCommand(t('Остановить ответ'), [emptyCommand('Сейчас ответ не выполняется')]);
+        },
+        retry: showCommandRetry,
+        queue: showCommandQueue,
+        attach: showCommandAttach,
+        changes: showCommandChanges,
+        tools: showCommandTools,
+        context: () => showCommandStats('context'),
+        usage: () => showCommandStats('usage'),
+        note: query => openCards('note', query),
+        links: () => openCards('links'),
+        files: () => openCards('files'),
+        custom: async (argument, entry) => {
+          const scope = commandScope();
+          const result = await command('resolve', entry.name, argument);
+          if (scope !== commandScope()) return false;
+          if (result.action === 'open') {
+            return await flushDraft() && scope === commandScope() && run('commands.action', 'openPath', entry.name);
+          }
+          if (!result.prompt) return false;
+          return sendMessage(result.prompt);
+        },
+      },
+    });
+  }
+
   function actions() {
     byId('expand').onclick = () => {
       pane = pane === 'history' ? '' : 'history';
@@ -762,7 +1215,7 @@
     byId('composer').onsubmit = event => { event.preventDefault(); submit(); };
     input.oninput = draftChanged;
     input.onkeydown = event => {
-      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       submit();
     };
@@ -774,8 +1227,10 @@
       style: '--height:' + height + 'px;--delay:' + (-index * .11) + 's',
     })));
     ui.icons(panel);
+    mountCommands();
     actions();
     axiko.on('assistant', () => schedule());
+    axiko.on('chat.commands.changed', () => commands?.invalidate());
     axiko.on('assistant.audio', event => {
       if (!event || (event.id && event.id !== state?.id)) return;
       if (event.generation !== undefined && event.generation < (audio.generation ?? -1)) return;

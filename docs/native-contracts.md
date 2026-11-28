@@ -152,6 +152,23 @@ The `mascot` event notifies pages about edits under `ui/mascot/` or `ui/button/`
 `mascot.changed` can request it explicitly. Native overlays are outside the page's CSS stacking
 context: page dialogs and tours must keep controls out of their hit areas. More in [brand.md](brand.md).
 
+## Chat surfaces
+
+The main chat and on-screen assistant use the same command registry. The
+[module contract](modules.md#chat-commands-and-modules-without-a-launcher) describes
+command declarations and modules without a launcher.
+
+| Feature | Main chat bridge |
+| --- | --- |
+| `chat.commands` | `chat.commands.list(agent, thread)`, `chat.commands.suggest(agent, thread, name, query)` and `chat.commands.resolve(agent, thread, name, argument)` provide command metadata and resolve declarative actions. `chat.commands.registry()` lists command provenance and availability for Settings. |
+| `chat.search` | `chat.search(agent, thread, query)` returns the total and matching transcript positions with excerpts. |
+| `chat.cards` | `chat.cards.list(agent, thread, kind?)` and `chat.cards.action(agent, thread, method, arguments)` work with notes, links, files and polls from that conversation. Cards arrive on the `agent` event with `type: "card"`. |
+
+The on-screen bridge exposes the corresponding `assistant.commands.*`,
+`assistant.search` and `assistant.cards.*` operations in its active conversation.
+`chat.commands.usage(agent, thread)` reports model calls since tracking began.
+Token counts, cache use and cost appear when the provider reports them.
+
 ## App updates
 
 With `app.update`, `update.state` returns the current status of the public Axiko release check.
