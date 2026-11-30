@@ -2,7 +2,6 @@ package app.axiko.agent
 
 import android.util.Base64
 import android.os.SystemClock
-import android.graphics.BitmapFactory
 import app.axiko.App
 import app.axiko.core.Pages
 import app.axiko.core.Workspace
@@ -44,13 +43,14 @@ object SpecializedModels {
     private val jobs = ConcurrentHashMap<String, Job>()
     private val downloads = ConcurrentHashMap.newKeySet<String>()
     private val stateLock = Any()
-    private val fileHandlers = setOf("magenta", "gguf", "bergamot", "tinyaudio", "opus", "embedding-onnx", "sd-gguf")
-    @Volatile private var localDreamReady = false
+    private val fileHandlers = setOf("gguf", "bergamot", "tinyaudio", "opus", "embedding-onnx")
+    // Keep explicit cleanup available to older workspaces without deleting downloads on upgrade.
+    private val retiredFilePacks = setOf("sd-turbo-q4", "bonsai-image-4b", "musicvae", "improv-rnn")
     private val network = Llm.client.newBuilder().readTimeout(12, TimeUnit.MINUTES)
         .callTimeout(15, TimeUnit.MINUTES).retryOnConnectionFailure(false)
         .followRedirects(false).followSslRedirects(false).build()
     private val catalogue by lazy {
-        listOf("catalog", "embedding", "image").flatMap { name ->
+        listOf("catalog", "embedding").flatMap { name ->
             val json = App.instance.assets.open("specialized/$name.json").bufferedReader().use { it.readText() }
             val entries = JSONArray(json)
             (0 until entries.length()).map(entries::getJSONObject)
@@ -147,8 +147,8 @@ object SpecializedModels {
     }
 
     fun probe(id: String): Boolean {
-        require(entry(id).optString("local") == "local-dream") { "Эта модель запускается из Axiko." }
-        return SpecializedLocalDream.probe().also { localDreamReady = it }
+        require(id == "local-dream-image") { "У этой модели нет отдельного приложения." }
+        return false
     }
 
     private fun downloadedLanguages(): Set<String> = runCatching {
@@ -176,7 +176,6 @@ object SpecializedModels {
             val installed = when (handler) {
                 "mlkit" -> downloaded.any { it != TranslateLanguage.ENGLISH }
                 "litert-embed" -> legacy?.optBoolean("installed") == true
-                "local-dream" -> localDreamReady
                 else -> handler in fileHandlers && hasFiles(id)
             }
             val binding = configured.optJSONObject(id)
@@ -185,7 +184,6 @@ object SpecializedModels {
                 .put("downloading", id in downloads || legacy?.optBoolean("downloading") == true)
                 .put("providerReady", providerReady).apply {
                     binding?.let { put("provider", it) }
-                    optJSONObject("companion")?.put("ready", installed)
                     if (handler == "mlkit") {
                         put("languages", JSONArray(downloaded.sorted()))
                         put("supportedLanguages", languages)
@@ -206,7 +204,7 @@ object SpecializedModels {
             val protocol = options.optString("protocol")
             require(model.isNotEmpty() && model.length <= 300) { "Укажите модель провайдера." }
             require(protocol == "axiko" || translating(kind) && protocol == "openai" ||
-                kind in setOf("sound", "music") && protocol == "soundbox") {
+                kind == "sound" && protocol == "soundbox") {
                 "Выберите подходящий протокол."
             }
             require(Models.toolTarget(provider, model).baseUrl.toHttpUrlOrNull() != null) { "Укажите HTTP-адрес провайдера." }
@@ -321,14 +319,14 @@ object SpecializedModels {
     }
 
     fun remove(id: String): Boolean {
-        val spec = entry(id)
+        val handler = if (id in retiredFilePacks) "retired" else entry(id).optString("local")
         check(downloads.add(id)) { "Сначала дождитесь завершения загрузки." }
         try {
             synchronized(stateLock) {
                 check(jobs.values.none { it.model == id && it.execution == "local" && (it.done.count != 0L || it.executing) }) {
                     "Сначала дождитесь завершения задачи этой модели."
                 }
-                when (spec.optString("local")) {
+                when (handler) {
                     "mlkit" -> {
                         val manager = RemoteModelManager.getInstance()
                         downloadedLanguages().forEach { code ->
@@ -337,6 +335,9 @@ object SpecializedModels {
                         }
                     }
                     "litert-embed" -> LocalLlm.remove(id)
+                    "retired" -> check(modelDir(id).deleteRecursively() && File(root, "$id.partial").deleteRecursively()) {
+                        "Не удалось удалить модель."
+                    }
                     in fileHandlers -> check(modelDir(id).deleteRecursively()) { "Не удалось удалить модель." }
                     else -> throw LlmError("Для этой модели нет файлов на устройстве.")
                 }
@@ -372,17 +373,7 @@ object SpecializedModels {
         } else {
             val prompt = payload.optString("prompt")
             require(prompt.isNotBlank() && prompt.length <= 4000) { "Укажите описание длиной до 4000 символов." }
-            if (kind == "image") {
-                for (dimension in listOf("width", "height")) {
-                    require(!payload.has(dimension) || payload.optInt(dimension).let { it in 128..1024 && it % 64 == 0 }) {
-                        "Размер изображения должен быть от 128 до 1024 пикселей с шагом 64."
-                    }
-                }
-                require(!payload.has("steps") || payload.optInt("steps") in 1..50) { "Укажите от 1 до 50 шагов." }
-                require(payload.optString("negativePrompt").length <= 4000) { "Отрицательный промпт слишком длинный." }
-            } else {
-                require(!payload.has("seconds") || payload.optDouble("seconds") in 0.25..300.0) { "Недопустимая длительность." }
-            }
+            require(!payload.has("seconds") || payload.optDouble("seconds") in 0.25..300.0) { "Недопустимая длительность." }
         }
         return payload
     }
@@ -408,7 +399,6 @@ object SpecializedModels {
             "mlkit" -> supported &&
                 downloadedLanguages().containsAll(pair.filterNotNull().filterNot { it == TranslateLanguage.ENGLISH })
             "litert-embed" -> LocalLlm.embeddingStatus(id)?.optBoolean("installed") == true
-            "local-dream" -> requested != "provider" && probe(id)
             else -> supported && handler in fileHandlers && hasFiles(id)
         }
         val execution = if (requested == "local" || requested == "auto" && installed) "local" else "provider"
@@ -416,7 +406,6 @@ object SpecializedModels {
         if (execution == "local") {
             check(handler.isNotEmpty()) { "У этой модели пока нет встроенного движка для запуска на устройстве." }
             check(supported) { "Эта модель на устройстве не поддерживает выбранную пару языков." }
-            if (handler == "local-dream") check(installed) { "Откройте Local Dream и загрузите там модель." }
             check(installed) { "Скачайте модель или нужную пару языков в разделе «Настройки → Модели»." }
         }
         val target = if (execution == "provider") {
@@ -440,8 +429,6 @@ object SpecializedModels {
                 val result = when {
                     target != null -> viaProvider(job, target, binding!!.getString("protocol"), payload)
                     handler == "mlkit" -> translate(pair[0]!!, pair[1]!!, payload.getString("text"))
-                    handler == "magenta" -> save(job, "audio/midi",
-                        SpecializedMusic.generate(id, modelDir(id), payload, job::cancelled))
                     handler == "gguf" -> SpecializedGguf.translate(id, modelDir(id), payload, job::cancelled)
                     handler == "bergamot" -> SpecializedBergamot.translate(modelDir(id), payload)
                     handler == "opus" -> SpecializedOpus.translate(modelDir(id), payload, job::cancelled)
@@ -449,10 +436,6 @@ object SpecializedModels {
                         SpecializedTinyAudio.generate(modelDir(id), payload, job::cancelled))
                     handler == "litert-embed" || handler == "embedding-onnx" ->
                         embeddingResult(job, id, handler, payload)
-                    handler == "sd-gguf" -> save(job, "image/png",
-                        SpecializedImage.generate(id, modelDir(id), payload, job::cancelled))
-                    handler == "local-dream" -> save(job, "image/png",
-                        SpecializedLocalDream.generate(payload, job::attach, job::cancelled))
                     else -> throw LlmError("Рантайм модели недоступен.")
                 }
                 job.finish("succeeded", result)
@@ -560,8 +543,7 @@ object SpecializedModels {
             val reply = response.body ?: throw LlmError("Провайдер вернул пустой результат.")
             val mime = reply.contentType()?.let { it.type + "/" + it.subtype }.orEmpty().lowercase(Locale.ROOT)
             val translation = translating(job.kind)
-            val image = job.kind == "image"
-            if (!translation && mime.startsWith(if (image) "image/" else "audio/")) {
+            if (!translation && mime.startsWith("audio/")) {
                 return save(job, mime, bounded(reply.source(), MAX_OUTPUT))
             }
             val limit = if (translation) 256_000L else MAX_OUTPUT * 4 / 3 + 65_536
@@ -573,7 +555,7 @@ object SpecializedModels {
                 require(!text.isNullOrBlank()) { "Провайдер не вернул перевод." }
                 return JSONObject().put("text", text)
             }
-            val encoded = json.optString(if (image) "imageBase64" else "audioBase64")
+            val encoded = json.optString("audioBase64")
             require(encoded.isNotEmpty()) { "Провайдер не вернул файл результата." }
             return save(job, json.optString("mime"), Base64.decode(encoded, Base64.DEFAULT))
         }
@@ -602,17 +584,12 @@ object SpecializedModels {
     }
 
     private fun save(job: Job, mime: String, bytes: ByteArray): JSONObject {
-        require(when (job.kind) {
-            "image" -> mime.startsWith("image/")
-            "embedding" -> mime == "application/json"
-            else -> mime.startsWith("audio/")
-        }) { "Формат результата не соответствует задаче." }
+        require(if (job.kind == "embedding") mime == "application/json" else mime.startsWith("audio/")) {
+            "Формат результата не соответствует задаче."
+        }
         require(bytes.isNotEmpty() && bytes.size <= MAX_OUTPUT) { "Недопустимый размер файла." }
         val extension = when (mime) {
             "application/json" -> "json"
-            "image/png" -> "png"
-            "image/jpeg" -> "jpg"
-            "image/webp" -> "webp"
             "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
             "audio/midi", "audio/x-midi" -> "mid"
             "audio/mpeg", "audio/mp3" -> "mp3"
@@ -622,13 +599,6 @@ object SpecializedModels {
             "audio/aac" -> "aac"
             else -> throw LlmError("Неподдерживаемый формат файла.")
         }
-        val image = if (mime.startsWith("image/")) BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, this)
-            require(outMimeType == mime && outWidth in 1..4096 && outHeight in 1..4096) {
-                "Повреждённое изображение или размер превышает 4096 пикселей."
-            }
-        } else null
         val relative = "$OUTPUTS/" + job.id + ".$extension"
         val file = Workspace.resolve(relative)
         file.parentFile?.mkdirs()
@@ -638,9 +608,7 @@ object SpecializedModels {
             file.delete()
             throw error
         }
-        return JSONObject().put("file", relative).put("mime", mime).apply {
-            image?.let { put("width", it.outWidth).put("height", it.outHeight) }
-        }
+        return JSONObject().put("file", relative).put("mime", mime)
     }
 }
 

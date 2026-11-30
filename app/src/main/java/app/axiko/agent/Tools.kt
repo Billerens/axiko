@@ -300,14 +300,14 @@ object Tools {
             Param("id", "string", "Идентификатор карточки из chat_present. Если нет, берётся последний опрос.", required = false)),
         tool(SPECIALIZED_LIST, "Найти специализированные модели для запуска на устройстве. " +
             "Укажите id для полного описания. Владелец скачивает модели в Настройки → Модели.",
-            Param("kind", "string", "translate, translate-context, embedding, image, sound или music", required = false),
+            Param("kind", "string", "translate, translate-context, embedding или sound", required = false),
             Param("readyOnly", "boolean", "Показать только готовые к запуску модели", required = false),
             Param("includeServer", "boolean", "Включить варианты для сервера по просьбе пользователя", required = false),
             Param("id", "string", "Подробности одной модели", required = false)),
         function(SPECIALIZED_RUN,
             "Запустить задачу выбранной модели и дождаться результата одним вызовом. Сначала уточните ID и возможности через specialized_models. " +
                 "Для перевода передайте text, from и to. Для поиска по смыслу передайте texts и при необходимости query. " +
-                "Для изображения, звука или музыки передайте prompt. " +
+                "Для звукового эффекта передайте prompt. " +
                 "Укажите background=true, если до получения результата есть другая работа. Когда результат понадобится, вызовите specialized_job один раз с тем же jobId. " +
                 "Укажите expectedKind, если важно проверить тип результата до запуска. Неверный вызов можно исправить по сообщению инструмента. " +
                 "Если срок ожидания истёк (waitExpired=true), сообщите владельцу, что задача ещё выполняется, и сохраните её jobId. " +
@@ -318,7 +318,7 @@ object Tools {
                   "id":{"type":"string","description":"ID модели из specialized_models"},
                   "execution":{"type":"string","enum":["local","provider","auto"],"description":"local по умолчанию — на устройстве. Для согласованного сетевого запуска используйте provider. auto выбирает готовую локальную модель или уже настроенный сервер"},
                   "background":{"type":"boolean","description":"Вернуть jobId сразу, чтобы заняться независимой работой. По умолчанию дождаться результата"},
-                  "expectedKind":{"type":"string","enum":["translate","translate-context","embedding","image","sound","music"],"description":"Какой тип результата нужен. Проверяется до запуска"},
+                  "expectedKind":{"type":"string","enum":["translate","translate-context","embedding","sound"],"description":"Какой тип результата нужен. Проверяется до запуска"},
                   "waitSeconds":{"type":"integer","minimum":1,"maximum":1800,"description":"Один период ожидания. По умолчанию 1800 секунд. По истечении задача продолжает работу"},
                   "text":{"type":"string","description":"Текст для перевода или одного эмбеддинга"},
                   "texts":{"type":"array","items":{"type":"string"},"description":"Тексты для поиска по смыслу или построения эмбеддингов"},
@@ -328,30 +328,22 @@ object Tools {
                   "to":{"type":"string","description":"Язык перевода, например en"},
                   "context":{"type":"string","description":"Контекст для контекстного перевода"},
                   "glossary":{"type":"object","description":"Соответствия исходных и переведённых терминов","additionalProperties":{"type":"string"}},
-                  "prompt":{"type":"string","description":"Описание изображения, звука или музыки"},
-                  "negativePrompt":{"type":"string","description":"Что исключить из изображения, если модель поддерживает"},
-                  "width":{"type":"integer","description":"Ширина изображения в пикселях"},
-                  "height":{"type":"integer","description":"Высота изображения в пикселях"},
-                  "steps":{"type":"integer","description":"Число шагов генерации изображения"},
+                  "prompt":{"type":"string","description":"Описание звукового эффекта"},
                   "seconds":{"type":"number","description":"Длительность аудио, если модель её поддерживает"},
                   "seed":{"type":"integer","description":"Зерно для повторяемости, если модель его поддерживает"},
-                  "style":{"type":"string","description":"Дополнительный стиль музыки для моделей, которые его поддерживают"},
-                  "notes":{"type":"array","description":"Исходная мелодия для ImprovRNN","items":{"type":"object","properties":{
-                    "pitch":{"type":"integer","minimum":48,"maximum":83},"quantizedStartStep":{"type":"integer"},"quantizedEndStep":{"type":"integer"}},
-                    "required":["pitch","quantizedStartStep","quantizedEndStep"]}},
-                  "chords":{"type":"array","description":"Аккорды для ImprovRNN, например Cm, Ab, Bb, Gm","items":{"type":"string"}}
+                  "style":{"type":"string","description":"Дополнительные указания для звукового эффекта, если модель их поддерживает"}
                 },"required":["id"]}""",
             ),
         ),
         tool(SPECIALIZED_JOB, "Дождаться завершения запущенной задачи одним вызовом или отменить её в текущем чате. " +
             "Перевод возвращается в text. Поиск возвращает matches с индексами от нуля и оценками сходства. " +
-            "Векторы, изображения и аудио возвращаются в file с типом mime. " +
+            "Векторы и аудио возвращаются в file с типом mime. " +
             "Покажите готовый файл через chat_present с type=files. Укажите источник, если результат содержит credit. " +
             "Для отдельного запроса владельца о ходе работы можно один раз получить текущий статус с statusOnly=true. " +
             "При истечении срока ожидания (waitExpired=true) сообщите владельцу текущий статус. Задача остаётся доступной по тому же jobId. " +
             "Если владелец прервал ожидание сообщением, сначала учтите это сообщение. Если результат всё ещё нужен, дождитесь той же задачи по jobId.",
             Param("jobId", "string", "ID задачи из specialized_run"),
-            Param("expectedKind", "string", "Ожидаемый тип: translate, translate-context, embedding, image, sound или music", required = false),
+            Param("expectedKind", "string", "Ожидаемый тип: translate, translate-context, embedding или sound", required = false),
             Param("waitSeconds", "integer", "Один период ожидания от 1 до 1800 секунд, по умолчанию 1800", required = false),
             Param("statusOnly", "boolean", "Получить текущий статус сразу", required = false),
             Param("cancel", "boolean", "Отменить задачу вместо проверки", required = false)),

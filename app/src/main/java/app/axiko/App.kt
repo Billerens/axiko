@@ -13,8 +13,6 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // The diffusion worker owns no Axiko workspace, jobs or sensing state.
-        if (getProcessName() == "$packageName:llmedge_sd") return
         // A restore from a backup the owner confirmed swaps the folders here, before anyone opens them.
         app.axiko.backup.Backup.startup(this)
         Workspace.init(this)

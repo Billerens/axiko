@@ -760,7 +760,7 @@
 
   const specializedKinds = new Map([
     ['translate', 'Перевод'], ['translate-context', 'Перевод с контекстом'],
-    ['sound', 'Звуки'], ['music', 'Музыка'], ['image', 'Изображения'], ['ocr', 'Распознавание текста'],
+    ['sound', 'Звуки'], ['ocr', 'Распознавание текста'],
     ['embedding', 'Поиск по смыслу'],
   ]);
   let specializedModels = [];
@@ -839,7 +839,6 @@
   }
 
   function specializedCard(model) {
-    const companion = model.companion;
     const memoryRole = assigned('embed');
     const localProvider = model.kind === 'embedding' && providers.find(provider => provider.baseUrl === 'local:');
     const usedForMemory = localProvider && memoryRole?.provider === localProvider.id && memoryRole.model === model.id;
@@ -847,16 +846,14 @@
     const percent = specializedProgress.get(model.id);
     const languages = (model.languages || []).map(code => catalogText((model.supportedLanguages || [])
       .find(language => language.code === code)?.name) || code);
-    const localInstall = !companion && (!model.installed || model.supportedLanguages?.length);
+    const localInstall = !model.installed || model.supportedLanguages?.length;
 
     return h('article', { class: 'card specialized-model' },
       h('div', { class: 'chips' }, h('h3', {}, ui.raw(model.title)),
-        (companion ? companion.ready : model.installed) && h('span', { class: 'badge specialized-ready' },
-          companion ? 'Готова к запуску' : 'Установлена'),
+        model.installed && h('span', { class: 'badge specialized-ready' }, 'Установлена'),
         usedForMemory && h('span', { class: 'badge' }, 'Используется для памяти')),
       h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
       h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
-      companion && h('p', { class: 'value' }, ui.raw(ui.t('Запуск через приложение {} на устройстве.', companion.name))),
       languages.length ? h('p', { class: 'value' }, ui.raw(ui.t('Загруженные языки · {}', languages.join(', ')))) : null,
       pending && h('div', { class: 'value', role: 'status', 'data-specialized-progress': model.id },
         ui.raw(Number.isFinite(percent) ? ui.t('Скачивание · {}%', percent) : ui.t('Скачивание…'))),
@@ -868,28 +865,10 @@
           class: 'btn small primary', type: 'button', disabled: pending,
           onclick: () => editRole('embed', 'Поиск по смыслу в памяти', localProvider.id, true, model.id),
         }, 'Использовать для памяти'),
-        !companion && model.installed && h('button', {
+        model.installed && h('button', {
           class: 'btn small', type: 'button', disabled: pending, onclick: () => removeSpecialized(model),
         }, 'Удалить'),
-        companion && specializedLink(companion.setup || model.setup, 'Инструкция по запуску'),
-        companion && h('button', {
-          class: 'btn small', type: 'button', onclick: event => probeSpecialized(model, event.currentTarget),
-        }, 'Проверить готовность'),
         h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model) }, 'Подробнее')));
-  }
-
-  async function probeSpecialized(model, button) {
-    button.disabled = true;
-    try {
-      await axiko.native('specialized.probe', model.id);
-      await refreshSpecialized();
-      const ready = specializedModels.find(entry => entry.id === model.id)?.companion?.ready;
-      ui.toast(ready ? 'Модель готова к запуску' : ui.t('Откройте {} и выберите модель.', model.companion.name));
-    } catch (error) {
-      ui.toast(error.message);
-    } finally {
-      button.disabled = false;
-    }
   }
 
   function specializedServerCard(model) {
@@ -979,7 +958,7 @@
     const protocols = new Map([['axiko', 'API инструментов Axiko']]);
     const translation = ['translate', 'translate-context'].includes(model.kind);
     if (translation) protocols.set('openai', 'OpenAI-совместимый чат');
-    if (['sound', 'music'].includes(model.kind)) protocols.set('soundbox', 'Soundbox');
+    if (model.kind === 'sound') protocols.set('soundbox', 'Soundbox');
     const preferredProtocol = draft?.protocol || saved.protocol;
     const protocol = protocols.size > 1 && h('select', { class: 'input' },
       [...protocols].map(([id, title]) => h('option', { value: id }, title)));
