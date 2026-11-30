@@ -86,7 +86,9 @@
   }
 
   .specialized-model .actions {
+    display: flex;
     flex-wrap: wrap;
+    gap: 8px;
     justify-content: flex-start;
     margin-top: auto;
   }
@@ -96,10 +98,10 @@
     color: var(--accent);
   }
 
-  .specialized-server-settings {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
+  .specialized-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   /* A row that cannot be used right now: a backup is being made. */
@@ -341,17 +343,13 @@
 
     <section class="section" id="specialized-models">
       <h2>Специализированные модели</h2>
-      <p class="muted small">Выберите модели для запуска на устройстве и скачайте нужные файлы.</p>
       <nav class="chips specialized-tabs" id="specialized-tabs" aria-label="Задачи моделей"></nav>
+      <div class="specialized-modes" id="specialized-modes" role="group" aria-label="Где запускается модель" hidden>
+        <button class="btn small soft" id="specialized-device-mode" type="button" aria-pressed="true">На устройстве</button>
+        <button class="btn small" id="specialized-server-mode" type="button" aria-pressed="false">Через сервер</button>
+      </div>
       <div id="specialized-status" class="value" role="status" hidden></div>
       <div class="specialized-catalog" id="specialized-catalog"></div>
-      <details id="specialized-server" hidden>
-        <summary>Через сервер</summary>
-        <div class="specialized-server-settings">
-          <label class="field"><span>Модель</span><select class="input" id="specialized-server-model"></select></label>
-          <div id="specialized-server-selection"></div>
-        </div>
-      </details>
     </section>
 
     <section class="section">
@@ -767,15 +765,18 @@
   ]);
   let specializedModels = [];
   let specializedKind = 'translate';
+  let specializedMode = 'device';
   let specializedRefresh = 0;
   const specializedPending = new Set();
   const specializedProgress = new Map();
   const specializedTabs = document.getElementById('specialized-tabs');
   const specializedCatalog = document.getElementById('specialized-catalog');
   const specializedStatus = document.getElementById('specialized-status');
-  const specializedServer = document.getElementById('specialized-server');
-  const specializedServerModel = document.getElementById('specialized-server-model');
-  const specializedServerSelection = document.getElementById('specialized-server-selection');
+  const specializedModes = document.getElementById('specialized-modes');
+  const specializedDeviceMode = document.getElementById('specialized-device-mode');
+  const specializedServerMode = document.getElementById('specialized-server-mode');
+  specializedDeviceMode.onclick = () => { specializedMode = 'device'; renderSpecializedCatalog(); };
+  specializedServerMode.onclick = () => { specializedMode = 'server'; renderSpecializedCatalog(); };
 
   function catalogText(text) {
     if (typeof text === 'string') return text;
@@ -800,7 +801,7 @@
       const nextProviders = needsDeviceProvider ? await axiko.native('models.providers') : null;
       if (request !== specializedRefresh) return;
       specializedModels = next;
-      setSpecializedStatus(next.some(model => model.local) ? '' : ui.t('Нет доступных моделей для этого устройства'));
+      setSpecializedStatus(next.length ? '' : ui.t('Нет доступных специализированных моделей'));
       if (nextProviders?.some(provider => provider.baseUrl === 'local:')) {
         providers = nextProviders;
         render();
@@ -814,8 +815,7 @@
   }
 
   function renderSpecializedCatalog() {
-    const localModels = specializedModels.filter(model => model.local);
-    const kinds = [...new Set(localModels.map(model => model.kind))];
+    const kinds = [...new Set(specializedModels.map(model => model.kind))];
     if (!kinds.includes(specializedKind)) specializedKind = kinds[0];
     const focused = document.activeElement?.dataset.specializedKind;
     specializedTabs.replaceChildren(...kinds.map(kind => {
@@ -826,9 +826,16 @@
       }, specializedKinds.get(kind) || 'Другие задачи');
     }));
     if (focused) specializedTabs.querySelector('.on')?.focus({ preventScroll: true });
-    specializedCatalog.replaceChildren(...localModels.filter(model => model.kind === specializedKind).map(specializedCard));
-    specializedServer.hidden = !specializedModels.some(model => model.kind !== 'embedding');
-    if (specializedServer.open) renderSpecializedServer();
+    const models = specializedModels.filter(model => model.kind === specializedKind);
+    const localModels = models.filter(model => model.local);
+    const serverModels = specializedKind === 'embedding' ? [] : models;
+    const throughServer = serverModels.length > 0 && (specializedMode === 'server' || !localModels.length);
+    specializedModes.hidden = !localModels.length || !serverModels.length;
+    specializedDeviceMode.classList.toggle('soft', !throughServer);
+    specializedServerMode.classList.toggle('soft', throughServer);
+    specializedDeviceMode.setAttribute('aria-pressed', String(!throughServer));
+    specializedServerMode.setAttribute('aria-pressed', String(throughServer));
+    specializedCatalog.replaceChildren(...(throughServer ? serverModels.map(specializedServerCard) : localModels.map(specializedCard)));
   }
 
   function specializedCard(model) {
@@ -885,34 +892,18 @@
     }
   }
 
-  function renderSpecializedServer() {
-    const models = specializedModels.filter(model => model.kind !== 'embedding');
-    const selected = specializedServerModel.value || models.find(model => model.provider)?.id
-      || models.find(model => !model.local)?.id;
-    specializedServerModel.replaceChildren(...models.map(model =>
-      h('option', { value: model.id }, ui.raw(model.title))));
-    if (models.some(model => model.id === selected)) specializedServerModel.value = selected;
-    renderSpecializedServerSelection();
-  }
-
-  function renderSpecializedServerSelection() {
-    const model = specializedModels.find(entry => entry.id === specializedServerModel.value);
-    if (!model) { specializedServerSelection.replaceChildren(); return; }
-    const provider = model.provider && providers.find(item => item.id === model.provider.id);
-    specializedServerSelection.replaceChildren(h('article', { class: 'card specialized-model' },
-      h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
-      h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
-      provider && h('p', { class: 'value' }, ui.raw(`${provider.name} · ${model.provider.model}`)),
-      !model.local && h('p', { class: 'value' }, 'Запуск доступен через совместимый сервер.'),
+  function specializedServerCard(model) {
+    const binding = model.provider;
+    const provider = binding?.id && providers.find(item => item.id === binding.id);
+    return h('article', { class: 'card specialized-model' },
+      h('h3', {}, ui.raw(model.title)),
+      !model.local && h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
+      binding?.id && h('p', { class: 'value' }, ui.raw(`${provider?.name || ui.t('Сервер не найден')} · ${binding.model}`)),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => editSpecializedProvider(model) }, 'Настроить подключение'),
-        h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model, true) }, 'Файлы и запуск'))));
+        h('button', { class: 'btn small', type: 'button', onclick: () => editSpecializedProvider(model) },
+          binding?.id ? 'Изменить подключение' : 'Подключить'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model, true) }, 'Подробнее')));
   }
-
-  specializedServer.addEventListener('toggle', () => {
-    if (specializedServer.open) renderSpecializedServer();
-  });
-  specializedServerModel.onchange = renderSpecializedServerSelection;
 
   function specializedLink(url, label) {
     try { if (new URL(url).protocol !== 'https:') return null; } catch { return null; }
@@ -924,13 +915,13 @@
       const format = new Intl.NumberFormat(window.__lang || 'ru', { maximumFractionDigits: 2 });
       return bytes >= 1e9 ? ui.t('{} ГБ', format.format(bytes / 1e9)) : ui.t('{} МБ', format.format(bytes / 1e6));
     };
-    const files = (model.assets || []).map(asset => specializedLink(asset.url,
+    const files = (throughServer && model.local ? [] : model.assets || []).map(asset => specializedLink(asset.url,
       ui.raw(asset.name + (asset.bytes ? ' · ' + fileSize(asset.bytes) : '')))).filter(Boolean);
     ui.sheet([
       h('h3', {}, ui.raw(model.title)),
-      h('p', { class: 'value' }, ui.raw(ui.t('Движок · {}', catalogText(model.runtime)))),
+      (!throughServer || !model.local) && h('p', { class: 'value' }, ui.raw(ui.t('Движок · {}', catalogText(model.runtime)))),
       h('p', { class: 'value' }, ui.raw(ui.t('Идентификатор для агента · {}', model.id))),
-      throughServer && h('p', { class: 'value' }, 'Запустите модель в совместимом движке, затем подключите его API через провайдера.'),
+      throughServer && !model.local && h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
       h('div', { class: 'chips' }, throughServer && specializedLink(model.setup, 'Инструкция по запуску'), specializedLink(model.source, 'Страница модели')),
       files.length ? h('div', { class: 'chips' }, files) : null,
     ]);
@@ -979,18 +970,21 @@
 
   function editSpecializedProvider(model, preferredId, draft) {
     const network = providers.filter(provider => /^https?:\/\//i.test(provider.baseUrl));
-    const translation = ['translate', 'translate-context'].includes(model.kind);
-    const audio = ['sound', 'music'].includes(model.kind);
     const saved = model.provider || {};
-    const provider = h('select', { class: 'input' }, network.map(item => h('option', { value: item.id }, ui.raw(item.name))));
-    provider.value = preferredId || saved.id || network[0]?.id || '';
-    if (!provider.value && network.length) provider.value = network[0].id;
+    const selected = network.find(item => item.id === (preferredId || saved.id)) || network[0];
+    const provider = network.length > 1 && h('select', { class: 'input' },
+      network.map(item => h('option', { value: item.id }, ui.raw(item.name))));
+    if (provider) provider.value = selected.id;
     const remoteModel = h('input', { class: 'input mono', autocapitalize: 'off', value: draft?.model ?? (saved.model || model.id) });
-    const protocol = h('select', { class: 'input' },
-      h('option', { value: 'axiko' }, 'API инструментов Axiko'),
-      translation && h('option', { value: 'openai' }, 'OpenAI-совместимый чат'),
-      audio && h('option', { value: 'soundbox' }, 'Soundbox'));
-    protocol.value = draft?.protocol || saved.protocol || (translation ? 'openai' : 'axiko');
+    const protocols = new Map([['axiko', 'API инструментов Axiko']]);
+    const translation = ['translate', 'translate-context'].includes(model.kind);
+    if (translation) protocols.set('openai', 'OpenAI-совместимый чат');
+    if (['sound', 'music'].includes(model.kind)) protocols.set('soundbox', 'Soundbox');
+    const preferredProtocol = draft?.protocol || saved.protocol;
+    const protocol = protocols.size > 1 && h('select', { class: 'input' },
+      [...protocols].map(([id, title]) => h('option', { value: id }, title)));
+    if (protocol) protocol.value = protocols.has(preferredProtocol) ? preferredProtocol : translation ? 'openai' : 'axiko';
+    const connection = () => ({ id: provider?.value || selected?.id, model: remoteModel.value.trim(), protocol: protocol?.value || 'axiko' });
     const configure = async (options, button) => {
       button.disabled = true;
       try {
@@ -1003,19 +997,24 @@
     };
     const close = ui.sheet([
       h('h3', {}, ui.raw(model.title)),
-      h('p', { class: 'value' }, 'Укажите провайдера и имя модели, которое принимает его API.'),
-      network.length ? [field('Провайдер', provider), field('Имя модели на сервере', remoteModel), field('Протокол API', protocol)] : null,
+      selected ? [
+        provider ? field('Сервер', provider) : h('div', { class: 'field' },
+          h('span', {}, 'Сервер'), h('div', { class: 'value' }, ui.raw(selected.name))),
+        field('Имя модели на сервере', remoteModel),
+        protocol ? field('Протокол API', protocol) : h('div', { class: 'field' },
+          h('span', {}, 'Протокол API'), h('div', { class: 'value' }, protocols.get('axiko'))),
+      ] : h('p', { class: 'value' }, 'Добавьте адрес сервера, чтобы подключить модель.'),
       h('div', { class: 'actions wrap' },
         h('button', { class: 'btn', type: 'button', onclick: () => {
-          const current = { model: remoteModel.value, protocol: protocol.value };
+          const current = connection();
           close();
           editProvider(null, id => editSpecializedProvider(model, id, current));
-        } }, 'Добавить провайдера'),
-        saved.id && h('button', { class: 'btn', type: 'button', onclick: event => configure({}, event.currentTarget) }, 'Отключить провайдера'),
-        network.length ? h('button', { class: 'btn primary', type: 'button', onclick: event => {
+        } }, 'Добавить сервер'),
+        saved.id && h('button', { class: 'btn', type: 'button', onclick: event => configure({}, event.currentTarget) }, 'Сбросить подключение'),
+        selected && h('button', { class: 'btn primary', type: 'button', onclick: event => {
           if (!remoteModel.value.trim()) { ui.toast('Укажите модель'); return; }
-          configure({ id: provider.value, model: remoteModel.value.trim(), protocol: protocol.value }, event.currentTarget);
-        } }, 'Сохранить') : null),
+          configure(connection(), event.currentTarget);
+        } }, 'Сохранить')),
     ]);
   }
 

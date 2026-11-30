@@ -130,11 +130,14 @@ re-registering sensors and jobs to work around missing access.
 ## Specialized models
 
 The `models.specialized` shell feature adds translation, contextual translation, text embeddings,
-image, sound and music models to Settings → Models. The owner downloads the available on-device
-models from this list. A companion app such as Local Dream uses its own downloaded weights and
-listens on the device's loopback address.
-Server execution is optional. The server section accepts both self-hosted and managed APIs using
-a provider profile with a base URL and credentials.
+image, sound and music models to **Settings → Models → Specialized models**. Choose a task
+category, then use **On device** to download a model or **Run on a server** to connect it from
+its card. Server connections accept self-hosted and managed APIs using a provider profile with
+a base URL and credentials. Assign a remote embedding model under **Which model for which role →
+Semantic memory search**.
+
+A companion app such as Local Dream uses its own downloaded weights and listens on the device's
+loopback address.
 
 | Method | Contract |
 | --- | --- |

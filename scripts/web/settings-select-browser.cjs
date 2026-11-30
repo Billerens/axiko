@@ -12,7 +12,7 @@ const sections = [
   ['look', '#lang select', 1],
 ];
 
-async function openSettings(browser, width) {
+async function openSettings(browser, width, singleNetwork = false) {
   const page = await browser.newPage({
     viewport: { width, height: 800 },
     hasTouch: width < 500,
@@ -24,7 +24,7 @@ async function openSettings(browser, width) {
     return file.startsWith(factory + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()
       ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
   });
-  await page.addInitScript(({ platform, withExistingDevice }) => {
+  await page.addInitScript(({ platform, withExistingDevice, singleNetwork }) => {
     window.__lang = 'ru';
     window.axikoProbe = true;
     window.modelSettingsCalls = [];
@@ -42,7 +42,7 @@ async function openSettings(browser, width) {
       ],
       'models.providers': [
         { id: 'cloud', name: 'OpenRouter — личные облачные модели', baseUrl: 'https://openrouter.ai/api/v1', hasKey: true },
-        { id: 'local', name: 'Локальный сервер для тестов', baseUrl: 'http://localhost/v1' },
+        ...(singleNetwork ? [] : [{ id: 'local', name: 'Локальный сервер для тестов', baseUrl: 'http://localhost/v1' }]),
         ...(withExistingDevice ? [device] : []),
       ],
       'models.roles': {
@@ -72,7 +72,7 @@ async function openSettings(browser, width) {
           companion: { name: 'Local Dream', ready: false, setup: 'https://example.org/image-setup' } },
         { id: 'sd-turbo-q4', kind: 'image', title: 'SD-Turbo Q4', local: 'sd-gguf', installed: false },
         { id: 'bonsai-image-4b', kind: 'image', title: 'Bonsai Image 4B', local: 'sd-gguf', installed: false },
-        { id: 'music', kind: 'music', title: 'Music through a server',
+        { id: 'music', kind: 'music', title: 'Music through a server', providerReady: !singleNetwork,
           provider: { id: 'local', model: 'audio-endpoint', protocol: 'soundbox' } },
       ],
       'secret.names': [], 'mcp.servers': [], 'theme.list': [], 'bubble.looks': { looks: [] }, 'launcher.icons': [],
@@ -101,7 +101,10 @@ async function openSettings(browser, width) {
             model.installed = model.companion.ready = window.modelSettingsCalls.filter(([method]) => method === name).length > 1;
             return { ready: model.companion.ready };
           }
-          else model.provider = args[1];
+          else {
+            model.provider = args[1].id ? args[1] : undefined;
+            model.providerReady = response['models.providers'].some(provider => provider.id === args[1].id);
+          }
           return true;
         }
         if (name === 'pref.get') {
@@ -110,7 +113,7 @@ async function openSettings(browser, width) {
         return response[name] ?? {};
       },
     };
-  }, { platform: width < 500 ? 'android' : 'web', withExistingDevice: width < 1000 });
+  }, { platform: width < 500 ? 'android' : 'web', withExistingDevice: width < 1000, singleNetwork });
   await page.goto(origin + '/ui/settings/index.html?tab=assistant');
   return page;
 }
@@ -194,12 +197,15 @@ async function checkCompactPicker(page, width) {
 async function checkSpecializedModels(page, withExistingDevice) {
   await page.locator('#tabs [data-id="models"]').click();
   const catalogue = page.locator('#specialized-catalog');
-  const server = page.locator('#specialized-server');
+  const deviceMode = page.locator('#specialized-device-mode');
+  const serverMode = page.locator('#specialized-server-mode');
+  const category = kind => page.locator('#specialized-tabs').locator('[data-specialized-kind="' + kind + '"]');
   await catalogue.getByRole('heading', { name: 'Bergamot' }).waitFor();
   assert.equal(await catalogue.getByRole('button', { name: 'Провайдер' }).count(), 0);
-  assert.equal(await page.locator('#specialized-tabs [data-specialized-kind="music"]').count(), 0);
-  assert.equal(await server.evaluate(element => element.open), false);
-  assert.equal(await page.locator('#specialized-server-model option').count(), 0);
+  assert.ok(await category('music').isVisible());
+  assert.ok(await serverMode.isVisible());
+  assert.equal(await deviceMode.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#specialized-server, #specialized-server-model').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.modelSettingsCalls), []);
 
   await catalogue.getByRole('button', { name: 'Скачать' }).click();
@@ -210,8 +216,9 @@ async function checkSpecializedModels(page, withExistingDevice) {
   assert.equal(await local.getByText(/Custom embedding/).count(), withExistingDevice ? 1 : 0);
   assert.equal(await local.getByText(/EmbeddingGemma 2/).count(), 0);
   assert.equal(await local.getByText(/Local chat/).count(), 1);
-  await page.locator('#specialized-tabs [data-specialized-kind="embedding"]').click();
+  await category('embedding').click();
   await catalogue.getByRole('heading', { name: 'EmbeddingGemma 2' }).waitFor();
+  assert.ok(await serverMode.isHidden());
   await catalogue.getByRole('button', { name: 'Скачать' }).click();
   await catalogue.getByRole('button', { name: 'Удалить' }).waitFor();
   assert.equal(await local.getByText(/EmbeddingGemma 2/).count(), 0);
@@ -232,7 +239,7 @@ async function checkSpecializedModels(page, withExistingDevice) {
   await catalogue.getByText('Используется для памяти', { exact: true }).waitFor();
   assert.equal(await catalogue.getByRole('button', { name: 'Использовать для памяти' }).count(), 0);
 
-  await page.locator('#specialized-tabs [data-specialized-kind="image"]').click();
+  await category('image').click();
   const localImage = catalogue.locator('article').filter({ has: page.getByRole('heading', { name: 'SD-Turbo Q4' }) });
   const companionImage = catalogue.locator('article').filter({ has: page.getByRole('heading', { name: 'Local Dream' }) });
   await catalogue.getByRole('heading', { name: 'Bonsai Image 4B' }).waitFor();
@@ -248,18 +255,42 @@ async function checkSpecializedModels(page, withExistingDevice) {
   await companionImage.getByText('Готова к запуску', { exact: true }).waitFor();
   assert.equal(await companionImage.getByRole('button', { name: 'Удалить' }).count(), 0);
 
-  await server.getByText('Через сервер', { exact: true }).click();
-  await server.getByText('Локальный сервер для тестов · audio-endpoint', { exact: true }).waitFor();
-  assert.equal(await server.locator('option[value="embeddinggemma-2"]').count(), 0);
-  assert.equal(await server.getByRole('button', { name: 'Скачать' }).count(), 0);
-  await server.getByRole('button', { name: 'Настроить подключение' }).click();
-  assert.equal(await sheet.locator('select').first().inputValue(), 'local');
-  assert.equal(await sheet.locator('select').last().inputValue(), 'soundbox');
+  await serverMode.click();
+  await catalogue.getByRole('heading', { name: 'Bonsai Image 4B' }).waitFor();
+  assert.equal(await serverMode.getAttribute('aria-pressed'), 'true');
+  assert.equal(await catalogue.getByRole('heading', { name: 'Music through a server' }).count(), 0);
+  assert.equal(await catalogue.getByRole('heading', { name: 'EmbeddingGemma 2' }).count(), 0);
+  assert.equal(await catalogue.getByRole('button', { name: 'Скачать' }).count(), 0);
+  assert.equal(await catalogue.locator('select').count(), 0);
+  await localImage.getByRole('button', { name: 'Подключить', exact: true }).click();
+  assert.equal(await sheet.locator('select').count(), 1);
+  assert.equal(await sheet.locator('select option').count(), 2);
+  await sheet.getByText('API инструментов Axiko', { exact: true }).waitFor();
+  await sheet.locator('select').selectOption('cloud');
+  await modelInput.fill('remote/image-preview');
   await sheet.getByRole('button', { name: 'Сохранить' }).click();
   await sheet.waitFor({ state: 'hidden' });
-  await server.locator('#specialized-server-model').selectOption('local-dream-image');
-  await server.getByRole('button', { name: 'Настроить подключение' }).click();
-  assert.deepEqual(await sheet.locator('select').last().locator('option').evaluateAll(options => options.map(option => option.value)), ['axiko']);
+  await localImage.getByText('OpenRouter — личные облачные модели · remote/image-preview', { exact: true }).waitFor();
+
+  await category('music').click();
+  const music = catalogue.locator('article').filter({ has: page.getByRole('heading', { name: 'Music through a server' }) });
+  await music.getByText('Локальный сервер для тестов · audio-endpoint', { exact: true }).waitFor();
+  assert.ok(await deviceMode.isHidden());
+  assert.equal(await catalogue.getByRole('heading', { name: 'SD-Turbo Q4' }).count(), 0);
+  assert.equal(await catalogue.locator('select').count(), 0);
+  await music.getByRole('button', { name: 'Изменить подключение' }).click();
+  assert.equal(await sheet.locator('select').count(), 2);
+  assert.equal(await sheet.locator('select').first().inputValue(), 'local');
+  assert.equal(await sheet.locator('select').last().inputValue(), 'soundbox');
+  assert.equal(await modelInput.inputValue(), 'audio-endpoint');
+  await sheet.getByRole('button', { name: 'Сохранить' }).click();
+  await sheet.waitFor({ state: 'hidden' });
+  await music.getByText('Локальный сервер для тестов · audio-endpoint', { exact: true }).waitFor();
+
+  await category('image').click();
+  await localImage.getByText('OpenRouter — личные облачные модели · remote/image-preview', { exact: true }).waitFor();
+  await deviceMode.click();
+  await localImage.getByRole('button', { name: 'Удалить' }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.modelSettingsCalls), [
     ['specialized.install', 'bergamot', {}],
     ['specialized.install', 'embeddinggemma-2', {}],
@@ -271,8 +302,33 @@ async function checkSpecializedModels(page, withExistingDevice) {
     ['specialized.install', 'sd-turbo-q4', {}],
     ['specialized.probe', 'local-dream-image'],
     ['specialized.probe', 'local-dream-image'],
+    ['specialized.config', 'sd-turbo-q4', { id: 'cloud', model: 'remote/image-preview', protocol: 'axiko' }],
     ['specialized.config', 'music', { id: 'local', model: 'audio-endpoint', protocol: 'soundbox' }],
   ]);
+}
+
+async function checkSingleServer(browser) {
+  const page = await openSettings(browser, 411, true);
+  try {
+    await page.locator('#tabs [data-id="models"]').click();
+    await page.locator('#specialized-tabs [data-specialized-kind="image"]').click();
+    await page.locator('#specialized-server-mode').click();
+    const catalogue = page.locator('#specialized-catalog');
+    const image = catalogue.locator('article').filter({ has: page.getByRole('heading', { name: 'SD-Turbo Q4' }) });
+    await image.getByRole('button', { name: 'Подключить', exact: true }).click();
+    const sheet = page.locator('.sheet');
+    await sheet.getByText('OpenRouter — личные облачные модели', { exact: true }).waitFor();
+    await sheet.getByText('API инструментов Axiko', { exact: true }).waitFor();
+    assert.equal(await sheet.locator('select').count(), 0);
+    await sheet.locator('input.mono').first().fill('single/image');
+    await sheet.getByRole('button', { name: 'Сохранить' }).click();
+    await sheet.waitFor({ state: 'hidden' });
+    assert.deepEqual(await page.evaluate(() => window.modelSettingsCalls), [
+      ['specialized.config', 'sd-turbo-q4', { id: 'cloud', model: 'single/image', protocol: 'axiko' }],
+    ]);
+  } finally {
+    await page.close();
+  }
 }
 
 async function main() {
@@ -318,6 +374,7 @@ async function main() {
       console.log(JSON.stringify({ viewport: width, settingsFields: fields.length, minimumControlWidth: Math.round(Math.min(...fields.map(field => field.width))) }));
       await page.close();
     }
+    await checkSingleServer(browser);
   } finally {
     await browser.close();
   }
