@@ -289,13 +289,22 @@ s.get([1, 2, 3]); s.draw([4, 5]); s.ahead(рекорд, { ahead: 6 }); s.status(
 | Инструмент | Аргументы и результат |
 |---|---|
 | `specialized_models` | `{kind?, readyOnly?, id?, includeServer?}`. Каталог для запуска на устройстве. `kind`: `translate`, `translate-context`, `embedding`, `image`, `sound` или `music`. `id` возвращает возможности и ограничения одной модели. Для сетевого запроса установите `includeServer: true`. |
-| `specialized_run` | `{id, execution?, ...параметры}`. Запускает одну задачу и возвращает `jobId`. Для перевода передайте `text`, `from`, `to`, при необходимости `context` и `glossary: {термин: перевод}`. Для эмбеддингов передайте `texts` и при необходимости `query` для ранжирования или `purpose` для векторов. Для изображения передайте `prompt` и поддерживаемые моделью `negativePrompt`, `width`, `height`, `steps`, `seed`. Для звука и музыки передайте `prompt`, по поддержке модели — `seconds`, `seed` и `style`. Для ImprovRNN добавьте `notes: [{pitch, quantizedStartStep, quantizedEndStep}]` и `chords: ['Cm','Ab','Bb','Gm']`. |
-| `specialized_job` | `{jobId, waitMs?, cancel?}`. Статус задачи этого разговора, ожидание до 15 секунд или отмена. Готовый перевод доступен в `text`, ранжирование в `matches: [{index, score}]`, файл в `file` с `mime`. Индексы `matches` начинаются с нуля. Покажите изображение инструментом `chat_present` с `type: 'files'` и `files: [{path: file}]`. |
+| `specialized_run` | `{id, execution?, background?, expectedKind?, waitSeconds?, ...параметры}`. Запускает одну задачу и ждёт результат. `background: true` сразу возвращает `jobId` для работы параллельно с вычислением. Для перевода передайте `text`, `from`, `to`, при необходимости `context` и `glossary: {термин: перевод}`. Для эмбеддингов передайте `texts` и при необходимости `query` для ранжирования или `purpose` для векторов. Для изображения передайте `prompt` и поддерживаемые моделью `negativePrompt`, `width`, `height`, `steps`, `seed`. Для звука и музыки передайте `prompt`, по поддержке модели — `seconds`, `seed` и `style`. Для ImprovRNN добавьте `notes: [{pitch, quantizedStartStep, quantizedEndStep}]` и `chords: ['Cm','Ab','Bb','Gm']`. |
+| `specialized_job` | `{jobId, expectedKind?, waitSeconds?, statusOnly?, cancel?}`. Один вызов ждёт завершения задачи из текущего разговора. `statusOnly: true` сразу возвращает статус, `cancel: true` отменяет задачу. Готовый перевод доступен в `text`, ранжирование в `matches: [{index, score}]`, файл в `file` с `mime`. Индексы `matches` начинаются с нуля. Покажите изображение инструментом `chat_present` с `type: 'files'` и `files: [{path: file}]`. |
 
 По умолчанию `execution: 'local'` запускает модель на устройстве. `execution: 'provider'`
 запускает её на выбранном сервере. Явный `execution: 'auto'` выбирает готовую локальную модель
-или настроенный владельцем сервер. Длинный запуск остаётся задачей с `jobId`. Проверяйте статус перед
-повторным запуском. Для модулей `models.specialized` в `shell.features` обозначает операции
+или настроенный владельцем сервер. Укажите `expectedKind`, если нужно проверить тип модели перед
+запуском или тип выбранной задачи перед ожиданием. При несовпадении поправьте ID или параметры.
+
+Для фоновой задачи вызовите `specialized_job` один раз, когда понадобится результат. Ожидание
+заканчивается при завершении задачи или по истечении `waitSeconds` (1–1800 секунд, по умолчанию
+1800). Если вернулось `waitExpired: true`, задача ещё выполняется. Дайте владельцу один отчёт и
+сохраните `jobId` для продолжения по его просьбе. Переход к отчёту не отменяет генерацию.
+Новое указание в ходе работы или остановка хода прерывают ожидание (`waitInterrupted: true`),
+оставляя возможность использовать тот же `jobId`. Для разового запроса статуса используйте
+`statusOnly: true` или прежнее `waitMs: 0`. Положительное `waitMs` включает обычный режим ожидания.
+Для модулей `models.specialized` в `shell.features` обозначает операции
 `specialized.list`, `specialized.run(id, options)`, `specialized.status(jobId)` и
 `specialized.cancel(jobId)` через обычный мост `native`. Для Local Dream владелец открывает
 модель в отдельном приложении. `specialized.probe(id)` проверяет готовность на устройстве.

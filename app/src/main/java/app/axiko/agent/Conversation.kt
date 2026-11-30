@@ -118,6 +118,9 @@ class Conversation(
     /** For a tool that waits on something long: the owner stopped the work. */
     val halted: Boolean get() = cancelled
 
+    /** A steering message can interrupt a wait; an ordinary queued message keeps its place. */
+    internal fun interruptsToolWait(): Boolean = halted || synchronized(queue) { queue.any { it.steer } }
+
     /** The conversation as the API takes it, without the system message. */
     private val messages = ArrayList<JSONObject>()
 
@@ -143,6 +146,7 @@ class Conversation(
         val text: String, val step: Int, val finishing: Boolean = false, val guest: Conversation? = null,
         val requestId: String = java.util.UUID.randomUUID().toString(),
         val goalId: String? = null,
+        val waitReport: Boolean = false,
     )
 
     private class GuestModelFailure(val guest: Conversation, val error: Throwable) : Exception(error.message, error)
@@ -193,7 +197,8 @@ class Conversation(
                     retryState = RetryState("failed", state.optInt("attempt"), state.optInt("limit"),
                         state.optString("partial").take(RETRY_PARTIAL_LIMIT), state.optString("message"),
                         replay = Replay(text, step, state.optBoolean("finishing"),
-                            goalId = (state.opt("goalId") as? String)), speechQueued = state.optBoolean("speechQueued"))
+                            goalId = (state.opt("goalId") as? String), waitReport = state.optBoolean("waitReport")),
+                        speechQueued = state.optBoolean("speechQueued"))
                 }
             }
         }
@@ -999,7 +1004,7 @@ class Conversation(
         var attempt = 0
         val step = if (replay.finishing) (replay.step - 1).coerceAtLeast(1) else replay.step
         while (!cancelled) {
-            val voice = if (!speechQueued && !replay.finishing) speaker(browserVoice) else null
+            val voice = if (!speechQueued && (!replay.finishing || replay.waitReport)) speaker(browserVoice) else null
             val pondered = StringBuilder()
             var awaitingModel = false
             writing.setLength(0)
@@ -1135,14 +1140,18 @@ class Conversation(
             if (replay == null) attach(attached, target.vision)
             var lean = lean(spec, target)
             var steps = (replay?.step ?: 1) - 1
+            var waitExpired = false
             while (!cancelled) {
                 val limit = if (StoreAgent.restricted(this)) MAX_REVIEW_STEPS else stepLimit
                 steps++
                 val resumed = replay?.takeIf { it.step == steps }
-                val finishing = resumed?.finishing ?: (steps > limit)
-                val point = Replay(text, steps, finishing, goalId = goalRun)
+                // Give a pending job one owner-facing report. The next owner's instruction can use tools again.
+                val waitReport = resumed?.waitReport ?: (waitExpired && steps <= limit && !interruptsToolWait())
+                val finishing = resumed?.finishing ?: (steps > limit || waitReport)
+                waitExpired = false
+                val point = Replay(text, steps, finishing, goalId = goalRun, waitReport = waitReport)
                 pendingStep = point
-                if (finishing && resumed == null) {
+                if (finishing && !waitReport && resumed == null) {
                     append(JSONObject().put("role", "user").put("content", JSONArray().put(
                         JSONObject().put("type", "text").put("text", "$LIMIT_OPEN$limit$LIMIT_REST"),
                     )))
@@ -1193,9 +1202,11 @@ class Conversation(
                 }
                 emit(JSONObject().put("type", "message").put("browserVoice", browserVoice))
                 if (finishing) {
-                    val mark = JSONObject().put("type", "limit").put("steps", (steps - 1).coerceAtLeast(1))
-                    synchronized(messages) { marks.add(mark.put("at", messages.size)) }
-                    emit(JSONObject(mark.toString()))
+                    if (!waitReport) {
+                        val mark = JSONObject().put("type", "limit").put("steps", (steps - 1).coerceAtLeast(1))
+                        synchronized(messages) { marks.add(mark.put("at", messages.size)) }
+                        emit(JSONObject(mark.toString()))
+                    }
                     break
                 }
                 if (reply.calls.isEmpty()) {
@@ -1218,11 +1229,13 @@ class Conversation(
                     Tasks.progress(entry, steps, call.name + " " + Tools.summary(call.name, call.arguments))
                     val result = when {
                         cancelled -> Tools.Result("Отменено пользователем", ok = false)
+                        waitExpired -> Tools.Result("Вызов отложен: нужно сообщить владельцу о незавершённой задаче.", ok = false)
                         // A model may ask for a tool it was not given; what it was not given it does not get.
                         !offered -> Tools.Result("Ошибка: инструмент ${call.name} вам недоступен", ok = false)
                         // In a draft the tools see the workspace through the draft's layer.
                         else -> entry.cost("tool:" + call.name) { app.axiko.core.Drafts.within(draft) { Tools.run(call.name, call.arguments, this, images) } }
                     }
+                    if (result.waitExpired) waitExpired = true
                     if (result.ok && call.name == "web_read" && (lasting || chatParticipant)) {
                         val url = runCatching { JSONObject(call.arguments).optString("url") }.getOrDefault("")
                         home.rememberLinks(ChatCards.linksIn(url))
@@ -1423,6 +1436,7 @@ class Conversation(
             val failure = retryState
             val modelRetry = failure.replay?.takeIf { failure.phase == "failed" && it.guest == null }?.let {
                 JSONObject().put("text", it.text).put("step", it.step).put("finishing", it.finishing)
+                    .put("waitReport", it.waitReport)
                     .put("attempt", failure.attempt).put("limit", failure.limit).put("partial", failure.partial)
                     .put("message", failure.message).put("speechQueued", failure.speechQueued).put("goalId", it.goalId)
             }

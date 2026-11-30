@@ -21,7 +21,7 @@ import java.io.File
  */
 object Tools {
     /** [detail] is what the step did, for the owner to look at in the chat: the difference it made to a file (as git shows it), the code that ran. */
-    class Result(val text: String, val ok: Boolean = true, val detail: String? = null)
+    class Result(val text: String, val ok: Boolean = true, val detail: String? = null, val waitExpired: Boolean = false)
 
     private const val READ_LIMIT = 60_000
     private const val EVAL_TIMEOUT_S = 60
@@ -305,14 +305,21 @@ object Tools {
             Param("includeServer", "boolean", "Включить варианты для сервера по просьбе пользователя", required = false),
             Param("id", "string", "Подробности одной модели", required = false)),
         function(SPECIALIZED_RUN,
-            "Запустить задачу выбранной модели и получить jobId. Сначала уточните ID и возможности через specialized_models. " +
+            "Запустить задачу выбранной модели и дождаться результата одним вызовом. Сначала уточните ID и возможности через specialized_models. " +
                 "Для перевода передайте text, from и to. Для поиска по смыслу передайте texts и при необходимости query. " +
                 "Для изображения, звука или музыки передайте prompt. " +
-                "Проверяйте результат через specialized_job. По умолчанию модель запускается на устройстве.",
+                "Укажите background=true, если до получения результата есть другая работа. Когда результат понадобится, вызовите specialized_job один раз с тем же jobId. " +
+                "Укажите expectedKind, если важно проверить тип результата до запуска. Неверный вызов можно исправить по сообщению инструмента. " +
+                "Если срок ожидания истёк (waitExpired=true), сообщите владельцу, что задача ещё выполняется, и сохраните её jobId. " +
+                "Если владелец прервал ожидание сообщением, сначала учтите это сообщение. Уже запущенная задача продолжает работу. " +
+                "По умолчанию модель запускается на устройстве.",
             JSONObject(
                 """{"type":"object","properties":{
                   "id":{"type":"string","description":"ID модели из specialized_models"},
                   "execution":{"type":"string","enum":["local","provider","auto"],"description":"local по умолчанию — на устройстве. Для согласованного сетевого запуска используйте provider. auto выбирает готовую локальную модель или уже настроенный сервер"},
+                  "background":{"type":"boolean","description":"Вернуть jobId сразу, чтобы заняться независимой работой. По умолчанию дождаться результата"},
+                  "expectedKind":{"type":"string","enum":["translate","translate-context","embedding","image","sound","music"],"description":"Какой тип результата нужен. Проверяется до запуска"},
+                  "waitSeconds":{"type":"integer","minimum":1,"maximum":1800,"description":"Один период ожидания. По умолчанию 1800 секунд. По истечении задача продолжает работу"},
                   "text":{"type":"string","description":"Текст для перевода или одного эмбеддинга"},
                   "texts":{"type":"array","items":{"type":"string"},"description":"Тексты для поиска по смыслу или построения эмбеддингов"},
                   "query":{"type":"string","description":"Поисковый запрос для ранжирования texts по сходству"},
@@ -336,13 +343,17 @@ object Tools {
                 },"required":["id"]}""",
             ),
         ),
-        tool(SPECIALIZED_JOB, "Проверить результат или отменить задачу специализированной модели в текущем чате. " +
+        tool(SPECIALIZED_JOB, "Дождаться завершения запущенной задачи одним вызовом или отменить её в текущем чате. " +
             "Перевод возвращается в text. Поиск возвращает matches с индексами от нуля и оценками сходства. " +
             "Векторы, изображения и аудио возвращаются в file с типом mime. " +
             "Покажите готовый файл через chat_present с type=files. Укажите источник, если результат содержит credit. " +
-            "Для долгой задачи воспользуйтесь waitMs.",
+            "Для отдельного запроса владельца о ходе работы можно один раз получить текущий статус с statusOnly=true. " +
+            "При истечении срока ожидания (waitExpired=true) сообщите владельцу текущий статус. Задача остаётся доступной по тому же jobId. " +
+            "Если владелец прервал ожидание сообщением, сначала учтите это сообщение. Если результат всё ещё нужен, дождитесь той же задачи по jobId.",
             Param("jobId", "string", "ID задачи из specialized_run"),
-            Param("waitMs", "integer", "Ждать результат до 15000 мс, по умолчанию 10000", required = false),
+            Param("expectedKind", "string", "Ожидаемый тип: translate, translate-context, embedding, image, sound или music", required = false),
+            Param("waitSeconds", "integer", "Один период ожидания от 1 до 1800 секунд, по умолчанию 1800", required = false),
+            Param("statusOnly", "boolean", "Получить текущий статус сразу", required = false),
             Param("cancel", "boolean", "Отменить задачу вместо проверки", required = false)),
         tool("goal_update",
             "Отметить проверенный прогресс по закреплённой цели владельца. Ставьте done только после проверки критерия готовности.",
@@ -459,6 +470,8 @@ object Tools {
         // A file about to be written is read first, so the chat can show what the step changed in it.
         val file = if (name == "fs_write" || name == "fs_edit") runCatching { Workspace.resolve(args.getString("path"), write = true) }.getOrNull() else null
         val before = file?.takeIf { it.isFile && it.length() < 400_000 }?.readText()
+        var waitExpired = false
+        var ok = true
         val text = if (name.startsWith("store_")) StoreAgent.run(name, args, conversation)
         else if (name == DELEGATE) Agent.run(args.getString("agent"), args.getString("task"), conversation).ifBlank { "(агент ничего не ответил)" }
         else if (name == ASK) conversation.ask(args)
@@ -481,12 +494,28 @@ object Tools {
         else if (name == "chat_present") conversation.presentCard(args).toString()
         else if (name == "chat_poll_result") conversation.pollResult(args.optString("id")).toString()
         else if (name == SPECIALIZED_LIST) specializedListing(args).toString()
-        else if (name == SPECIALIZED_RUN) SpecializedModels.run(args.getString("id"), args, conversation.specializedOwner).toString()
+        else if (name == SPECIALIZED_RUN) {
+            check(!conversation.interruptsToolWait()) { "Запуск отложен: есть новое указание владельца." }
+            val owner = conversation.specializedOwner
+            val seconds = specializedWaitSeconds(args)
+            val job = SpecializedModels.run(args.getString("id"), args, owner)
+            val result = if (args.optBoolean("background")) job else SpecializedModels.await(
+                job.getString("jobId"), owner, args.optString("expectedKind"), seconds, conversation::interruptsToolWait)
+            waitExpired = result.optBoolean("waitExpired")
+            ok = result.optString("state") != "failed"
+            result.toString()
+        }
         else if (name == SPECIALIZED_JOB) {
             val jobId = args.getString("jobId")
             val owner = conversation.specializedOwner
-            if (args.optBoolean("cancel")) SpecializedModels.cancel(jobId, owner).toString()
-            else SpecializedModels.status(jobId, owner, args.optLong("waitMs", 10_000).coerceIn(0, 15_000)).toString()
+            val result = when {
+                args.optBoolean("cancel") -> SpecializedModels.cancel(jobId, owner)
+                args.optBoolean("statusOnly") || args.optLong("waitMs", 1) <= 0 -> SpecializedModels.status(jobId, owner)
+                else -> SpecializedModels.await(jobId, owner, args.optString("expectedKind"), specializedWaitSeconds(args), conversation::interruptsToolWait)
+            }
+            waitExpired = result.optBoolean("waitExpired")
+            ok = result.optString("state") != "failed"
+            result.toString()
         }
         else if (name == "command_register") conversation.registerCommand(args).toString()
         else if (name == "goal_update") conversation.reportGoal(args.getString("progress"), args.optBoolean("done")).toString()
@@ -502,9 +531,14 @@ object Tools {
             else -> null
         }
         // Whatever the tool read, ran or fetched: a stored secret in it is replaced by its name before a model sees it.
-        Result(Vault.scrub(text), true, detail?.let { Vault.scrub(it) }?.take(12_000))
+        Result(Vault.scrub(text), ok, detail?.let { Vault.scrub(it) }?.take(12_000), waitExpired)
     } catch (error: Throwable) {
         Result(Vault.scrub("Ошибка: " + Engine.describe(error)), ok = false)
+    }
+
+    private fun specializedWaitSeconds(args: JSONObject): Long {
+        if (!args.has("waitSeconds")) return 1800L
+        return args.optLong("waitSeconds", 0).also { require(it in 1L..1800L) { "waitSeconds должен быть от 1 до 1800." } }
     }
 
     private fun specializedListing(args: JSONObject): JSONArray {

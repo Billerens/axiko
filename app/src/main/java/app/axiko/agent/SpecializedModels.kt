@@ -390,6 +390,7 @@ object SpecializedModels {
     fun run(id: String, args: JSONObject, owner: String): JSONObject {
         val spec = entry(id)
         val kind = spec.getString("kind")
+        requireKind(kind, args.optString("expectedKind"))
         val payload = validateInput(kind, args)
         val requested = args.optString("execution", "local")
         require(requested in setOf("local", "provider", "auto")) { "Неизвестный режим выполнения." }
@@ -472,6 +473,27 @@ object SpecializedModels {
             if (waitMs > 0) it.done.await(waitMs.coerceAtMost(15_000), TimeUnit.MILLISECONDS)
             it.response()
         }
+
+    /** A wait can expire without changing the state of the generation or starting another job. */
+    fun await(jobId: String, owner: String, expectedKind: String, seconds: Long, interrupted: () -> Boolean): JSONObject {
+        val job = authorized(jobId, owner)
+        requireKind(job.kind, expectedKind)
+        val outcome = awaitSpecializedCompletion(job.done, TimeUnit.SECONDS.toMillis(seconds), SystemClock::elapsedRealtimeNanos, interrupted)
+        return job.response().apply {
+            if (optString("state") in setOf("queued", "running")) {
+                when (outcome) {
+                    SpecializedCompletion.INTERRUPTED -> put("waitInterrupted", true)
+                    SpecializedCompletion.EXPIRED -> put("waitExpired", true)
+                        .put("nextAction", "Срок ожидания истёк. Сообщите владельцу, что задача ещё выполняется. Сохраните этот jobId для продолжения по его просьбе.")
+                    SpecializedCompletion.DONE -> Unit
+                }
+            }
+        }
+    }
+
+    private fun requireKind(actual: String, expected: String) {
+        require(expected.isBlank() || expected == actual) { "Ожидается результат типа $expected, а модель выдаёт $actual. Уточните модель или ID задачи." }
+    }
 
     fun cancel(jobId: String, owner: String): JSONObject = authorized(jobId, owner).let {
         it.cancel()
@@ -620,4 +642,22 @@ object SpecializedModels {
             image?.let { put("width", it.outWidth).put("height", it.outHeight) }
         }
     }
+}
+
+internal enum class SpecializedCompletion { DONE, INTERRUPTED, EXPIRED }
+
+/** Local interruption checks do not complete the tool or call the language model. */
+internal fun awaitSpecializedCompletion(
+    done: CountDownLatch, waitMs: Long, now: () -> Long = System::nanoTime, interrupted: () -> Boolean,
+): SpecializedCompletion {
+    val started = now()
+    val budget = TimeUnit.MILLISECONDS.toNanos(waitMs)
+    val interval = TimeUnit.MILLISECONDS.toNanos(250)
+    while (done.count != 0L) {
+        if (interrupted()) return SpecializedCompletion.INTERRUPTED
+        val left = budget - (now() - started)
+        if (left <= 0) return SpecializedCompletion.EXPIRED
+        if (done.await(minOf(left, interval), TimeUnit.NANOSECONDS)) break
+    }
+    return SpecializedCompletion.DONE
 }
