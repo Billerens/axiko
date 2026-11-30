@@ -96,6 +96,43 @@ class StoreInstallerTest {
         val installed = store.installed().getJSONObject(0); assertTrue(installed.getBoolean("localModified")); assertTrue(installed.getBoolean("rollbackAvailable")); assertEquals("1.0.0", installed.getString("previousVersion"))
     }
 
+    @Test fun preparationReportsOrderedProgressWithoutChangingThePlanOrLiveFiles() {
+        val store = installer()
+        apply(store, prepare(store, pkg(extra = mapOf("code/retired.txt" to "old".toByteArray()))))
+        write("notes.txt", "my local addition")
+        val next = pkg("1.1.0", "exports.value = 2;\n", extra = mapOf("assets/swatch.bin" to byteArrayOf(42)))
+        val events = mutableListOf<Triple<String, Long?, Long?>>()
+        val plan = store.prepare("source-one", next.entry, next.manifest, next.zip, progress = { phase, done, total ->
+            events += Triple(phase, done, total)
+        })
+
+        val phases = events.map { it.first }
+        assertEquals(listOf("verify", "extract", "compare", "stage", "finalize"), phases.filterIndexed { index, phase ->
+            index == 0 || phase != phases[index - 1]
+        })
+        assertEquals(Triple("finalize", null, null), events.last())
+        val zipFiles = next.entry.getJSONObject("archive").getLong("fileCount")
+        val expectedTotals = mapOf("verify" to zipFiles, "extract" to 4L, "stage" to 6L)
+        expectedTotals.forEach { (phase, total) ->
+            val counters = events.filter { it.first == phase }
+            assertEquals(listOf(total), counters.map { it.third }.distinct())
+            val counts = counters.map { requireNotNull(it.second) }
+            assertEquals(0L, counts.first())
+            assertEquals(total, counts.last())
+            assertTrue(counts.zipWithNext().all { (before, after) -> after > before })
+        }
+
+        assertEquals("ready", plan.getString("status"))
+        assertEquals(0, plan.getJSONArray("conflicts").length())
+        assertEquals(plan.getString("digest"), store.plan(plan.getString("id")).getString("digest"))
+        assertEquals("exports.value = 1;\n", text("main.js"))
+        assertEquals("old", text("retired.txt"))
+        apply(store, plan)
+        assertEquals("exports.value = 2;\n", text("main.js"))
+        assertEquals("my local addition", text("notes.txt"))
+        assertFalse(File(workspace, "modules/example.counter/retired.txt").exists())
+    }
+
     @Test fun conflictingPublisherUpdateCannotSilentlyReplaceLocalEditAndMergedPlanIsReviewable() {
         val store = installer(); apply(store, prepare(store, pkg())); write("main.js", "exports.local = 7;\n")
         val plan = prepare(store, pkg("1.1.0", "exports.upstream = 2;\n")); assertEquals("conflicts", plan.getString("status"))

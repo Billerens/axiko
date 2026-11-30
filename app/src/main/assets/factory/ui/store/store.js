@@ -13,6 +13,59 @@
   function errorText(error) { return error && error.message ? error.message : String(error || tr('Не удалось выполнить действие')); }
   function button(text, fn, options) { return h('button', Object.assign({ class: 'btn small', type: 'button', onclick: fn }, options || {}), text); }
   function note(text) { return h('p', { class: 'store-note' }, text); }
+  const PREPARE_PHASES = {
+    manifest: 'Получаем манифест пакета…',
+    download: 'Загружаем архив…',
+    verify: 'Проверяем содержимое архива…',
+    extract: 'Размещаем проверенные файлы…',
+    compare: 'Сравниваем файлы с установленной версией…',
+    stage: 'Готовим файлы для установки…',
+    finalize: 'Завершаем подготовку плана…',
+    review: 'Проверяем, можно ли установить пакет…',
+    install: 'Устанавливаем пакет…'
+  };
+  function packageProgress() {
+    const phase = h('span', { class: 'store-package-phase', role: 'status' });
+    const amount = h('span', { class: 'store-package-amount', 'aria-hidden': 'true' });
+    const meter = h('progress', { 'aria-label': tr('Ход подготовки пакета') });
+    const node = h('div', { class: 'store-package-progress' }, phase, amount, meter);
+    function paint(progress) {
+      const step = progress?.phase || 'waiting';
+      const label = tr(PREPARE_PHASES[step] || 'Подготавливаем пакет…');
+      if (phase.textContent !== label) phase.textContent = label;
+      node.dataset.phase = step;
+      const done = progress?.done, total = progress?.total;
+      if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) {
+        meter.removeAttribute('value');
+        meter.removeAttribute('aria-valuetext');
+        amount.hidden = true;
+        return;
+      }
+      const count = Math.max(0, Math.min(done, total));
+      const text = step === 'download' ? tr('{} из {} · {}%', bytes(count), bytes(total), Math.floor(100 * count / total)) : tr('{} из {} файлов', count, total);
+      meter.max = total;
+      meter.value = count;
+      meter.setAttribute('aria-valuetext', text);
+      amount.textContent = text;
+      amount.hidden = false;
+    }
+    function fail(message) {
+      phase.textContent = phase.textContent.replace(/…$/, '');
+      meter.hidden = meter.position < 0;
+      node.append(h('p', { class: 'store-package-error', role: 'alert' }, raw(message)));
+    }
+    paint();
+    return { node, paint, fail };
+  }
+  async function requestPreparation(item, paint) {
+    const id = packageId(item), sourceId = item.sourceId;
+    const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4)), word => word.toString(16)).join('-');
+    const unsubscribe = axiko.on?.('store.prepare.progress', progress => {
+      if (progress?.requestId === requestId && progress.sourceId === sourceId && progress.packageId === id) paint(progress);
+    });
+    try { return await api('prepare', sourceId, id, unmanaged(item), requestId); }
+    finally { unsubscribe?.(); }
+  }
   // What a review found, one item per rule: the level, where it is in the code, what it means and what is proposed.
   // Titles are the shell's own words; explanations are a model's or the installer's and are shown as written.
   function findingItem(finding) {
@@ -413,8 +466,12 @@
     bar.classList.toggle('armed', busy || chosen().length > 0);
     if (bar.dataset.mode !== mode) {
       bar.dataset.mode = mode;
-      if (busy) bar.replaceChildren(h('div', { class: 'store-batch-progress', role: 'status', 'aria-live': 'polite' }, h('progress', { id: 'store-batch-meter', 'aria-label': tr('Обновлено пакетов') }), h('span', { id: 'store-batch-step' })),
-        button('', () => { if (state.batch) state.batch.stop = true; paintBar(); }, { id: 'store-batch-stop' }));
+      if (busy) {
+        batch.progress = packageProgress();
+        bar.replaceChildren(h('div', { class: 'store-batch-progress' }, h('progress', { id: 'store-batch-meter', 'aria-label': tr('Обновлено пакетов') }),
+          h('span', { id: 'store-batch-step', role: 'status' }), batch.progress.node),
+          button('', () => { if (state.batch) state.batch.stop = true; paintBar(); }, { id: 'store-batch-stop' }));
+      }
       else {
         const ack = h('input', { type: 'checkbox', id: 'store-batch-ack' });
         ack.addEventListener('change', () => { state.batchAck = ack.checked ? chosenSign(chosen()) : ''; paintBar(); });
@@ -427,6 +484,8 @@
       const meter = $('store-batch-meter'), now = batch.current, stop = $('store-batch-stop');
       meter.max = batch.total; meter.value = batch.done;
       $('store-batch-step').replaceChildren(raw(now ? tr('Обновляем {} из {}: {}', batch.done + 1, batch.total, now.title || packageId(now)) : tr('Обновлено {} из {}', batch.done, batch.total)));
+      batch.progress.node.hidden = !now;
+      if (now) batch.progress.paint(batch.phase);
       stop.disabled = batch.stop; stop.replaceChildren(raw(tr(batch.stop ? 'Остановим после текущего' : 'Остановить')));
       return;
     }
@@ -442,8 +501,9 @@
   function blockerText(reason) { return typeof reason === 'string' ? reason : reason && (reason.message || reason.reason) || JSON.stringify(reason); }
   // One package of the picked ones, prepared as the owner's own «Обновить» prepares it and installed only when
   // there is nothing to decide. Everything else is answered with why it waits; its plan stays for the owner.
-  async function updateOne(item) {
-    const plan = await (unmanaged(item) ? api('prepare', item.sourceId, packageId(item), true) : api('prepare', item.sourceId, packageId(item)));
+  async function updateOne(item, paint) {
+    const plan = await requestPreparation(item, paint);
+    paint({ phase: 'review' });
     const report = await api('review', plan.id).catch(() => null);
     const waits = text => ({ state: 'attention', text: text, planId: plan.id });
     if (plan.status === 'banned' || plan.ban) return { state: 'error', text: tr('Этот выпуск забанен'), planId: plan.id };
@@ -456,6 +516,7 @@
     if (verdict && verdict.status === 'reject') return { state: 'error', text: tr('Проверка отклонила этот выпуск'), planId: plan.id };
     if (verdict && verdict.status === 'needsAttention') return waits(tr('Прежняя проверка этого выпуска нашла подозрения'));
     if (plan.status !== 'ready') return waits(tr('План ждёт вашего решения'));
+    paint({ phase: 'install' });
     try { await api('apply', plan.id, plan.digest, true); } catch (error) { return { state: 'error', text: errorText(error), planId: plan.id }; }
     return { state: 'done' };
   }
@@ -470,11 +531,13 @@
         for (const item of items) {
           const id = pickKey(item);
           if (batch.stop) { batch.results.set(id, { item: item, state: 'skipped' }); paintRow(id); continue; }
-          batch.current = item; batch.results.set(id, { item: item, state: 'working' }); paintRow(id); paintBar();
+          batch.current = item; batch.phase = null; batch.results.set(id, { item: item, state: 'working' }); paintRow(id); paintBar();
           // One package that fails does not stop the others.
           let outcome;
-          try { outcome = await updateOne(item); } catch (error) { outcome = { state: 'error', text: errorText(error) }; }
-          batch.results.set(id, Object.assign({ item: item }, outcome)); batch.done++; batch.current = null;
+          try {
+            outcome = await updateOne(item, phase => { batch.phase = phase; batch.progress.paint(phase); });
+          } catch (error) { outcome = { state: 'error', text: errorText(error) }; }
+          batch.results.set(id, Object.assign({ item: item, progress: outcome.state === 'error' ? batch.phase : null }, outcome)); batch.done++; batch.current = null;
           paintRow(id); paintBar();
         }
       } finally {
@@ -488,6 +551,13 @@
     const now = row.state !== 'done' && installedFor(row.item);
     return now && now.version === row.item.version ? Object.assign({}, row, { state: 'done', text: '' }) : row;
   }
+  function outcomeDetail(row) {
+    if (row.state !== 'error' || !row.progress) return row.text ? note(raw(row.text)) : null;
+    const progress = packageProgress();
+    progress.paint(row.progress);
+    progress.fail(row.text);
+    return progress.node;
+  }
   function batchReport() {
     const batch = state.batch; if (!batch || batch.running) return null;
     const rows = [...batch.results.values()].map(outcomeOf), count = name => rows.filter(row => row.state === name).length;
@@ -499,7 +569,7 @@
       skipped ? note(tr('Пропущено после остановки: {}', skipped)) : null,
       h('ul', { class: 'store-batch-results' }, rows.map(row => h('li', { class: 'store-batch-result', 'data-result': packageId(row.item), 'data-outcome': row.state },
         h('div', { class: 'grow' }, h('div', { class: 'store-batch-result-head' }, h('strong', {}, raw(row.item.title || packageId(row.item))), h('span', { class: 'store-versions' }, raw(versions(row.item))), resultChip(row)),
-          row.text ? note(raw(row.text)) : null),
+          outcomeDetail(row)),
         row.planId && row.state !== 'done' ? button(tr('Открыть план'), event => openPlan(row.planId, event.currentTarget), { 'data-open-plan': packageId(row.item) }) : null))));
   }
   function openPlan(id, control) {
@@ -701,13 +771,20 @@
   async function prepare(item, control) {
     await operation('prepare-' + item.sourceId + ':' + packageId(item), control, async () => {
       const current = state.dialog || dialog(tr('Подготовка пакета'));
-      dialogStatus(tr('Загружаем и проверяем пакет. Это может занять немного времени.'));
-      const token = current.token;
-      // Taking over a module that already stands there is asked for in so many words; a plain install never touches it.
-      const plan = await (unmanaged(item) ? api('prepare', item.sourceId, packageId(item), true) : api('prepare', item.sourceId, packageId(item))); state.pending = plan; renderPending();
-      // An archive that was already reviewed brings its warnings along: a new plan is not a clean slate.
-      const report = await api('review', plan.id).catch(() => null);
-      if (state.dialog && state.dialog.token === token) showPlan(plan, report || undefined); else status(tr('Пакет подготовлен. Можно продолжить установку.'));
+      const progress = packageProgress();
+      current.footer.querySelector('.store-package-progress')?.remove();
+      current.footer.prepend(progress.node);
+      try {
+        const plan = await requestPreparation(item, progress.paint);
+        state.pending = plan; renderPending();
+        progress.paint({ phase: 'review' });
+        // An archive that was already reviewed brings its warnings along.
+        const report = await api('review', plan.id).catch(() => null);
+        if (state.dialog === current) showPlan(plan, report || undefined); else status(tr('Пакет подготовлен. Можно продолжить установку.'));
+      } catch (error) {
+        if (state.dialog === current) progress.fail(errorText(error));
+        else status(errorText(error), true);
+      }
     });
   }
   function discardButton(plan, text, options) {

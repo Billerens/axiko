@@ -1,6 +1,7 @@
 package app.axiko.store
 
 import app.axiko.core.I18n
+import app.axiko.core.Pages
 import app.axiko.core.Workspace
 import org.json.JSONArray
 import org.json.JSONObject
@@ -274,12 +275,15 @@ class StoreService(
     }
 
     /** [adopt]: the owner asked to take a module that already stands there without the store's record under its care. */
-    fun prepare(sourceId: String, packageId: String, adopt: Boolean = false): JSONObject {
+    @JvmOverloads
+    fun prepare(sourceId: String, packageId: String, adopt: Boolean = false, requestId: String? = null): JSONObject {
+        val progress = preparationProgress(sourceId, packageId, requestId)
+        progress?.invoke("manifest", null, null)
         val source = sources.source(sourceId, true)
         val entry = sources.packageEntry(sourceId, packageId)
         bans.find(entry.getJSONObject("archive").getString("sha256"))?.let { throw StoreBanned(it) }
         compatibility(entry.getJSONObject("compatibility"), false, entry.getString("kind"))?.let { throw IllegalArgumentException(it) }
-        val existing = objects(installer.installed()).firstOrNull { it.getString("id") == packageId }
+        val existing = installer.installedRecord(packageId)
         if (existing != null) {
             require(existing.getString("sourceId") == sourceId) { "Этот пакет принадлежит другому источнику. Установленная версия сохранена." }
             require(existing.getString("publisher") == entry.getString("publisher")) { "Издатель пакета изменился. Подготовка остановлена." }
@@ -299,7 +303,11 @@ class StoreService(
         require(directory.mkdirs()) { "Не удалось подготовить загрузку." }
         try {
             val file = File(directory, "package.zip")
-            val response = sources.fetchArchive(archive.getString("url"), archive.getInt("size"), file)
+            val archiveBytes = archive.getInt("size")
+            progress?.invoke("download", 0, archiveBytes.toLong())
+            val response = sources.fetchArchive(archive.getString("url"), archiveBytes, file) { received ->
+                progress?.invoke("download", received, archiveBytes.toLong())
+            }
             // A damaged download is noted with the source. It is not evidence about the package itself.
             val arrived = when {
                 response.size != archive.getLong("size") -> "Размер архива отличается от index.json."
@@ -310,14 +318,15 @@ class StoreService(
                 sources.note(sourceId, packageId, entry.getString("version"), arrived)
                 throw StoreSourceFault(arrived)
             }
+            progress?.invoke("verify", null, null)
             return synchronized(operationLock) {
                 val current = sources.source(sourceId, true)
                 require(current.getString("instanceId") == source.getString("instanceId")) { "Источник изменился во время загрузки. Подготовьте пакет снова." }
                 val latest = sources.packageEntry(sourceId, packageId)
                 require(StoreFormat.canonical(latest) == StoreFormat.canonical(entry)) { "Каталог изменился во время загрузки. Подготовьте новую версию." }
                 val result = try {
-                    if (entry.getString("kind") == StoreFormat.MOD) installer.prepareMod(sourceId, entry, manifestResponse.bytes, file)
-                    else installer.prepare(sourceId, entry, manifestResponse.bytes, file, adopt)
+                    if (entry.getString("kind") == StoreFormat.MOD) installer.prepareMod(sourceId, entry, manifestResponse.bytes, file, progress = progress)
+                    else installer.prepare(sourceId, entry, manifestResponse.bytes, file, adopt, progress)
                 } catch (violation: StoreViolation) {
                     // The archive is exactly the one the index names, and it breaks a rule no review is needed for.
                     val rule = StoreRules.rule(violation.rule)
@@ -346,6 +355,21 @@ class StoreService(
                 decorate(result, subject)
             }
         } finally { directory.deleteRecursively() }
+    }
+
+    private fun preparationProgress(sourceId: String, packageId: String, requestId: String?): StorePreparationProgress? {
+        if (requestId == null || !requestId.matches(Regex("[A-Za-z0-9._-]{1,96}"))) return null
+        var lastPhase = ""
+        var lastUpdate = 0L
+        return progress@{ phase, done, total ->
+            val now = System.nanoTime()
+            if (phase == lastPhase && done != 0L && done != total && now - lastUpdate < 250_000_000L) return@progress
+            lastPhase = phase
+            lastUpdate = now
+            val data = JSONObject().put("requestId", requestId).put("sourceId", sourceId).put("packageId", packageId)
+                .put("phase", phase).put("done", done).put("total", total)
+            Pages.broadcast("store.prepare.progress", data.toString())
+        }
     }
 
     fun plans(): JSONArray = synchronized(operationLock) {
@@ -835,7 +859,7 @@ object Store {
             "store.details" -> service.details(args.getString(0), args.getString(1))
             "store.media" -> service.media(args.getString(0), args.getString(1), args.getString(2), args.optInt(3, 0))
             "store.installed" -> service.installed()
-            "store.prepare" -> service.prepare(args.getString(0), args.getString(1), args.optBoolean(2, false))
+            "store.prepare" -> service.prepare(args.getString(0), args.getString(1), args.optBoolean(2, false), args.optString(3).ifBlank { null })
             "store.plans" -> service.plans()
             "store.plan" -> service.plan(args.getString(0))
             "store.read" -> service.read(args.getString(0), args.getString(1), args.optInt(2, 0), args.optInt(3, 16000), args.optString(4, "candidate"))

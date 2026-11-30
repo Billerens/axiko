@@ -224,16 +224,38 @@ class StoreSourcesTest {
             val archive = File(folder.root, "large.zip")
             server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "https://cdn.example/large.zip"))
             server.enqueue(MockResponse().setChunkedBody(large, 16384))
-            val downloaded = http.getArchive("https://origin.example/large.zip", large.length, archive)
+            val progress = mutableListOf<Long>()
+            val downloaded = http.getArchive("https://origin.example/large.zip", large.length, archive) { progress += it }
             assertEquals("https://cdn.example/large.zip", downloaded.finalUrl)
             assertEquals(large.length.toLong(), downloaded.size)
             assertEquals(StoreFormat.sha256(large.toByteArray()), downloaded.sha256)
             assertEquals(downloaded.sha256, StoreFormat.sha256(archive))
+            assertTrue(progress.size > 1)
+            assertTrue(progress.first() in 1L until downloaded.size)
+            assertTrue(progress.zipWithNext().all { (before, after) -> before < after })
+            assertEquals(downloaded.size, progress.last())
 
             server.enqueue(MockResponse().setChunkedBody("x".repeat(100), 8))
             val partial = File(folder.root, "partial.zip")
-            assertThrows(IllegalArgumentException::class.java) { http.getArchive("https://origin.example/too-long.zip", 40, partial) }
+            val partialProgress = mutableListOf<Long>()
+            assertThrows(IllegalArgumentException::class.java) {
+                http.getArchive("https://origin.example/too-long.zip", 40, partial) {
+                    assertEquals(partial.length(), it)
+                    partialProgress += it
+                }
+            }
+            assertTrue(partialProgress.isNotEmpty())
+            assertTrue(partialProgress.all { it in 1L..40L })
             assertFalse(partial.exists())
+
+            server.enqueue(MockResponse().setBody("x".repeat(100)))
+            val oversize = File(folder.root, "oversize.zip")
+            val oversizeProgress = mutableListOf<Long>()
+            assertThrows(IllegalArgumentException::class.java) {
+                http.getArchive("https://origin.example/oversize.zip", 40, oversize) { oversizeProgress += it }
+            }
+            assertTrue(oversizeProgress.isEmpty())
+            assertFalse(oversize.exists())
         } finally { server.shutdown() }
     }
 }

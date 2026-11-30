@@ -256,6 +256,22 @@ test('timeout reports uncertain completion and never replays the operation', asy
   assert.equal(requests, 1);
 });
 
+test('preparing a package waits for the phone while ordinary RPC keeps its timeout', async t => {
+  const env = world(); t.after(() => env.close());
+  const hub = env.makeWindow('http://axiko.local/');
+  hub.runTransport();
+  const scheduled = [];
+  const setTimer = hub.setTimeout;
+  hub.setTimeout = (callback, delay) => {
+    scheduled.push(delay);
+    return setTimer(callback, delay);
+  };
+  await hub.AxikoTransport.native('store.prepare', 'source', 'deepcore', false, 'request-id');
+  assert.deepEqual(scheduled, []);
+  await hub.AxikoTransport.native('store.catalog');
+  assert.deepEqual(scheduled, [60000]);
+});
+
 test('connection state and reconnect notification use the same EventSource', async t => {
   const env = world(); t.after(() => env.close());
   const hub = env.makeWindow('http://axiko.local/');

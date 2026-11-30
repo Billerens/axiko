@@ -42,6 +42,9 @@ fun interface StoreTransport {
         if (response.status == 200) destination.writeBytes(response.bytes)
         return StoreArchiveFetch(response.bytes.size.toLong(), StoreFormat.sha256(response.bytes), response.status, response.finalUrl)
     }
+
+    fun getArchive(url: String, maxBytes: Int, destination: File, onBytes: (Long) -> Unit): StoreArchiveFetch =
+        getArchive(url, maxBytes, destination).also { if (it.status == 200) onBytes(it.size) }
 }
 
 /**
@@ -63,10 +66,15 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
         return StoreFetch(out.toByteArray(), response.status, response.etag, response.lastModified, response.finalUrl)
     }
 
-    override fun getArchive(url: String, maxBytes: Int, destination: File): StoreArchiveFetch {
+    override fun getArchive(url: String, maxBytes: Int, destination: File): StoreArchiveFetch =
+        getArchive(url, maxBytes, destination) {}
+
+    override fun getArchive(url: String, maxBytes: Int, destination: File, onBytes: (Long) -> Unit): StoreArchiveFetch {
         require(maxBytes in 1..StoreFormat.ArchiveProfile.LARGE.archiveBytes) { "Недопустимый предел загрузки." }
         val digest = MessageDigest.getInstance("SHA-256")
-        val timeout = if (maxBytes > StoreFormat.MAX_ARCHIVE) 300L else 45L
+        // A slow but active connection can take much longer for a large package. The read timeout
+        // still stops a stalled transfer, and the archive remains subject to a fixed size limit.
+        val timeout = if (maxBytes > StoreFormat.MAX_ARCHIVE) 1_800L else 45L
         var size = 0L
         var created = false
         try {
@@ -74,7 +82,7 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
                 require(destination.createNewFile()) { "Файл загрузки уже существует." }
                 created = true
                 DigestOutputStream(FileOutputStream(destination), digest).use { output ->
-                    size = copyBounded(input, output, maxBytes)
+                    size = copyBounded(input, output, maxBytes, onBytes)
                 }
             }
             return StoreArchiveFetch(size, digest.digest().toHexString(), response.status, response.finalUrl)
@@ -124,7 +132,7 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
         error("Не удалось загрузить источник.")
     }
 
-    private fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Int): Long {
+    private fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Int, onBytes: (Long) -> Unit = {}): Long {
         val buffer = ByteArray(16384)
         var total = 0L
         while (true) {
@@ -133,6 +141,7 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
             total += count
             require(total <= maxBytes) { "Загрузка превысила допустимый размер $maxBytes байт." }
             output.write(buffer, 0, count)
+            onBytes(total)
         }
     }
 
@@ -444,8 +453,9 @@ class StoreSources(private val stateDir: File, private val transport: StoreTrans
         return result
     }
 
-    fun fetchArchive(url: String, limit: Int, destination: File): StoreArchiveFetch {
-        val result = transport.getArchive(StoreFormat.https(url), limit, destination)
+    @JvmOverloads
+    fun fetchArchive(url: String, limit: Int, destination: File, onBytes: (Long) -> Unit = {}): StoreArchiveFetch {
+        val result = transport.getArchive(StoreFormat.https(url), limit, destination, onBytes)
         StoreFormat.https(result.finalUrl)
         require(result.status == 200) { "Архив не загружен." }
         require(result.size in 0L..limit.toLong() && destination.isFile && destination.length() == result.size) {

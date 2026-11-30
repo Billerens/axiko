@@ -154,7 +154,9 @@
     if (closed) throw failure('Соединение закрыто.', 'CLOSED');
     if (status.state === 'auth-required') throw failure('Нужно войти снова.', 'AUTH_REQUIRED', 401);
     options = options || {};
-    var timeoutMs = options.timeoutMs === undefined ? DEFAULT_TIMEOUT : Number(options.timeoutMs);
+    // The phone bounds the download itself. Preparing a large archive also includes local disk work.
+    var preparesPackage = payload.op === 'native' && payload.method === 'store.prepare';
+    var timeoutMs = options.timeoutMs === undefined ? (preparesPackage ? 0 : DEFAULT_TIMEOUT) : Number(options.timeoutMs);
     var controller = new AbortController();
     controllers.add(controller);
     var timeout = null;
