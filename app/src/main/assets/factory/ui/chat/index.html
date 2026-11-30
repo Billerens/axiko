@@ -676,6 +676,62 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 2px 8px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+
+  .part .model {
+    flex: 0 1 auto;
+    font-size: 12px;
+  }
+
+  .part .open {
+    display: flex;
+    color: var(--muted);
+  }
+
+  /* A piece of handed-out work opened as a conversation: what it is, and the way back. */
+  .session-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .session-about {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .session-about span {
+    font-size: 12px;
+  }
+
+  body.viewing-session .composer {
+    display: none;
+  }
+
+  body.viewing-session .queue {
+    display: none;
+  }
+
+  body.viewing-session .retry {
+    display: none;
+  }
+
+  body.viewing-session .attach {
+    display: none;
+  }
+
+  body.viewing-session .chat-work-bar {
+    display: none;
   }
 
   .part .spinner {
@@ -910,6 +966,14 @@
 <section id="chat-search-panel" hidden></section>
 <div class="meter" id="meter" hidden><div></div></div>
 <section class="chat-work-bar" id="chat-work-panel" aria-label="Работа в чате" hidden></section>
+<section class="session-bar" id="session-bar" aria-label="Субсессия" hidden>
+  <button class="icon-btn" id="session-back" aria-label="Назад к чату" data-icon="back"></button>
+  <div class="grow session-about">
+    <strong id="session-title" data-raw></strong>
+    <span class="muted" id="session-about" data-raw></span>
+  </div>
+  <span class="chat-work-badge" id="session-state"></span>
+</section>
 <div class="log" id="log"></div>
 <div class="status" id="status" hidden>
   <span class="spinner"></span>
@@ -1338,6 +1402,7 @@
     if (event.name === 'ui_show' && event.status === 'ok' && event.live && narrow()) {
       add(h('button', { class: 'chip on', onclick: () => axiko.native('ui.chat', false) }, 'Показать экран'));
     }
+    (event.parts || []).forEach(part => partLine(Object.assign({ call: event.id }, part)));
   }
 
   // ---- a draft: a rework that waits for the owner's decision --------------------------------------
@@ -1428,16 +1493,24 @@
       box = h('div', { class: 'parts' });
       row.after(box);
     }
-    let line = Array.from(box.children).find(node => node.dataset.name === event.name);
+    const lines = Array.from(box.children);
+    // A piece taken up again goes on in the line of the run that failed.
+    let line = lines.find(node => event.key && node.dataset.key === event.key) || lines.find(node =>
+      node.dataset.name === event.name && (!event.key || !node.dataset.key || node.classList.contains('error')));
     if (!line) {
-      line = h('div', { class: 'part', 'data-name': event.name });
+      line = h('button', { class: 'part', type: 'button', 'data-name': event.name });
+      line.onclick = () => { if (line.dataset.key) openSession(line.dataset.key); };
       box.append(line);
     }
+    if (event.key) line.dataset.key = event.key;
+    if (event.model) line.dataset.model = event.model;
     line.className = 'part ' + event.state;
     line.replaceChildren(
       event.state === 'run' ? h('span', { class: 'spinner' }) : h('span', { class: 'dot' }),
       h('span', { class: 'name', 'data-raw': '' }, event.name),
-      h('span', { class: 'note muted' }, event.note));
+      line.dataset.model && h('span', { class: 'model muted', 'data-raw': '' }, line.dataset.model),
+      h('span', { class: 'note muted' }, event.note),
+      line.dataset.key && h('span', { class: 'open' }, ui.icon('right')));
     lights();
   }
 
@@ -1660,8 +1733,14 @@
 
   function onAgent(event) {
     if (event.agent !== agentId || event.thread !== threadId) return;
+    // A piece of handed-out work is on the screen: the chat is read anew on the way back.
+    if (viewing.length) return;
     if (STREAM[event.type] && document.visibilityState === 'hidden') { unseen = true; return; }
     noteAgentEvent(event);
+    applyEvent(event);
+  }
+
+  function applyEvent(event) {
     switch (event.type) {
       case 'user':
         // What the owner said in the middle of the work joins it; anything else starts a new one.
@@ -1873,6 +1952,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') return;
     // The work went on while the chat was out of sight: the conversation is read anew, once.
+    if (viewing.length) { unseen = false; drawSession(true).catch(() => {}); return; }
     if (unseen || busy) { unseen = false; load().catch(error => failRow(error.message)); return; }
     if (historyRefreshWanted) scheduleHistoryRefresh();
   });
@@ -1883,6 +1963,8 @@
   }
 
   function renderHistory(history, running, who = agentId, thread = threadId, ticket = chatLoadVersion) {
+    // A piece of handed-out work is on the screen: the chat is read anew on the way back.
+    if (viewing.length) return;
     const stillCurrent = () => sameChat(who, thread, ticket);
     Object.keys(tools).forEach(id => delete tools[id]);
     bubble = null;
@@ -1897,6 +1979,40 @@
     workPanel?.setState({ planRequestId });
     messageOrdinal = 0;
     if (!history.length) blank(stillCurrent).catch(error => { if (stillCurrent()) failRow(error.message); });
+    drawRows(history, running);
+    foldTools();
+    setBusy(running);
+    const version = agentEventsVersion;
+    axiko.native('agent.live', who, thread).then(live => {
+      if (stillCurrent() && !viewing.length) restoreLive(live, version === agentEventsVersion);
+    }).catch(() => {});
+    workPanel?.refresh().catch(() => {});
+    toBottom();
+  }
+
+  /**
+   * The chat was opened in the middle of the work (the page was loaded anew, the phone was turned):
+   * the line that says what the agent is at and the measure of the model's window are put back,
+   * not left to wait for the next step. [fresh] is false when a later event has said it already.
+   */
+  function restoreLive(live, fresh) {
+    if (live.window && live.used) setMeter(live.used, live.window);
+    if (!live.busy || !busy || !fresh) return;
+    step = live.step || 1;
+    if (live.asking) {
+      setStatus(live.asking === 'plan' ? 'Ждёт вашего решения по плану' : 'Ждёт вашего ответа');
+      mood(live.asking === 'plan' ? 'plan' : 'asking');
+    } else if (live.tool) {
+      setStatus('Выполняю: ' + live.tool);
+      mood(TOOL_POSE[live.tool] || 'working');
+    } else {
+      setStatus(live.local ? 'Модель читает запрос' : 'Жду ответа модели');
+      mood('thinking');
+    }
+    statusSince = Date.now() - (live.since || 0);
+  }
+
+  function drawRows(history, running) {
     for (const item of history) {
       if (item.type === 'user') userRow(item.text);
       // An answer still being written: what comes next is added to it.
@@ -1913,15 +2029,104 @@
       else if (item.type === 'changes') changesRow(item);
       else if (item.type === 'limit') limitRow(item, !running && history.indexOf(item) >= history.length - 2);
       else if (item.type === 'note') add(h('div', { class: 'aside' }, item.text));
+      else if (item.type === 'error') failRow(item.text);
     }
-    foldTools();
-    setBusy(running);
-    workPanel?.refresh().catch(() => {});
-    toBottom();
+  }
+
+  // ---- a piece of handed-out work, read as a conversation ----------------------------------------
+  // The log shows the conversation of the piece instead of the chat's: what it was asked, its
+  // steps and its answer, as they come while it works. Nothing can be said to it from here.
+
+  const sessionBar = document.getElementById('session-bar');
+  let viewing = [];        // keys of the pieces opened one from another; the last one is on the screen
+  let sessionTicket = 0;
+  const SESSION_EVENTS = {
+    user: 1, status: 1, thought: 1, usage: 1, part: 1, delta: 1, message: 1, attach: 1, tool: 1, error: 1, done: 1, idle: 1,
+    limit: 1, changes: 1,
+  };
+  const SESSION_STATES = { run: 'В работе', done: 'Готово', stopped: 'Остановлено', error: 'Ошибка', interrupted: 'Прервано' };
+
+  async function drawSession(keepPlace) {
+    const key = viewing[viewing.length - 1];
+    const ticket = ++sessionTicket;
+    const who = agentId, thread = threadId;
+    const view = await axiko.native('agent.subsession', who, thread, key);
+    if (ticket !== sessionTicket || key !== viewing[viewing.length - 1] || who !== agentId || thread !== threadId) return;
+    if (!view) {
+      ui.toast('Разговор этой части не сохранён');
+      closeSession();
+      return;
+    }
+    const place = log.scrollTop;
+    const stick = !keepPlace || nearBottom();
+    Object.keys(tools).forEach(id => delete tools[id]);
+    bubble = null;
+    written = '';
+    thought = null;
+    log.replaceChildren();
+    messageOrdinal = 0;
+    drawRows(view.rows, view.live);
+    if (!view.live) foldTools();
+    document.getElementById('session-title').textContent = view.title;
+    document.getElementById('session-about').textContent =
+      [view.agentTitle, view.model, view.step ? ui.t('Шаг {}', view.step) : ''].filter(Boolean).join(' · ');
+    const state = document.getElementById('session-state');
+    state.textContent = ui.t(SESSION_STATES[view.state] || '');
+    state.dataset.state = view.state === 'run' ? 'active' : view.state;
+    step = view.step || 1;
+    setMeter(0, 0);
+    setBusy(view.live);
+    if (view.live) {
+      const tool = (view.note || '').split(' ')[0];
+      setStatus(tool ? 'Выполняю: ' + tool : 'Жду ответа модели');
+      mood(tool ? TOOL_POSE[tool] || 'working' : 'thinking');
+    }
+    if (stick) toBottom(); else log.scrollTop = place;
+  }
+
+  function openSession(key) {
+    viewing.push(key);
+    document.body.classList.add('viewing-session');
+    sessionBar.hidden = false;
+    setStatus('');
+    drawSession(false).catch(error => { ui.toast(error.message); closeSession(); });
+  }
+
+  /** Back: to the piece this one was opened from, or to the chat. */
+  function closeSession() {
+    viewing.pop();
+    if (viewing.length) {
+      drawSession(false).catch(error => { ui.toast(error.message); closeSession(); });
+      return;
+    }
+    load().catch(error => failRow(error.message));
+  }
+
+  function leaveSession() {
+    viewing = [];
+    ++sessionTicket;
+    document.body.classList.remove('viewing-session');
+    sessionBar.hidden = true;
+  }
+
+  document.getElementById('session-back').onclick = closeSession;
+
+  function onSession(event) {
+    if (!viewing.length || event.key !== viewing[viewing.length - 1] || !SESSION_EVENTS[event.type]) return;
+    if (document.visibilityState === 'hidden') { unseen = true; return; }
+    if (event.type === 'idle') {
+      // The piece has ended: what is kept of it replaces whatever the events and the first reading overlapped.
+      thoughtDone();
+      bubble = null;
+      drawSession(true).catch(() => {});
+      return;
+    }
+    applyEvent(event);
   }
 
   async function load() {
     const ticket = ++chatLoadVersion;
+    if (viewing.length || !sessionBar.hidden) leaveSession();
     resetHistoryRefresh();
     closeParticipants?.();
     participantsButton.disabled = true;
@@ -2604,6 +2809,7 @@
     request: (method, ...args) => axiko.native('chat.work.' + method, agentId, threadId, ...args,
       ...(method === 'goal' && browserVoice ? [browserVoice] : [])),
     present: commandSheet,
+    openSession: key => openSession(key),
     decidePlan: (id, text) => axiko.native('agent.answer', agentId, threadId, id, text),
     error: error => ui.toast(error),
     compacted: () => load().catch(error => ui.toast(error.message)),
@@ -2848,6 +3054,7 @@
 
 
   axiko.on('agent', onAgent);
+  axiko.on('subsession', onSession);
   axiko.on('tasks', () => workPanel?.refreshTasks());
   axiko.on('chat.commands.changed', () => slashCommands?.invalidate());
   axiko.on('modules', () => slashCommands?.invalidate());

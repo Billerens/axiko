@@ -136,6 +136,15 @@ object Models {
     private fun own(role: String): JSONObject? =
         roles().optJSONObject(role)?.takeIf { it.optString("model").isNotBlank() }
 
+    /** The role of the simpler model the owner keeps for work an agent hands out. */
+    const val HELPER = "helper"
+
+    /** Whether the owner gave this role a model of its own. */
+    fun assigned(role: String): Boolean = own(role) != null
+
+    /** The simpler model for handed-out work; null when the owner named none. */
+    fun helper(): Target? = if (assigned(HELPER)) resolve(HELPER, inherit = false) else null
+
     /**
      * A chat's choice of another model, with the window the owner has stated for that same model
      * in some role when the choice names none. Without it the chat would count against the size

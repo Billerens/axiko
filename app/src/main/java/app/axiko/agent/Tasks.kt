@@ -30,7 +30,13 @@ object Tasks {
         internal val depth: Int = 0,
         internal val replay: String? = null,
         internal val retryOf: String? = null,
+        /** For handed-out work: the tool call of the parent task that started it. */
+        internal val call: String? = null,
     ) {
+        /** The model it runs on, once it has asked one. */
+        @Volatile var model = ""
+        /** Its conversation is kept: it can be opened and gone on with. */
+        @Volatile var session = false
         @Volatile var step = 0
         @Volatile var note = ""
         @Volatile var state = RUNNING
@@ -65,6 +71,7 @@ object Tasks {
         fun json(): JSONObject = JSONObject()
             .put("key", key).put("agent", agent).put("thread", thread).put("title", title).put("parent", parent ?: JSONObject.NULL)
             .put("started", started).put("ended", ended).put("step", step).put("note", note).put("state", state).put("result", result)
+            .put("model", model).put("session", session).put("call", call ?: JSONObject.NULL)
             .put("costs", synchronized(costs) { JSONObject(costs.toString()) })
 
         internal fun stored(): JSONObject = json().put("scopeAgent", scope.agent).put("scopeThread", scope.thread)
@@ -80,13 +87,21 @@ object Tasks {
     private val journal = TaskJournal({ File(Workspace.state, "tasks.json") }) { Pages.broadcast("tasks", "null") }
 
     internal fun begin(agent: String, thread: String, title: String, parent: Entry?,
-                       scope: Scope, replay: String?) = journal.begin(agent, thread, title, parent, scope, replay)
+                       scope: Scope, replay: String?, call: String? = null) = journal.begin(agent, thread, title, parent, scope, replay, call)
     fun progress(task: Entry, step: Int, note: String) = journal.progress(task, step, note)
-    fun end(task: Entry, state: String, result: String) = journal.end(task, state, result)
+    fun end(task: Entry, state: String, result: String) = journal.end(task, state, result).also { tidy() }
     fun list(): JSONArray = journal.list()
     fun interrupted(): List<Entry> = journal.interrupted()
-    fun forget(key: String) = journal.forget(key)
-    internal fun forgetThread(agent: String, thread: String) = journal.forgetThread(agent, thread)
+    fun forget(key: String) = journal.forget(key).also { tidy() }
+    internal fun forgetThread(agent: String, thread: String) = journal.forgetThread(agent, thread).also { tidy() }
+    internal fun find(scope: Scope, key: String): Entry? = journal.find(scope, key)
+    internal fun handedOut(scope: Scope): Map<String, List<JSONObject>> = journal.handedOut(scope)
+    internal fun sessions(scope: Scope): JSONObject = journal.sessions(scope)
+
+    /** The kept conversations of tasks the journal no longer remembers are dropped with them. */
+    private fun tidy() {
+        runCatching { Subsessions.keep(journal.keys()) }
+    }
     internal fun inChat(scope: Scope, idle: Boolean): JSONArray = journal.inChat(scope, idle)
     internal fun retry(scope: Scope, key: String): Entry? = journal.retry(scope, key)
 }
@@ -108,7 +123,9 @@ internal class TaskJournal(private val file: () -> File, private val changed: ()
         return Entry(key, agent, thread, saved.optString("title"), parent, saved.optLong("started"),
             Scope(saved.optString("scopeAgent", agent), saved.optString("scopeThread", thread), true),
             saved.optString("root", key), saved.optInt("depth"),
-            optional("replay"), optional("retryOf")).apply {
+            optional("replay"), optional("retryOf"), optional("call")).apply {
+            model = saved.optString("model")
+            session = saved.optBoolean("session")
             step = saved.optInt("step")
             note = saved.optString("note")
             state = saved.optString("state", Tasks.DONE)
@@ -152,12 +169,12 @@ internal class TaskJournal(private val file: () -> File, private val changed: ()
     private fun freshKey() = "t" + java.util.UUID.randomUUID().toString()
 
     @Synchronized
-    fun begin(agent: String, thread: String, title: String, parent: Entry?, scope: Scope, replay: String?): Entry {
+    fun begin(agent: String, thread: String, title: String, parent: Entry?, scope: Scope, replay: String?, call: String? = null): Entry {
         load()
         val key = freshKey()
         val task = Entry(key, agent, thread, title.lineSequence().firstOrNull().orEmpty().take(120), parent?.key,
             scope = scope, root = parent?.root ?: key, depth = (parent?.depth ?: -1) + 1,
-            replay = replay?.takeIf { parent != null && it.length <= MAX_REPLAY })
+            replay = replay?.takeIf { parent != null && it.length <= MAX_REPLAY }, call = call.takeIf { parent != null })
         // Resuming moves the former root out of the global interrupted list and keeps its reports.
         if (parent == null) recent.filter {
             it.parent == null && it.scope == scope && it.state == Tasks.INTERRUPTED
@@ -192,7 +209,7 @@ internal class TaskJournal(private val file: () -> File, private val changed: ()
         val failed = recent.firstOrNull { it.key == key && it.scope == scope && retryable(it) } ?: return null
         if ((live.values + recent).any { it.retryOf == key && it.state != Tasks.STOPPED }) return null
         val retry = Entry(freshKey(), failed.agent, failed.thread, failed.title, failed.parent,
-            scope = scope, root = failed.root, depth = failed.depth, replay = failed.replay, retryOf = failed.key)
+            scope = scope, root = failed.root, depth = failed.depth, replay = failed.replay, retryOf = failed.key, call = failed.call)
         live[retry.key] = retry
         save()
         changed()
@@ -217,6 +234,44 @@ internal class TaskJournal(private val file: () -> File, private val changed: ()
             .forEach { add(it, 0) }
         entries.filter { it.key !in visited }.forEach { add(it, it.depth) }
         return out
+    }
+
+    @Synchronized
+    fun find(scope: Scope, key: String): Entry? {
+        load()
+        return (live.values + recent).firstOrNull { it.key == key && it.scope == scope }
+    }
+
+    @Synchronized
+    fun keys(): Set<String> {
+        load()
+        return (live.values + recent).mapTo(HashSet()) { it.key }
+    }
+
+    /** How many kept conversations of handed-out work the chat has, and how many of them are going on. */
+    @Synchronized
+    fun sessions(scope: Scope): JSONObject {
+        load()
+        val kept = (live.values + recent).filter { it.scope == scope && it.session }
+        return JSONObject().put("total", kept.size).put("running", kept.count { it.state == Tasks.RUNNING })
+    }
+
+    /**
+     * The work each tool call of the chat handed out, by the call: `{key, name, note, state, model}`
+     * in the order it began. A piece that was taken up again is shown by its latest run.
+     */
+    @Synchronized
+    fun handedOut(scope: Scope): Map<String, List<JSONObject>> {
+        load()
+        val entries = (live.values + recent).filter { it.scope == scope && it.call != null }
+        val superseded = (live.values + recent).filter { it.scope == scope && it.state != Tasks.STOPPED }.mapNotNullTo(HashSet()) { it.retryOf }
+        return entries.filter { it.key !in superseded }.sortedBy { it.started }.groupBy({ it.call!! }) { task ->
+            val running = task.state == Tasks.RUNNING
+            val said = if (running) (if (task.step > 0) "шаг ${task.step}" else "") else task.result.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+            JSONObject().put("key", if (task.session) task.key else JSONObject.NULL).put("name", task.title)
+                .put("note", said.take(120)).put("model", task.model)
+                .put("state", if (running) "run" else if (task.state == Tasks.DONE) "ok" else "error")
+        }
     }
 
     private fun retryable(task: Entry) = task.replay != null && task.parent != null &&

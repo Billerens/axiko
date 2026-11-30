@@ -17,6 +17,46 @@ import java.io.File
 class TaskJournalTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun handedOutWorkIsListedUnderTheCallThatStartedItAndSurvivesARestart() {
+        val file = File(folder.root, "tasks.json")
+        val chat = Tasks.Scope("axiko", "original", true)
+        val journal = TaskJournal({ file })
+        val root = journal.begin("axiko", "original", "Build the screen", null, chat, null)
+        val first = journal.begin("axiko", "", "Layout", root, chat, "Draw the layout.", call = "call-1")
+        val second = journal.begin("designer", "", "Icons", root, chat, "Draw the icons.", call = "call-1")
+        first.session = true
+        first.model = "big-model"
+        second.session = true
+        journal.progress(second, 3, "fs_write icons.svg")
+        journal.end(first, Tasks.FAILED, "The provider refused the request.\nMore.")
+
+        assertEquals(2, journal.sessions(chat).getInt("total"))
+        assertEquals(1, journal.sessions(chat).getInt("running"))
+        val parts = journal.handedOut(chat).getValue("call-1")
+        assertEquals(listOf("Layout", "Icons"), parts.map { it.getString("name") })
+        assertEquals(listOf("error", "run"), parts.map { it.getString("state") })
+        assertEquals("The provider refused the request.", parts[0].getString("note"))
+        assertEquals("big-model", parts[0].getString("model"))
+        assertEquals(first.key, parts[0].getString("key"))
+        assertEquals(first.key, journal.find(chat, first.key)?.key)
+        assertNull(journal.find(Tasks.Scope("axiko", "another", true), first.key))
+
+        // A piece taken up again is shown by its latest run, under the same call.
+        journal.end(second, Tasks.DONE, "Icons are drawn.")
+        journal.end(root, Tasks.DONE, "Done.")
+        val retry = journal.retry(chat, first.key)!!
+        val now = journal.handedOut(chat).getValue("call-1")
+        assertEquals(listOf("Icons", "Layout"), now.map { it.getString("name") })
+        assertEquals(listOf("ok", "run"), now.map { it.getString("state") })
+        assertEquals("call-1", retry.json().getString("call"))
+
+        val reopened = TaskJournal({ file })
+        assertEquals(2, reopened.handedOut(chat).getValue("call-1").size)
+        assertTrue(reopened.keys().contains(first.key))
+        assertTrue(row(reopened.inChat(chat, idle = true), first.key).getBoolean("session"))
+        assertEquals("big-model", row(reopened.inChat(chat, idle = true), first.key).getString("model"))
+    }
+
     @Test fun aSavedSubtaskCanBeRetriedOnlyByItsOwningChat() {
         val file = File(folder.root, "tasks.json")
         val origin = Tasks.Scope("axiko", "original", true)

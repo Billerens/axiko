@@ -2003,5 +2003,17 @@
   "Инструмент memory_search": "Tool memory_search",
   "Инструмент base_add": "Tool base_add",
   "Инструмент base_find": "Tool base_find",
-  "Инструмент module_check": "Tool module_check"
+  "Инструмент module_check": "Tool module_check",
+  "Субсессии": "Subsessions",
+  "Субсессия": "Subsession",
+  "В работе: {}": "In progress: {}",
+  "Открыть субсессию": "Open subsession",
+  "Назад к чату": "Back to the chat",
+  "В этом чате пока нет субсессий.": "This chat has no subsessions yet.",
+  "Разговор этой части не сохранён": "The conversation of this part is not kept",
+  "Помощники: модель попроще": "Helpers: a simpler model",
+  "Простые части работы, которые раздаёт агент": "Simple parts of the work an agent hands out",
+  "как у поручившего агента": "same as the agent that handed out the work",
+  "Как у поручившего агента": "Same as the agent that handed out the work",
+  "Ошибка": "Error"
 }

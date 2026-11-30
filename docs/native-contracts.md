@@ -219,8 +219,35 @@ transcript. `chat.work.compact(agent, thread)` keeps the original messages avail
 for reading and search while replacing their model context with a summary. A failed
 compaction preserves the preceding context. `chat.work.tasks(agent, thread)` returns
 the task tree for the conversation. `chat.work.task.retry(agent, thread, key)` retries
-an eligible subtask with its original assignment. The on-screen assistant provides
+an eligible subtask: it goes on from the kept conversation of the failed run, or with
+the original assignment when none is kept. The on-screen assistant provides
 the corresponding `assistant.work.*` operations within its active conversation.
+
+### Handed-out work
+
+A piece of work an agent hands out (`subtasks`, `agent_run`) runs in a conversation of
+its own. It uses the model of the conversation that handed it out; an agent the owner
+gave a model of its own keeps that model, and a piece handed out with `lighter: true`
+uses the `helper` role when the owner assigned one. The task row of a piece carries
+`model`, `call` (the tool call that started it) and `session`.
+
+In a chat that lasts, the conversation of a piece is kept in `state/subsessions/<key>.json`
+under the key of its task, for as long as the task journal remembers the task.
+`agent.subsession(agent, thread, key)` returns it for reading — `{key, title, agent,
+agentTitle, state, step, model, live, rows}`, where `rows` has the shape of
+`agent.history` — or `null` when it is not kept. While the piece works, its events are
+broadcast as `subsession` with the same payload as the chat's `agent` events plus `key`.
+`chat.work.state` includes `sessions: {total, running}`.
+
+The report a piece returns to the agent that handed it out ends with the key of its
+subsession. A failed piece also says what it had done. Passing the key as `continue`
+in a new assignment goes on with the kept conversation: an unfinished step is dropped,
+and a conversation that outgrew the model's window is folded first.
+
+`agent.live(agent, thread)` returns `{busy, step, tool, local, since, asking, used?,
+window?}`: what the work in hand is doing now and how full the model's window is. The
+chat reads it whenever it draws the history, so a page loaded in the middle of the work
+shows the status line and the context meter at once.
 
 ## App updates
 

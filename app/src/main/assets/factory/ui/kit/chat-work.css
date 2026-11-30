@@ -85,3 +85,22 @@
 .chat-work-tasks .chat-work-tasks { margin: 5px 0 0 7px; padding-inline-start: 7px; border-inline-start: 1px solid var(--line); }
 .chat-work-task details, .chat-work-revise { margin-top: 5px; }
 .chat-work-task details > :not(summary), .chat-work-revise > :not(summary) { margin-top: 5px; }
+
+/* A kept conversation of handed-out work, in the list of them: the whole row opens it. */
+.chat-work-session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.chat-work-session .chat-work-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}

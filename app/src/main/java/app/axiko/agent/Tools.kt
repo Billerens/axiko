@@ -95,13 +95,17 @@ object Tools {
             PARTS,
             "Раздать работу: несколько независимых частей выполняются одновременно, каждая — в своём разговоре с чистой головой " +
                 "(тот же агент или другой), и вы получаете все отчёты разом. Для частей, которые не мешают друг другу: разные файлы, " +
-                "разные экраны, поиск по разным вопросам. В задаче каждой части напишите всё, что ей нужно знать: общего разговора она не видит.",
+                "разные экраны, поиск по разным вопросам. В задаче каждой части напишите всё, что ей нужно знать: общего разговора она не видит. " +
+                "Часть работает на той же модели, что и вы. В конце отчёта стоит ключ её субсессии: часть с этим ключом в continue " +
+                "продолжит ту же субсессию с её памятью — чтобы довести до конца прерванное ошибкой или доделать сделанное.",
             JSONObject(
                 """{"type":"object","properties":{
                 "tasks":{"type":"array","description":"Части, от двух до шести","items":{"type":"object","properties":{
                   "title":{"type":"string","description":"Короткое название части"},
                   "task":{"type":"string","description":"Что сделать, какие файлы её, что вернуть в отчёте"},
-                  "agent":{"type":"string","description":"Кому поручить; по умолчанию — себе же"}},
+                  "agent":{"type":"string","description":"Кому поручить; по умолчанию — себе же"},
+                  "lighter":{"type":"boolean","description":"Часть простая, и модель попроще сделает её так же хорошо: поручить модели, которую владелец держит для помощников"},
+                  "continue":{"type":"string","description":"Ключ субсессии из прежнего отчёта: продолжить её, а не начинать заново. В task — что делать дальше"}},
                   "required":["title","task"]}}},
                 "required":["tasks"]}""",
             ),
@@ -266,9 +270,12 @@ object Tools {
         tool(
             DELEGATE,
             "Поручить задачу другому агенту (папка agents/<id>/) и дождаться его итогового ответа. " +
-                "Агент начинает с чистого листа: в задаче должно быть всё, что ему нужно знать.",
+                "Агент начинает с чистого листа: в задаче должно быть всё, что ему нужно знать. Без собственной модели в настройках " +
+                "он работает на вашей. В конце отчёта стоит ключ его субсессии: поручение с этим ключом в continue продолжит её с её памятью.",
             Param("agent", "string", "Идентификатор агента"),
             Param("task", "string", "Задача целиком"),
+            Param("lighter", "boolean", "Задача простая, и модель попроще сделает её так же хорошо: поручить модели, которую владелец держит для помощников", false),
+            Param("continue", "string", "Ключ субсессии из прежнего отчёта: продолжить её, а не начинать заново. В task — что делать дальше", false),
         ),
         tool("chat_find", "По просьбе владельца найти существующий чат по теме или заголовку. Возвращает совпадения и handle для chat_open.",
             Param("query", "string", "Тема чата короткими словами")),
@@ -468,7 +475,8 @@ object Tools {
         var waitExpired = false
         var ok = true
         val text = if (name.startsWith("store_")) StoreAgent.run(name, args, conversation)
-        else if (name == DELEGATE) Agent.run(args.getString("agent"), args.getString("task"), conversation).ifBlank { "(агент ничего не ответил)" }
+        else if (name == DELEGATE) conversation.handOut(args.getString("agent"), null, args.getString("task"), args.optBoolean("lighter"), args.optString("continue"))
+            .also { ok = it.ok }.text
         else if (name == ASK) conversation.ask(args)
         else if (name == PLAN) conversation.planPropose(args)
         else if (name == STEP) conversation.planStep(args)

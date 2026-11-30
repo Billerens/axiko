@@ -38,7 +38,23 @@ class Conversation(
     private val persist: Boolean = lasting,
     private val chatParticipant: Boolean = false,
     private val retryEntry: Tasks.Entry? = null,
+    /** For handed-out work: the simpler model the owner keeps for helpers is asked for. */
+    private val lighter: Boolean = false,
+    /** For handed-out work: the kept conversation of an earlier piece, which this one goes on from. */
+    private val resumeFrom: String? = null,
 ) {
+    /** Work another conversation handed out and waits for — not a guest answering in a chat. */
+    private val handedOut: Boolean get() = parent != null && !lasting && !chatParticipant
+
+    /** The key this conversation is kept under while and after its work, for handed-out work in a chat that lasts. */
+    @Volatile
+    private var sessionKey: String? = null
+
+    /** What the work is at right now: the tool that runs, or a request to the model. */
+    private class Stage(val tool: String = "", val local: Boolean = false, val at: Long = android.os.SystemClock.elapsedRealtime())
+
+    @Volatile
+    private var stage = Stage()
     val depth: Int = retryEntry?.let { it.depth + 1 } ?: ((parent?.depth ?: 0) + 1)
     internal val persists: Boolean get() = persist
     internal val specializedOwner: String = when {
@@ -202,6 +218,15 @@ class Conversation(
                 }
             }
         }
+        if (resumeFrom != null) Subsessions.stored(resumeFrom)?.let { saved ->
+            runCatching {
+                val list = saved.getJSONArray("messages")
+                for (i in 0 until list.length()) messages.add(list.getJSONObject(i))
+                contextFold = TranscriptFold.read(saved.optJSONObject("contextFold"), messages)
+                saved.optJSONObject("outcomes")?.let { stored -> stored.keys().forEach { outcomes.put(it, stored.get(it)) } }
+                saved.optJSONArray("marks")?.let { stored -> for (i in 0 until stored.length()) marks.add(stored.getJSONObject(i)) }
+            }
+        }
     }
 
     // ---- what the chat calls --------------------------------------------------------------
@@ -253,10 +278,25 @@ class Conversation(
         busy = true
         parent?.children?.add(this)
         try {
+            if (resumeFrom != null && previousFailure == null) {
+                settleTail()
+                // What stopped for want of room goes on with its beginning folded into a summary.
+                runCatching { foldContext(manual = false) }
+            }
             return turn(task, attached, previousFailure = previousFailure)
         } finally {
             parent?.children?.remove(this)
         }
+    }
+
+    /** A kept conversation may end in the middle of a step: a model refuses tool calls left without their results. */
+    private fun settleTail() = synchronized(messages) {
+        val last = messages.indexOfLast { it.optString("role") == "assistant" && it.optJSONArray("tool_calls") != null }
+        if (last < 0) return@synchronized
+        val calls = messages[last].getJSONArray("tool_calls")
+        val answered = messages.drop(last + 1).filter { it.optString("role") == "tool" }.mapTo(HashSet()) { it.optString("tool_call_id") }
+        if ((0 until calls.length()).all { calls.getJSONObject(it).optString("id") in answered }) return@synchronized
+        while (messages.size > last) messages.removeAt(messages.lastIndex)
     }
 
     internal fun askParticipant(agent: String, task: String, attached: List<Attach>): String {
@@ -385,7 +425,14 @@ class Conversation(
     // ---- the model of this chat --------------------------------------------------------------------
 
     /** Where this conversation's requests go now. */
-    fun target(): Models.Target = Models.resolve(Models.roleOf(id), chosen = chosen)
+    fun target(): Models.Target {
+        val giver = parent?.takeIf { handedOut } ?: return Models.resolve(Models.roleOf(id), chosen = chosen)
+        // Handed-out work runs on the model of whoever handed it out — unless the owner gave this
+        // agent a model of its own, or the giver judged the piece simple enough for the helpers' model.
+        if (giver.id != id && Models.assigned(Models.roleOf(id))) return Models.resolve(Models.roleOf(id))
+        if (lighter) Models.helper()?.let { return it }
+        return giver.target()
+    }
 
     /** `{own, provider, model, effort, vision, window}` — what the chat runs on, and what of it is its own choice. */
     fun model(): JSONObject {
@@ -481,6 +528,42 @@ class Conversation(
         }
         return controls.put("plan", plan ?: JSONObject.NULL)
             .put("planRequestId", asked?.takeIf { it.kind == "plan" }?.id ?: JSONObject.NULL)
+            .put("sessions", Tasks.sessions(taskScope()))
+    }
+
+    /**
+     * `{busy, step, tool, local, since, asking, used?, window?}` — what the work in hand is at and
+     * how full the model's window is, for a chat opened in the middle of it or after it.
+     */
+    internal fun liveState(): JSONObject {
+        val now = stage
+        val out = JSONObject().put("busy", busy).put("step", task?.step ?: 0).put("tool", now.tool).put("local", now.local)
+            .put("since", (android.os.SystemClock.elapsedRealtime() - now.at).coerceAtLeast(0))
+            .put("asking", asked?.kind ?: JSONObject.NULL)
+        runCatching {
+            val taken = if (used > 0) used else synchronized(messages) { modelMessages().sumOf(::weigh) }
+            if (taken > 0) out.put("used", taken).put("window", target().window)
+        }
+        return out
+    }
+
+    /**
+     * A piece of work this chat handed out, as a conversation to read: what its task says of it
+     * plus `rows` (as the chat's own history) and `live`. Null when its conversation is not kept.
+     */
+    internal fun subsession(key: String): JSONObject? {
+        val scope = taskScope()
+        val entry = Tasks.find(scope, key) ?: return null
+        val live = Subsessions.live(key)
+        val chat = live ?: Subsessions.stored(key)?.let {
+            Conversation(entry.agent, lasting = false, parent = null, label = entry.title, resumeFrom = key)
+        } ?: return null
+        val rows = chat.rows(false, scope)
+        // How it ended, when it ended badly: the error is not a message of the conversation.
+        if (live == null && entry.state == Tasks.FAILED && entry.result.isNotBlank()) {
+            rows.put(JSONObject().put("type", "error").put("text", entry.result))
+        }
+        return entry.json().put("agentTitle", Agent.spec(entry.agent).title).put("live", live != null).put("rows", rows)
     }
 
     /** Queue lock must be held. Pending goal work is distinct from ordinary chat input. */
@@ -653,8 +736,10 @@ class Conversation(
                     require(Agent.isKnown(retry.agent)) { "Нет агента ${retry.agent}" }
                     before = Workspace.signature()
                     snapshot = Workspace.snapshot("Повтор подзадачи: ${retry.title}")
+                    // What the failed piece said and did is kept: the retry goes on from there.
+                    val kept = retry.retryOf?.takeIf { Subsessions.stored(it) != null }
                     if (!cancelled) Conversation(retry.agent, lasting = false, parent = this, label = retry.title,
-                        retryEntry = retry).once(checkNotNull(retry.replay))
+                        retryEntry = retry, resumeFrom = kept).once(if (kept != null) CONTINUE_NOTE else checkNotNull(retry.replay))
                 }
             } catch (error: Throwable) {
                 failure = stepError(error)
@@ -688,13 +773,9 @@ class Conversation(
         try {
             val results = (0 until list.length()).map { index ->
                 val item = list.getJSONObject(index)
-                val who = item.optString("agent").ifBlank { id }
                 pool.submit<String> {
-                    runCatching {
-                        require(Agent.isKnown(who)) { "Нет агента $who" }
-                        if (cancelled) "Отменено пользователем"
-                        else Conversation(who, lasting = false, parent = this, label = titles[index]).once(PART_NOTE + item.getString("task"))
-                    }.getOrElse { "Не получилось: " + (if (it is LlmError) it.message else Engine.describe(it)) }
+                    handOut(item.optString("agent"), titles[index], PART_NOTE + item.getString("task"),
+                        item.optBoolean("lighter"), item.optString("continue")).text
                 }
             }
             return results.mapIndexed { index, result -> "## ${titles[index]}\n" + result.get().ifBlank { "(пустой ответ)" } }.joinToString("\n\n")
@@ -703,18 +784,75 @@ class Conversation(
         }
     }
 
+    /**
+     * Runs one piece of handed-out work in a conversation of its own and words its report. The
+     * report names the kept conversation, and a failed one says what was done before it stopped:
+     * the giver can have it gone on with ([from] is its key), start anew, or finish the work itself.
+     */
+    internal fun handOut(agent: String, title: String?, task: String, lighter: Boolean, from: String): Tools.Result {
+        var child: Conversation? = null
+        return try {
+            require(Agent.mayDelegate(this)) { "Слишком глубокая цепочка агентов" }
+            val earlier = from.trim().takeIf { it.isNotEmpty() }?.let { key ->
+                require(Subsessions.live(key) == null) { "Субсессия $key ещё работает" }
+                Tasks.find(taskScope(), key)?.takeIf { Subsessions.stored(key) != null }
+                    ?: throw IllegalArgumentException("Нет сохранённой субсессии $key")
+            }
+            val who = agent.ifBlank { earlier?.agent ?: id }
+            require(Agent.isKnown(who)) { "Нет агента $who" }
+            if (cancelled) return Tools.Result("Отменено пользователем", ok = false)
+            val made = Conversation(who, lasting = false, parent = this, label = title ?: earlier?.title ?: Agent.spec(who).title,
+                lighter = lighter, resumeFrom = earlier?.key)
+            child = made
+            Tools.Result(made.once(task).ifBlank { "(пустой ответ)" } + made.sessionNote())
+        } catch (error: Throwable) {
+            Tools.Result("Не получилось: " + (if (error is LlmError) error.message else Engine.describe(error)) + child?.failureNote().orEmpty(), ok = false)
+        }
+    }
+
+    private fun sessionNote(): String = sessionKey?.let { "\n\n[субсессия: $it]" }.orEmpty()
+
+    /** For the giver of a piece that failed: where it stopped, how to go on, and what it had done. */
+    private fun failureNote(): String {
+        val key = sessionKey ?: return ""
+        val done = synchronized(messages) {
+            val lines = ArrayList<String>()
+            for (message in messages) {
+                if (message.optString("role") != "assistant") continue
+                (message.opt("content") as? String)?.takeIf { it.isNotBlank() }?.let { lines.add(it.trim().take(600)) }
+                val calls = message.optJSONArray("tool_calls") ?: continue
+                for (i in 0 until calls.length()) {
+                    val call = calls.getJSONObject(i)
+                    val function = call.getJSONObject("function")
+                    val failed = outcomes.optJSONObject(call.optString("id"))?.optBoolean("ok", true) == false
+                    lines.add("- " + function.getString("name") + " " + Tools.summary(function.getString("name"), function.optString("arguments")) +
+                        if (failed) " — ошибка" else "")
+                }
+            }
+            lines.takeLast(40).joinToString("\n").takeLast(4_000)
+        }
+        val unfinished = retryState.partial.trim().take(1_500)
+        return "\n\n[субсессия: $key] Её разговор сохранён. Поручение с \"continue\":\"$key\" продолжит её с этого места " +
+            "(в задаче напишите, что делать дальше); поручение без continue начнёт заново; либо доделайте работу сами." +
+            (if (done.isNotEmpty()) "\n\nЧто она успела:\n$done" else "") +
+            (if (unfinished.isNotEmpty()) "\n\nНедописанный ответ:\n$unfinished" else "")
+    }
+
     /** A piece of handed-out work reports how it goes: the chat shows it under the step that started it. */
-    private fun part(name: String, event: JSONObject) {
+    private fun part(child: Conversation, name: String, event: JSONObject) {
         val kind = event.optString("type")
         val note = when (kind) {
             "status" -> "шаг ${event.optInt("step")}"
             "tool" -> if (event.optString("status") == "run") event.optString("name") + " " + event.optString("args") else return
+            "retry" -> event.optJSONObject("retry")?.takeIf { it.optString("phase") == "waiting" }
+                ?.let { "повтор запроса ${it.optInt("attempt")} из ${it.optInt("limit")}: " + it.optString("message") } ?: return
             "done" -> "готово"
             "error" -> "ошибка: " + event.optString("message")
             else -> return
         }
         emit(
             JSONObject().put("type", "part").put("call", running).put("name", name).put("note", note.take(120))
+                .put("key", child.sessionKey ?: JSONObject.NULL).put("model", child.task?.model.orEmpty())
                 .put("state", if (kind == "done") "ok" else if (kind == "error") "error" else "run"),
         )
     }
@@ -847,8 +985,11 @@ class Conversation(
     }
 
     /** The conversation as the chat draws it. */
-    fun display(searchOnly: Boolean = false): JSONArray {
+    fun display(searchOnly: Boolean = false): JSONArray = rows(searchOnly, taskScope())
+
+    private fun rows(searchOnly: Boolean, scope: Tasks.Scope): JSONArray {
         val out = JSONArray()
+        val handed = if (searchOnly) emptyMap() else Tasks.handedOut(scope)
         synchronized(messages) {
             fun marksAt(index: Int, last: Boolean) {
                 for (mark in marks) {
@@ -904,9 +1045,10 @@ class Conversation(
                                     JSONObject().put("type", "tool").put("id", call.getString("id"))
                                         .put("name", function.getString("name"))
                                         .put("args", Tools.summary(function.getString("name"), function.optString("arguments")))
-                                        .put("status", if (outcome?.optBoolean("ok", true) == false) "error" else "ok")
+                                        .put("status", if (outcome == null && busy) "run" else if (outcome?.optBoolean("ok", true) == false) "error" else "ok")
                                         .put("summary", outcome?.optString("summary").orEmpty())
-                                        .put("detail", outcome?.optString("detail").orEmpty()),
+                                        .put("detail", outcome?.optString("detail").orEmpty())
+                                        .put("parts", handed[call.getString("id")]?.let(::JSONArray) ?: JSONObject.NULL),
                                 )
                                 // What the owner answered to a form is shown as the owner's own words.
                                 if (function.getString("name") == "ask_owner" && outcome?.optBoolean("answered") == true) {
@@ -1016,6 +1158,8 @@ class Conversation(
             writing.setLength(0)
             try {
                 Usage.guard()
+                stage = Stage(local = target.onPhone)
+                entry.model = target.model
                 emit(JSONObject().put("type", "status").put("stage", "request").put("step", step).put("local", target.onPhone))
                 Tasks.progress(entry, step, "")
                 awaitingModel = true
@@ -1091,8 +1235,14 @@ class Conversation(
         var failure: String? = null
         var pendingStep: Replay? = null
         val entry = retryEntry ?: Tasks.begin(id, thread, label ?: if (lasting && !persist) "Разговор с ассистентом" else text,
-            parent?.task, taskScope(), text.takeIf { parent != null && !chatParticipant && attached.isEmpty() })
+            parent?.task, taskScope(), text.takeIf { parent != null && !chatParticipant && attached.isEmpty() },
+            call = parent?.running.takeIf { handedOut })
         task = entry
+        if (handedOut && entry.scope.persistent) {
+            sessionKey = entry.key
+            entry.session = true
+            Subsessions.enter(entry.key, this)
+        }
         if (replay == null) {
             // The screen note rides inside the message, so the prompt before it stays cacheable.
             val said = text + (aside?.let { "\n\n[$it]" } ?: "")
@@ -1232,6 +1382,7 @@ class Conversation(
                     }
                     val seen = images.size
                     running = call.id
+                    stage = Stage(tool = call.name)
                     Tasks.progress(entry, steps, call.name + " " + Tools.summary(call.name, call.arguments))
                     val result = when {
                         cancelled -> Tools.Result("Отменено пользователем", ok = false)
@@ -1323,6 +1474,7 @@ class Conversation(
             }
             running = null
             task = null
+            sessionKey?.let(Subsessions::leave)
             entry.add("finish", System.currentTimeMillis() - finishWall, android.os.SystemClock.currentThreadTimeMillis() - finishCpu, android.os.Process.getElapsedCpuTime() - finishApp)
             // The whole turn: what it cost beyond the model and the tools is the agent's own housekeeping.
             entry.add("turn", System.currentTimeMillis() - snapshotWall, android.os.SystemClock.currentThreadTimeMillis() - snapshotCpu, android.os.Process.getElapsedCpuTime() - snapshotApp)
@@ -1432,12 +1584,26 @@ class Conversation(
             OnScreenAssistant.observe(this, event)
             if (persist) Pages.broadcast("agent", event.put("agent", id).put("thread", thread).toString())
         }
-        else if (label != null) parent?.part(label, event)
+        else if (label != null) {
+            parent?.part(this, label, event)
+            // Whoever reads this conversation while it goes on sees it as it comes.
+            sessionKey?.let { Pages.broadcast("subsession", event.put("key", it).toString()) }
+        }
     }
 
     @Synchronized
     private fun save(checkpoint: TranscriptFold? = null) {
-        if (!persist) return
+        if (!persist) {
+            // Handed-out work keeps its conversation under the key of its task.
+            val key = sessionKey ?: return
+            val kept = synchronized(messages) {
+                JSONObject().put("agent", id).put("title", label ?: "").put("messages", JSONArray(messages))
+                    .put("outcomes", outcomes).put("marks", JSONArray(marks))
+                    .put("contextFold", (checkpoint ?: contextFold)?.json() ?: JSONObject.NULL).toString()
+            }
+            Subsessions.write(key, kept)
+            return
+        }
         val saved = synchronized(messages) {
             val failure = retryState
             val modelRetry = failure.replay?.takeIf { failure.phase == "failed" && it.guest == null }?.let {
@@ -1839,6 +2005,7 @@ class Conversation(
         private const val SHOT_NOTE = "Снимок экрана"
         private const val MAX_PARTS = 6
         private const val PARALLEL = 3
+        private const val CONTINUE_NOTE = "Работа прервалась. Посмотрите, что уже сделано, и доведите её до конца."
         private const val PART_NOTE = "Это часть большой работы: её вам поручил агент, который ведёт всю работу, и другие части идут в это же время. " +
             "Сделайте только своё, чужих файлов не трогайте, а в конце коротко отчитайтесь: что сделано, какие файлы, что осталось.\n\nЗадача: "
         private const val NO_ANSWER = "Владелец не ответил: работа остановлена."

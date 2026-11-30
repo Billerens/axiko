@@ -28,8 +28,8 @@
   }
 
   function mount({ container, current, request, present, decidePlan, error, changed = () => {}, compacted = () => {},
-    createVisible = true }) {
-    let work = { goal: null, plan: null, planRequestId: null, busy: false };
+    createVisible = true, openSession = null }) {
+    let work = { goal: null, plan: null, planRequestId: null, busy: false, sessions: null };
     let version = 0;
     let view = null;
     let signature;
@@ -66,10 +66,12 @@
 
     function renderBar() {
       const { goal, plan, busy } = work;
-      const key = JSON.stringify([goal, plan, busy, goalChanging, createVisible]);
+      // The pieces of work the chat handed out, each a conversation that can be opened.
+      const sessions = openSession && work.sessions?.total ? work.sessions : null;
+      const key = JSON.stringify([goal, plan, busy, goalChanging, createVisible, sessions]);
       if (signature === key) return;
       signature = key;
-      container.hidden = !goal && !plan && !createVisible;
+      container.hidden = !goal && !plan && !createVisible && !sessions;
       const blocks = [];
       if (goal) {
         const resume = canContinue(goal);
@@ -95,6 +97,12 @@
             badge(summary.label || (summary.steps.length ? t('{} из {}', summary.finished, summary.steps.length) : ''),
               plan.state === 'approved' && summary.current ? 'active' : plan.state))));
       }
+      if (sessions) {
+        blocks.push(h('div', { class: 'chat-work-item', 'data-work-item': 'sessions' },
+          h('button', { type: 'button', class: 'chat-work-open', onclick: showSessions },
+            icon('bot'), h('span', { class: 'chat-work-row-text' }, h('strong', {}, 'Субсессии')),
+            badge(sessions.running ? t('В работе: {}', sessions.running) : String(sessions.total), sessions.running ? 'active' : 'done'))));
+      }
       container.replaceChildren(...blocks);
       changed();
     }
@@ -104,7 +112,8 @@
       const revised = { ...work, ...next };
       const goalChanged = work.busy !== revised.busy || JSON.stringify(work.goal) !== JSON.stringify(revised.goal);
       const planChanged = work.planRequestId !== revised.planRequestId || JSON.stringify(work.plan) !== JSON.stringify(revised.plan);
-      if (!goalChanged && !planChanged) return;
+      const sessionsChanged = JSON.stringify(work.sessions) !== JSON.stringify(revised.sessions);
+      if (!goalChanged && !planChanged && !sessionsChanged) return;
       ++version;
       work = revised;
       renderBar();
@@ -276,13 +285,16 @@
         });
         if (retry) retry.disabled = taskRetrying.has(row.key);
         const children = rows.filter(child => child.parent === row.key && !printed.has(child.key)).map(draw);
-        const report = row.note || row.result || retry;
+        const enter = row.session && openSession && button('Открыть субсессию', () => { closeView(); openSession(row.key); });
+        const report = row.note || row.result || retry || enter;
         return h('li', {}, h('div', { class: 'chat-work-task' },
           h('div', { class: 'chat-work-task-title' }, h('strong', {}, raw(row.title)), badge(taskLabels[row.state] || '', row.state)),
-          h('small', { class: 'chat-work-muted' }, raw(row.agentTitle || row.agent || ''), row.step ? ' · ' + t('Шаг {}', row.step) : ''),
+          h('small', { class: 'chat-work-muted' }, raw([row.agentTitle || row.agent || '', row.model].filter(Boolean).join(' · ')),
+            row.step ? ' · ' + t('Шаг {}', row.step) : ''),
           report && h('details', { 'data-task': row.key, open: open.has(row.key) || ((row.state === 'run' || row.canRetry) && !details.ready) },
             h('summary', {}, 'Подробности'), row.note && h('p', { class: 'chat-work-preserve' }, raw(row.note)),
-            row.result && h('p', { class: 'chat-work-preserve' }, raw(row.result)), retry)),
+            row.result && h('p', { class: 'chat-work-preserve' }, raw(row.result)),
+            (retry || enter) && h('div', { class: 'chat-work-actions' }, enter, retry))),
           children.length > 0 && h('ul', { class: 'chat-work-tasks' }, ...children));
       };
       const roots = rows.filter(row => !keys.has(row.parent)).map(draw);
@@ -316,12 +328,47 @@
       changed();
     }
 
+    /** The kept conversations of handed-out work: those going on first, then the latest. */
+    async function loadSessions(details) {
+      if (!valid(details.scope) || view !== details) return;
+      const ticket = ++taskRequest;
+      try {
+        const rows = (await request('tasks')).filter(row => row.session);
+        if (ticket !== taskRequest || !valid(details.scope) || view !== details) return;
+        const key = JSON.stringify(rows.map(row => [row.key, row.state, row.step, row.model]));
+        if (details.key === key) return;
+        details.key = key;
+        rows.sort((a, b) => (b.state === 'run') - (a.state === 'run') || b.started - a.started);
+        details.list.replaceChildren(rows.length ? h('ul', { class: 'chat-work-tasks' }, ...rows.map(row => h('li', {},
+          h('button', { type: 'button', class: 'chat-work-session', onclick: () => { closeView(); openSession(row.key); } },
+            h('span', { class: 'chat-work-row-text' }, h('strong', {}, raw(row.title)),
+              h('small', { class: 'chat-work-muted' }, raw([row.agentTitle || row.agent || '', row.model].filter(Boolean).join(' · ')),
+                row.step ? ' · ' + t('Шаг {}', row.step) : '')),
+            badge(taskLabels[row.state] || '', row.state), icon('right'))))) : empty('В этом чате пока нет субсессий.'));
+      } catch (failure) {
+        if (ticket === taskRequest && valid(details.scope) && view === details) details.list.replaceChildren(empty(failure.message));
+      }
+      changed();
+    }
+
+    function showSessions() {
+      const details = openView('sessions', 'Субсессии');
+      details.list = h('div', {}, empty('Загрузка…'));
+      details.host.append(details.list);
+      loadSessions(details);
+      changed();
+    }
+
     function refreshTasks() {
-      if (taskTimer || !activeView('tasks')) return;
+      if (taskTimer) return;
       taskTimer = setTimeout(() => {
         taskTimer = null;
         const details = activeView('tasks');
         if (details) loadTasks(details);
+        const list = activeView('sessions');
+        if (list) loadSessions(list);
+        // A piece of work has begun or ended: the panel counts them.
+        if (openSession) refresh().catch(() => {});
       }, 350);
     }
 
@@ -355,14 +402,14 @@
       clearTimeout(taskTimer);
       taskTimer = null;
       ++taskRequest;
-      setState({ goal: null, plan: null, planRequestId: null, busy: false });
+      setState({ goal: null, plan: null, planRequestId: null, busy: false, sessions: null });
     }
 
     renderBar();
     return { setState, refresh, reset, refreshTasks,
       allowCreate(value) { if (createVisible !== value) { createVisible = value; renderBar(); } },
       commands: {
-        goal: goalCommand, plan: showPlan, tasks: showTasks,
+        goal: goalCommand, plan: showPlan, tasks: showTasks, sessions: showSessions,
         summarize: focus => showResult('summarize', 'Сводка разговора', 'Готовлю сводку…', [focus]),
         compact: () => showResult('compact', 'Сжатие контекста', 'Сжимаю контекст…', []),
       },

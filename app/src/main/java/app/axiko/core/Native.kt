@@ -121,6 +121,10 @@ object Native {
             Agent.chat(args.getString(0), args.getString(1)).send("Работа была прервана: приложение закрылось. Посмотрите, что уже сделано, и продолжайте с того места.")
         }
         "agent.busy" -> Agent.chat(args.getString(0), text(args, 1)).busy
+        // What the work in hand is at right now, for a chat opened in the middle of it.
+        "agent.live" -> Agent.chat(args.getString(0), text(args, 1)).liveState()
+        // (agent, thread, key) — a piece of work the chat handed out, as a conversation to read.
+        "agent.subsession" -> Agent.chat(args.getString(0), text(args, 1)).subsession(args.getString(2)) ?: JSONObject.NULL
         "agent.retry" -> Agent.chat(args.getString(0), text(args, 1)).retry(text(args, 2), text(args, 3))
         "agent.retryStatus" -> Agent.chat(args.getString(0), text(args, 1)).retryStatus()
         "agent.participants" -> ChatParticipants.view(Agent.chat(args.getString(0), text(args, 1)))

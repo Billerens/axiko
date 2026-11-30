@@ -755,6 +755,7 @@
     const rows = [roleRow('main', 'Основной агент', 'Axiko: меняет приложение')];
     agents.filter(agent => agent.id !== 'axiko').forEach(agent =>
       rows.push(roleRow(agent.role, 'Агент «' + agent.title + '»', agent.description || '')));
+    rows.push(roleRow('helper', 'Помощники: модель попроще', 'Простые части работы, которые раздаёт агент'));
     modules.forEach(module => (module.models || []).forEach(model =>
       rows.push(roleRow(model.id, model.title || model.id, 'Модуль «' + module.title + '»'))));
     rows.push(roleRow('embed', 'Поиск по смыслу в памяти', 'Модель эмбеддингов; без неё память ищет по словам', true));
@@ -1065,7 +1066,7 @@
     if (own && own.effort) notes.push('усилие: ' + (EFFORTS.find(item => item[0] === own.effort) || ['', own.effort])[1].toLowerCase());
     if (own && own.context) notes.push('окно: ' + Math.round(own.context / 1000) + ' тыс. токенов');
     const value = own ? providerName(own.provider) + ' · ' + own.model
-      : role === 'main' ? 'не выбрана' : standalone ? 'не используется' : 'как у основного агента';
+      : role === 'main' ? 'не выбрана' : standalone ? 'не используется' : role === 'helper' ? 'как у поручившего агента' : 'как у основного агента';
     return h('button', { onclick: () => editRole(role, title, null, standalone) },
       h('span', { class: 'grow' },
         h('div', { style: 'font-weight: 600' }, title),
@@ -1215,7 +1216,7 @@
     };
     close = ui.sheet([
       h('h3', {}, title),
-      !isMain && h('label', { class: 'row' }, h('span', { class: 'grow' }, standalone ? 'Не использовать' : 'Как у основного агента'), inherit),
+      !isMain && h('label', { class: 'row' }, h('span', { class: 'grow' }, standalone ? 'Не использовать' : role === 'helper' ? 'Как у поручившего агента' : 'Как у основного агента'), inherit),
       ownPart,
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: save }, 'Сохранить')),
     ]);
