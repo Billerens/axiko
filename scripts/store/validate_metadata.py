@@ -8,6 +8,7 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -16,11 +17,23 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = ROOT / "docs" / "marketplace"
 MAX_METADATA_BYTES = 1_048_576
 MAX_FILE_BYTES = 2_097_152
-MAX_UNPACKED_BYTES = 20_971_520
-MAX_FILES = 512  # Includes package.json, which is excluded from its own inventory.
 MAX_ERRORS = 50
 UNSAFE_COMPONENT = re.compile(r'[\x00-\x1f\x7f<>:"|?*]')
 RESERVED_COMPONENT = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", re.I)
+
+
+class ArchiveLimits(NamedTuple):
+    compressed: int
+    unpacked: int
+    files: int  # Includes package.json, which is excluded from its own inventory.
+
+
+STANDARD_ARCHIVES = ArchiveLimits(5_242_880, 20_971_520, 512)
+LARGE_ARCHIVES = ArchiveLimits(104_857_600, 134_217_728, 4096)
+
+
+def archive_limits(profile: str | None) -> ArchiveLimits:
+    return LARGE_ARCHIVES if profile == 'large' else STANDARD_ARCHIVES
 
 
 class JsonObject(dict):
@@ -296,10 +309,11 @@ def semantic_errors(value: dict, kind: str, byte_count: int):
             for number, name in enumerate(reference[field]):
                 if check_relative_path('reference/' + name, mod=True):
                     errors.append(issue(('reference', field, number), "Not a valid path of a file in the target"))
-    if len(value['files']) + 1 > MAX_FILES:
-        errors.append(issue(('files',), f"Archive would exceed {MAX_FILES} files including package.json"))
-    if byte_count + sum(record['size'] for record in value['files']) > MAX_UNPACKED_BYTES:
-        errors.append(issue(('files',), f"Declared files plus package.json exceed {MAX_UNPACKED_BYTES} unpacked bytes"))
+    limits = archive_limits(value.get('archiveProfile'))
+    if len(value['files']) + 1 > limits.files:
+        errors.append(issue(('files',), f"Archive would exceed {limits.files} files including package.json"))
+    if byte_count + sum(record['size'] for record in value['files']) > limits.unpacked:
+        errors.append(issue(('files',), f"Declared files plus package.json exceed {limits.unpacked} unpacked bytes"))
     # No implicit precedence between optional/required declarations of the same package.
     dependencies = set()
     for field in ('dependencies', 'optionalDependencies'):

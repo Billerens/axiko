@@ -79,6 +79,10 @@
             "format": "uri",
             "description": "HTTPS URL without credentials or a fragment. Additional semantic validation applies."
           },
+          "archiveProfile": {
+            "const": "large",
+            "description": "Opt-in archive profile for modules. Omit for standard limits."
+          },
           "archive": {
             "type": "object",
             "additionalProperties": false,
@@ -105,17 +109,17 @@
               "size": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 5242880
+                "maximum": 104857600
               },
               "unpackedSize": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 20971520
+                "maximum": 134217728
               },
               "fileCount": {
                 "type": "integer",
                 "minimum": 4,
-                "maximum": 512
+                "maximum": 4096
               }
             }
           },
@@ -263,6 +267,25 @@
           }
         },
         "allOf": [
+          {
+            "if": {
+              "required": ["archiveProfile"]
+            },
+            "then": {
+              "properties": { "kind": { "const": "module" } }
+            },
+            "else": {
+              "properties": {
+                "archive": {
+                  "properties": {
+                    "size": { "maximum": 5242880 },
+                    "unpackedSize": { "maximum": 20971520 },
+                    "fileCount": { "maximum": 512 }
+                  }
+                }
+              }
+            }
+          },
           {
             "if": {
               "properties": {

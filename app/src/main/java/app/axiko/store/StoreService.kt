@@ -291,26 +291,25 @@ class StoreService(
         val manifestResponse = sources.fetch(entry.getString("manifestUrl"), StoreSources.MAX_METADATA_BYTES)
         require(manifestResponse.status == 200) { "Манифест не загружен." }
         val manifest = StoreFormat.manifest(manifestResponse.bytes)
+        StoreFormat.compatible(entry, manifest)
         compatibility(manifest.getJSONObject("runtime"), true, manifest.getString("kind"))?.let { throw IllegalArgumentException(it) }
         val archive = entry.getJSONObject("archive")
-        val response = sources.fetch(archive.getString("url"), archive.getInt("size"))
-        require(response.status == 200) { "Архив не загружен." }
-        // What arrived is not what the index names: a damaged download or a careless source. The package
-        // itself is not judged by bytes that are not its own, so this is noted with the source, not banned.
-        val arrived = when {
-            response.bytes.size.toLong() != archive.getLong("size") -> "Размер архива отличается от index.json."
-            StoreFormat.sha256(response.bytes) != archive.getString("sha256") -> "SHA-256 архива не совпадает с index.json."
-            else -> null
-        }
-        if (arrived != null) {
-            sources.note(sourceId, packageId, entry.getString("version"), arrived)
-            throw StoreSourceFault(arrived)
-        }
         val token = UUID.randomUUID().toString()
         val directory = File(downloads, token)
         require(directory.mkdirs()) { "Не удалось подготовить загрузку." }
         try {
-            val file = File(directory, "package.zip").apply { writeBytes(response.bytes) }
+            val file = File(directory, "package.zip")
+            val response = sources.fetchArchive(archive.getString("url"), archive.getInt("size"), file)
+            // A damaged download is noted with the source. It is not evidence about the package itself.
+            val arrived = when {
+                response.size != archive.getLong("size") -> "Размер архива отличается от index.json."
+                response.sha256 != archive.getString("sha256") -> "SHA-256 архива не совпадает с index.json."
+                else -> null
+            }
+            if (arrived != null) {
+                sources.note(sourceId, packageId, entry.getString("version"), arrived)
+                throw StoreSourceFault(arrived)
+            }
             return synchronized(operationLock) {
                 val current = sources.source(sourceId, true)
                 require(current.getString("instanceId") == source.getString("instanceId")) { "Источник изменился во время загрузки. Подготовьте пакет снова." }

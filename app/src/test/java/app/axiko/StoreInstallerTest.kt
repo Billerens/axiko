@@ -20,7 +20,7 @@ class StoreInstallerTest {
     private fun installer(snapshot: (String) -> String = { "snapshot-test" }, checkpoint: (String) -> Unit = {}) = StoreInstaller(workspace, storeState, snapshot, checkpoint)
     private data class Package(val entry: JSONObject, val manifest: ByteArray, val zip: File)
 
-    private fun pkg(version: String = "1.0.0", main: String = "exports.value = 1;\n", extra: Map<String, ByteArray> = emptyMap(), remove: Set<String> = emptySet(), mutateManifest: (JSONObject) -> Unit = {}, zipExtra: Map<String, ByteArray> = emptyMap(), symlink: String? = null): Package {
+    private fun pkg(version: String = "1.0.0", main: String = "exports.value = 1;\n", extra: Map<String, ByteArray> = emptyMap(), remove: Set<String> = emptySet(), mutateManifest: (JSONObject) -> Unit = {}, zipExtra: Map<String, ByteArray> = emptyMap(), symlink: String? = null, archiveProfile: String? = null): Package {
         val files = linkedMapOf(
             "README.md" to "Readable test package\n".toByteArray(), "LICENSE" to "MIT\n".toByteArray(),
             "code/module.json" to "{\"id\":\"example.counter\",\"title\":\"Counter\",\"entry\":\"ui/index.html\"}".toByteArray(),
@@ -29,6 +29,7 @@ class StoreInstallerTest {
         val manifest = JSONObject().put("schemaVersion", 1).put("id", "example.counter").put("kind", "module").put("version", version).put("publisher", "example").put("license", "MIT").put("sourceFormat", "readable")
             .put("entry", "code/ui/index.html").put("runtime", JSONObject().put("axikoApi", 1)).put("dependencies", JSONArray()).put("optionalDependencies", JSONArray()).put("capabilities", JSONArray().put("storage.own"))
             .put("files", JSONArray(files.map { (path, bytes) -> JSONObject().put("path", path).put("sha256", StoreFormat.sha256(bytes)).put("size", bytes.size) }))
+        if (archiveProfile != null) manifest.put("archiveProfile", archiveProfile)
         mutateManifest(manifest)
         val manifestBytes = manifest.toString().toByteArray()
         val archived = linkedMapOf("package.json" to manifestBytes).apply { putAll(files); putAll(zipExtra) }
@@ -40,6 +41,7 @@ class StoreInstallerTest {
         val entry = JSONObject().put("id", "example.counter").put("kind", "module").put("title", "Counter").put("summary", "A test counter").put("version", version).put("publisher", "example").put("license", "MIT")
             .put("manifestUrl", "https://example.org/$version/package.json").put("compatibility", JSONObject().put("minAxikoApi", 1))
             .put("archive", JSONObject().put("url", "https://example.org/$version/package.zip").put("sha256", StoreFormat.sha256(zip)).put("size", zip.length()).put("unpackedSize", archived.values.sumOf { it.size }).put("fileCount", archived.size))
+        if (archiveProfile != null) entry.put("archiveProfile", archiveProfile)
         return Package(entry, manifestBytes, zip)
     }
     private fun prepare(store: StoreInstaller, pkg: Package) = store.prepare("source-one", pkg.entry, pkg.manifest, pkg.zip)
@@ -57,6 +59,32 @@ class StoreInstallerTest {
         assertEquals("owner-save-bytes", data.readText()); assertTrue(text("main.js").contains("must never"))
         assertEquals("applied", store.plan(plan.getString("id")).getString("status"))
         assertFalse(store.installed().getJSONObject(0).getBoolean("localModified"))
+    }
+
+    @Test fun upgradingToLargeAndRollingBackAcrossProfilesPreservesOwnerDataAndEdits() {
+        val data = File(temp.root, "data/example.counter/save.json").apply { parentFile.mkdirs(); writeText("owner save") }
+        val artwork = (0..StoreFormat.MAX_FILES).associate { index -> "assets/texture-$index.bin" to byteArrayOf(42) }
+        val store = installer()
+        apply(store, prepare(store, pkg()))
+        write("notes.txt", "owner edits")
+        val large = pkg("1.1.0", "exports.value = 2;\n", extra = artwork, archiveProfile = "large")
+        val update = prepare(store, large)
+        assertEquals("ready", update.getString("status"))
+        apply(store, update)
+        val installed = store.installed().getJSONObject(0)
+        assertTrue(installed.getBoolean("available"))
+        assertEquals("exports.value = 2;\n", text("main.js"))
+        assertEquals(42, File(workspace, "modules/example.counter/assets/texture-512.bin").readBytes().single().toInt())
+        val rollback = store.prepareRollback(installed.getString("key"))
+        apply(store, rollback)
+        assertFalse(File(workspace, "modules/example.counter/assets/texture-512.bin").exists())
+        assertEquals("exports.value = 1;\n", text("main.js"))
+        assertEquals("owner edits", text("notes.txt"))
+        assertEquals("owner save", data.readText())
+        val restoredLarge = store.prepareRollback(installed.getString("key"))
+        apply(store, restoredLarge)
+        assertTrue(store.installed().getJSONObject(0).getBoolean("available"))
+        assertTrue(File(workspace, "modules/example.counter/assets/texture-512.bin").isFile)
     }
 
     @Test fun updatePreservesUnknownFilesAndUnchangedPublisherFilesWithLocalChanges() {

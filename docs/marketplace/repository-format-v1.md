@@ -78,7 +78,18 @@ Package limits apply to each package, not to a whole source:
 | Files in the ZIP | 512, including `package.json` |
 | Manifest inventory entries | 511, excluding the manifest itself |
 
-A repository may be stricter but cannot increase these limits in JSON. Raising client policy requires a client/format change. There is no resource-download extension that permits hidden limit bypasses or arbitrary remote executable code. Publisher resources must not overwrite owner settings or saves.
+The table gives the standard limits. A `module` may opt into the `large` archive profile by
+setting `"archiveProfile": "large"` in both its catalog card and package manifest. This profile
+allows a single ZIP up to 100 MiB, up to 128 MiB unpacked and at most 4,096 files including the
+manifest. The 2 MiB per payload file and all metadata, readability and integrity checks still
+apply. Omitting the field applies the standard limits.
+
+Offer large modules through a separate catalog URL and repository ID if older Axiko clients
+still use the standard catalog. Those clients reject a card whose archive exceeds their
+limits when validating the page, before checking installation compatibility.
+
+A repository may define stricter limits within either profile. The client fixes the ceilings.
+Publisher resources must not overwrite owner settings or saves.
 
 ## 4. Package archive
 

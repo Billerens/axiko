@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import random
 import shutil
 import struct
 import sys
@@ -125,6 +126,47 @@ class CatalogBuildTests(unittest.TestCase):
         manifest = json.loads((self.out / 'clock-0.1.0.package.json').read_bytes())
         self.assertEqual('code/module.json', manifest['entry'])
 
+    def test_large_archives_require_opt_in_and_a_separate_source(self):
+        self.package()
+        description = self.store / 'clock/store.json'
+        store = json.loads(description.read_bytes())
+        store['archiveProfile'] = 'large'
+        description.write_text(json.dumps(store), encoding='utf-8')
+        self.assertIn('--allow-large-archives', self.build(False)['blocked'][0]['error'])
+        self.args.allow_large_archives = True
+        self.args.repository_id = builder.DEFAULT_REPOSITORY_ID
+        with self.assertRaisesRegex(builder.BuildError, 'a separate catalog endpoint'):
+            builder.build(self.args)
+
+        self.args.repository_id = 'author.large'
+        rng = random.Random(41)
+        for index in range(6):
+            self.write(f'clock/art/world{index}.webp', rng.randbytes(1_000_000))
+        for index in range(510):
+            self.write(f'clock/art/tile{index}.webp', bytes([index % 256]))
+        built = self.build()['packages'][0]
+        card = self.cards()[0]
+        self.assertGreater(built['archiveBytes'], builder.metadata.STANDARD_ARCHIVES.compressed)
+        self.assertGreater(built['fileCount'], builder.metadata.STANDARD_ARCHIVES.files)
+        self.assertEqual('large', card['archiveProfile'])
+        with zipfile.ZipFile(self.out / built['archive']) as archive:
+            manifest = json.loads(archive.read('package.json'))
+            self.assertEqual(card['archiveProfile'], manifest['archiveProfile'])
+            self.assertEqual(card['archive']['fileCount'], len(archive.namelist()))
+
+    def test_switching_archive_profile_requires_a_new_version(self):
+        self.package()
+        self.build()
+        self.publish()
+        description = self.store / 'clock/store.json'
+        store = json.loads(description.read_bytes())
+        store['archiveProfile'] = 'large'
+        description.write_text(json.dumps(store), encoding='utf-8')
+        self.args.allow_large_archives = True
+        self.args.repository_id = 'author.large'
+        self.assertIn('archiveProfile changed', self.build(False)['blocked'][0]['error'])
+        self.assertFalse(versions.check(self.store, self.license.read_bytes(), [])['ok'])
+
     def test_runtime_id_alias_maps_dependencies_and_preserves_save_version(self):
         self.package('life-rpg', 'rpg', version='0.3.2')
         self.package('puzzle', kind='game', requires=['life-rpg'], version='1.4.0')
@@ -243,6 +285,31 @@ class CatalogBuildTests(unittest.TestCase):
         self.assertEqual('github-token', report['blocked'][0]['audit'][0]['kind'])
         self.assertEqual('code/main.js', report['blocked'][0]['audit'][0]['path'])
         self.assertEqual(before, (self.out / 'index.json').read_bytes())
+
+    def test_explicit_network_domains_preserve_the_url_scan(self):
+        self.package()
+        hosts = [f'help{number:02d}.example.test' for number in range(33)]
+        references = ''.join(f'// Documentation: https://{host}/reference\n' for host in hosts)
+        self.write('clock/main.js', references + 'exports.start = function () { return true; };\n')
+        self.assertIn('$.networkDomains', self.build(False)['blocked'][0]['error'])
+
+        description = self.store / 'clock/store.json'
+        store = json.loads(description.read_bytes())
+        store['networkDomains'] = []
+        description.write_text(json.dumps(store), encoding='utf-8')
+        result = self.build()['packages'][0]
+        manifest = json.loads((self.out / 'clock-0.1.0.package.json').read_bytes())
+        self.assertEqual([], manifest['networkDomains'])
+        self.assertEqual([], result['declaredNetworkDomains'])
+        self.assertEqual(hosts, result['literalNetworkHosts'])
+        self.assertEqual(['code/main.js'], result['networkSourcePaths'])
+        self.publish()
+        self.assertEqual(hosts, self.build()['packages'][0]['literalNetworkHosts'])
+
+        store['networkDomains'] = ['api.example.test']
+        description.write_text(json.dumps(store), encoding='utf-8')
+        self.assertIn('networkDomains changed', self.build(False)['blocked'][0]['error'])
+        self.assertFalse(versions.check(self.store, self.license.read_bytes(), [])['ok'])
 
     def test_minified_remote_and_binary_sources_are_blocked(self):
         self.package()

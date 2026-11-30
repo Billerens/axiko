@@ -25,7 +25,7 @@ import listing
 import validate_metadata as metadata
 import versions as versioning
 
-MAX_ARCHIVE_BYTES = 5_242_880
+DEFAULT_REPOSITORY_ID = 'billerens.axiko-store'
 SKIP_NAMES = {'tests', 'node_modules', 'build', 'dist', '__pycache__', '.git', 'data'}
 CODE_EXTENSIONS = {'.js', '.mjs', '.css', '.html', '.htm'}
 FORBIDDEN_EXTENSIONS = {'.apk', '.dex', '.jar', '.aar', '.class', '.so', '.dll', '.exe', '.wasm', '.zip'}
@@ -309,13 +309,18 @@ def kind_target(spec: dict, identity: str) -> str:
     return 'modules/' + (spec['host'] + '/' if spec['host'] else '') + identity
 
 
-def prepare(folder: Path, license_raw: bytes, kinds: dict | None = None):
+def prepare(folder: Path, license_raw: bytes, kinds: dict | None = None, *, allow_large_archives=True):
     """All that the sources alone decide about a package: who it is, its version and the exact files of its archive."""
     store = load_json(folder / 'store.json')
     identity = store.get('id', '')
     kind = store.get('kind')
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,95}', identity) or not isinstance(kind, str):
         raise BuildError('store.json requires a valid id and kind')
+    if 'archiveProfile' in store:
+        if store['archiveProfile'] != 'large' or kind != 'module':
+            raise BuildError('store.json archiveProfile must be "large" and is available only for module packages')
+        if not allow_large_archives:
+            raise BuildError('Use --allow-large-archives and a separate catalog source to build a large module')
     if kind == MOD:
         return prepare_mod(folder, store, identity, license_raw)
     spec = MODULE if kind == 'module' else (kinds or {}).get(kind)
@@ -354,19 +359,41 @@ def download_base(args, identity: str, version: str) -> str:
     return (args.base_download_url or '').rstrip('/')
 
 
+def network_summary(store: dict, payload: dict[str, bytes]) -> dict:
+    """Record the declaration and the scanner's independent literal-URL evidence."""
+    domains = set()
+    network_files = []
+    for path, raw in payload.items():
+        if Path(path).suffix.lower() in CODE_EXTENSIONS:
+            source = raw.decode('utf-8')
+            domains.update(match.group(1).lower() for match in URL_PATTERN.finditer(source))
+            if NETWORK_PATTERN.search(source):
+                network_files.append(path)
+    declared = store.get('networkDomains', sorted(domains))
+    if not isinstance(declared, list) or any(not isinstance(host, str) for host in declared):
+        raise BuildError('store.json networkDomains must be an array of host names')
+    return {'declaredNetworkDomains': sorted(declared), 'literalNetworkHosts': sorted(domains),
+            'networkSourcePaths': sorted(network_files)}
+
+
 def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str, str], dependency_versions: dict[str, str], published: dict):
-    prepared = prepare(folder, license_raw, args.kinds)
+    prepared = prepare(folder, license_raw, args.kinds, allow_large_archives=args.allow_large_archives)
     # The rules of the host a package is written for, under the name the host gave them: games name gamesEngine.
     mod = prepared.get('mod')
     hosted = {prepared['spec']['engine']: prepared['spec']['version']} if not mod and prepared['spec'].get('engine') else {}
     store, identity, kind, payload = prepared['store'], prepared['id'], prepared['kind'], prepared['payload']
     excluded, audit, descriptor, transforms = prepared['excluded'], prepared['audit'], prepared['descriptor'], prepared['transforms']
     expected_target = prepared['target']
+    archive_profile = store.get('archiveProfile')
+    limits = metadata.archive_limits(archive_profile)
     if any(item['severity'] == 'blocker' for item in audit):
         return None, {'id': identity, 'folder': folder.name, 'error': 'Potential credential material; inspect the reported files before publication', 'audit': audit}
+    network = network_summary(store, payload)
     version = prepared['version']
     try:
-        state, changed = versioning.verdict(version, inventory(payload), versioning.released_manifest(args.store.resolve(), identity))
+        released = versioning.released_manifest(args.store.resolve(), identity)
+        state, changed = versioning.verdict(version, inventory(payload), released, archive_profile=archive_profile,
+                                            network_domains=network['declaredNetworkDomains'])
     except versioning.VersionError as error:
         raise BuildError(str(error)) from error
     try:
@@ -380,6 +407,8 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
     }
     entry.update(shown)
     entry['compatibility'].update(hosted)
+    if archive_profile is not None:
+        entry['archiveProfile'] = archive_profile
     if mod:
         entry['extends'] = mod['extends']
         listing_notes.extend(mod['notes'])
@@ -405,7 +434,7 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
         language_report['warnings'] = language.warnings(language_report)
     listed = published.get(identity)
     if state == 'unchanged':
-        if not listed or listed.get('version') != version:
+        if not listed or listed.get('version') != version or listed.get('archiveProfile') != archive_profile:
             raise BuildError(f'released/ records {version} as published but the index in the store does not offer it; '
                              f'put the published index.json and catalog/ back before building')
         # The same files under the same version: the published archive stays the release. It is not
@@ -413,7 +442,7 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
         entry['manifestUrl'], entry['archive'] = listed['manifestUrl'], listed['archive']
         return entry, {'id': identity, 'folder': folder.name, 'version': version, 'release': 'unchanged',
                        'archiveSha256': listed['archive']['sha256'], 'listing': shown_report,
-                       'language': language_report, 'excludedSourcePaths': excluded, 'audit': audit}
+                       'language': language_report, 'excludedSourcePaths': excluded, 'audit': audit, **network}
     runtime_entry = descriptor.get('entry')
     if not runtime_entry:
         if 'code/ui/index.html' in payload:
@@ -430,14 +459,6 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
     if not isinstance(requires, list) or any(not isinstance(value, str) for value in requires):
         raise BuildError('store.json requires must be an array of optional integration IDs')
     optional = sorted(set(ids.get(value, value) for value in requires))
-    domains = set()
-    network_files = []
-    for path, raw in payload.items():
-        if Path(path).suffix.lower() in CODE_EXTENSIONS:
-            source = raw.decode('utf-8')
-            domains.update(match.group(1).lower() for match in URL_PATTERN.finditer(source))
-            if NETWORK_PATTERN.search(source):
-                network_files.append(path)
     manifest = {
         'schemaVersion': 1, 'id': identity, 'kind': kind, 'version': version,
         'publisher': args.publisher, 'license': args.license_id, 'sourceFormat': 'readable',
@@ -445,10 +466,12 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
         # An optional integration was written against the neighbour as it is in this store now.
         'optionalDependencies': [{'id': dep, 'version': '>=' + dependency_versions.get(dep, version)} for dep in optional],
         'capabilities': ['storage.own', 'legacy.full-trust'],
-        'networkDomains': sorted(domains),
+        'networkDomains': network['declaredNetworkDomains'],
         'files': [{'path': path, 'size': len(raw), 'sha256': sha256(raw)} for path, raw in sorted(payload.items())],
     }
     manifest['runtime'].update(hosted)
+    if archive_profile is not None:
+        manifest['archiveProfile'] = archive_profile
     if mod:
         # A mod runs nothing by itself: it has no entry. It names what it changes and what its sample was made on.
         del manifest['entry']
@@ -464,8 +487,8 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
     validate_written(output / manifest_name, 'package')
     payload['package.json'] = manifest_raw
     archive_raw = deterministic_zip(payload)
-    if len(archive_raw) > MAX_ARCHIVE_BYTES:
-        raise BuildError('Compressed archive exceeds 5 MiB')
+    if len(archive_raw) > limits.compressed:
+        raise BuildError(f'Compressed archive exceeds {limits.compressed // (1024 * 1024)} MiB')
     archive_name = stem + '.zip'
     (output / archive_name).write_bytes(archive_raw)
     base = download_base(args, identity, version)
@@ -478,7 +501,7 @@ def package(folder: Path, output: Path, args, license_raw: bytes, ids: dict[str,
                    'archiveSha256': entry['archive']['sha256'], 'archiveBytes': len(archive_raw),
                    'unpackedBytes': entry['archive']['unpackedSize'], 'fileCount': len(payload),
                    'listing': shown_report, 'language': language_report, 'transforms': transforms, 'excludedSourcePaths': excluded, 'audit': audit,
-                   'networkSourcePaths': sorted(network_files), 'literalNetworkHosts': sorted(domains)}
+                   **network}
 
 
 def published_entries(index: Path) -> dict:
@@ -502,6 +525,8 @@ def build(args):
     store, output = args.store.resolve(), args.out.resolve()
     if not store.is_dir():
         raise BuildError('Store directory does not exist')
+    if args.allow_large_archives and args.repository_id == DEFAULT_REPOSITORY_ID:
+        raise BuildError('Build large archives with a distinct --repository-id and a separate catalog endpoint')
     if store == output or store in output.parents:
         raise BuildError('Output must be outside the source store to avoid packaging build artifacts')
     if bool(args.base_download_url) == bool(args.download_url_template):
@@ -614,7 +639,9 @@ def parser():
     result.add_argument('--publisher', required=True, help='Stable lowercase publisher ID')
     result.add_argument('--licensefile', type=Path, required=True, help='License or explicit no-license notice; copied as LICENSE')
     result.add_argument('--license-id', default='UNLICENSED', help='License metadata, defaults to UNLICENSED; does not grant rights')
-    result.add_argument('--repository-id', default='billerens.axiko-store')
+    result.add_argument('--repository-id', default=DEFAULT_REPOSITORY_ID)
+    result.add_argument('--allow-large-archives', action='store_true',
+                        help='Build modules with archiveProfile "large" for a separate catalog source')
     result.add_argument('--repository-title', default='Axiko Store')
     result.add_argument('--repository-description', default='', help='What the catalog is, up to 600 characters; shown with the source')
     result.add_argument('--repository-homepage', default='https://github.com/Billerens/axiko-store')

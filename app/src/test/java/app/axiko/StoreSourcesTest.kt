@@ -1,6 +1,7 @@
 package app.axiko
 
 import app.axiko.store.StoreFetch
+import app.axiko.store.StoreFormat
 import app.axiko.store.StoreHttpTransport
 import app.axiko.store.StoreSources
 import okhttp3.OkHttpClient
@@ -218,6 +219,21 @@ class StoreSourcesTest {
             assertThrows(IllegalArgumentException::class.java) { http.get("https://origin.example/down", 40, null, null) }
             repeat(5) { server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "https://origin.example/redirect-$it")) }
             assertThrows(IllegalArgumentException::class.java) { http.get("https://origin.example/start", 40, null, null) }
+
+            val large = "x".repeat(StoreFormat.MAX_ARCHIVE + 1)
+            val archive = File(folder.root, "large.zip")
+            server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "https://cdn.example/large.zip"))
+            server.enqueue(MockResponse().setChunkedBody(large, 16384))
+            val downloaded = http.getArchive("https://origin.example/large.zip", large.length, archive)
+            assertEquals("https://cdn.example/large.zip", downloaded.finalUrl)
+            assertEquals(large.length.toLong(), downloaded.size)
+            assertEquals(StoreFormat.sha256(large.toByteArray()), downloaded.sha256)
+            assertEquals(downloaded.sha256, StoreFormat.sha256(archive))
+
+            server.enqueue(MockResponse().setChunkedBody("x".repeat(100), 8))
+            val partial = File(folder.root, "partial.zip")
+            assertThrows(IllegalArgumentException::class.java) { http.getArchive("https://origin.example/too-long.zip", 40, partial) }
+            assertFalse(partial.exists())
         } finally { server.shutdown() }
     }
 }

@@ -44,7 +44,20 @@ Symlinks, executable binaries, `.min.js`/`.min.css` and external executable scri
 
 On failure, the previous complete artifact set and index remain and the new report has `ok: false`; do not publish that failed report as a release. Revalidate rebuilt archives with the actual installer.
 
-Known-secret-pattern checks report only path, line and category, never the matched value. This is preliminary screening, not proof that personal data is absent. Packages declare `storage.own` and `legacy.full-trust`; literal HTTP(S) source URLs seed `networkDomains`, which is not an exhaustive network analysis.
+Known-secret-pattern checks report only path, line and category, never the matched value. This is preliminary screening, not proof that personal data is absent. Packages declare `storage.own` and `legacy.full-trust`.
+
+Set `networkDomains` in `store.json` to the host names contacted at runtime.
+Without this field the builder infers domains from literal source URLs.
+Use `[]` for an offline module whose source contains documentation URLs.
+The build report keeps both the declaration and the literal URLs' hosts, with the source paths flagged by the network scan.
+
+## Large module archives
+
+Set `"archiveProfile": "large"` in a module's `store.json` and build with
+`--allow-large-archives`. Use a separate source folder, HTTPS catalog endpoint and
+`--repository-id` so clients supporting only the standard limits can still refresh the
+existing catalog. The profile allows one ZIP of up to 100 MiB, 128 MiB unpacked and
+4,096 files. The 2 MiB per-file limit and readable-source rules still apply.
 
 ## Mods
 

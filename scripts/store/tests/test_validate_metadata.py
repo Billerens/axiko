@@ -182,6 +182,33 @@ class MetadataTests(unittest.TestCase):
         self.invalid(value, path='$.files')
         self.invalid(None, 'index', raw=b' ' * (validator.MAX_METADATA_BYTES + 1))
 
+    def test_large_profile_keeps_metadata_and_per_file_limits(self):
+        page = copy.deepcopy(self.page)
+        card = page['packages'][0]
+        card['archiveProfile'] = 'large'
+        card['archive'].update(size=104857600, unpackedSize=134217728, fileCount=4096)
+        self.assertTrue(self.check(page, 'page')['ok'])
+        for field in ('size', 'unpackedSize', 'fileCount'):
+            card['archive'][field] += 1
+            self.invalid(page, 'page', '$.packages[0].archive.' + field)
+            card['archive'][field] -= 1
+        card['kind'] = 'game'
+        self.invalid(page, 'page')
+
+        manifest = copy.deepcopy(self.package)
+        manifest['archiveProfile'] = 'large'
+        manifest['files'] += [{'path': f'assets/image{i}.webp', 'size': 0, 'sha256': '0' * 64} for i in range(510)]
+        self.assertTrue(self.check(manifest)['ok'])
+        manifest['files'][-1]['size'] = 2097153
+        self.invalid(manifest, path='$.files[512].size')
+        manifest['files'][-1]['size'] = 0
+        manifest['files'] += [{'path': f'assets/world{i}.webp', 'size': 2097152, 'sha256': '0' * 64} for i in range(64)]
+        self.invalid(manifest, path='$.files')  # The metadata itself counts towards the unpacked total.
+        manifest['files'].pop()
+        self.assertTrue(self.check(manifest)['ok'])
+        manifest['kind'] = 'game'
+        self.invalid(manifest)
+
     def test_index_count_limit_produces_a_compact_error(self):
         value = copy.deepcopy(self.page)
         item = value['packages'][0]

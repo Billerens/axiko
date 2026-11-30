@@ -47,6 +47,39 @@ class StoreFormatTest {
         assertEquals(1, StoreFormat.details(example("details")).getJSONArray("screenshots").length())
     }
 
+    @Test fun largeArchiveProfilesAreExplicitBoundedAndSharedByCardAndManifest() {
+        fun card() = JSONObject(String(example("page"))).getJSONArray("packages").getJSONObject(0)
+        fun manifest() = JSONObject(String(example("package")))
+        fun parsed(value: JSONObject) = StoreFormat.manifest(value.toString().toByteArray())
+        val profile = StoreFormat.ArchiveProfile.LARGE
+        val large = card().apply {
+            put("archiveProfile", "large")
+            getJSONObject("archive").put("size", profile.archiveBytes).put("unpackedSize", profile.unpackedBytes)
+                .put("fileCount", profile.files)
+        }
+        assertEquals(profile, StoreFormat.archiveProfile(StoreFormat.packageEntry(large)))
+        for ((field, limit) in listOf("size" to profile.archiveBytes, "unpackedSize" to profile.unpackedBytes, "fileCount" to profile.files)) {
+            reject { StoreFormat.packageEntry(JSONObject(large.toString()).apply { getJSONObject("archive").put(field, limit + 1) }) }
+        }
+        reject { StoreFormat.packageEntry(JSONObject(large.toString()).apply { remove("archiveProfile") }) }
+        reject { StoreFormat.packageEntry(card().put("archiveProfile", "large").put("kind", "game")) }
+        for (bad in listOf(JSONObject.NULL, "standard", "largest", true)) {
+            reject { StoreFormat.packageEntry(card().put("archiveProfile", bad)) }
+            reject { parsed(manifest().put("archiveProfile", bad)) }
+        }
+
+        val expanded = manifest().put("archiveProfile", "large")
+        val files = expanded.getJSONArray("files")
+        repeat(StoreFormat.MAX_FILES) { index ->
+            files.put(JSONObject().put("path", "assets/texture-$index.bin").put("size", 1).put("sha256", "1".repeat(64)))
+        }
+        assertEquals(profile, StoreFormat.archiveProfile(parsed(expanded)))
+        reject { parsed(JSONObject(expanded.toString()).apply { remove("archiveProfile") }) }
+        reject { parsed(JSONObject(expanded.toString()).apply { getJSONArray("files").getJSONObject(0).put("size", StoreFormat.MAX_FILE + 1) }) }
+        reject { StoreFormat.compatible(large, parsed(manifest())) }
+        StoreFormat.compatible(large, parsed(expanded))
+    }
+
     @Test fun headPagesCardsAndDetailsAreCheckedFieldByField() {
         fun head() = JSONObject(String(example("index")))
         // The pages must account for every package, each once, and stay inside the folder of the index.

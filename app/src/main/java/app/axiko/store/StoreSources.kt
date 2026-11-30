@@ -9,11 +9,15 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -26,9 +30,18 @@ data class StoreFetch(
     val finalUrl: String,
 )
 
+data class StoreArchiveFetch(val size: Long, val sha256: String, val status: Int, val finalUrl: String)
+
 /** Injection is for isolated tests; the application always constructs [StoreHttpTransport]. */
 fun interface StoreTransport {
     fun get(url: String, maxBytes: Int, etag: String?, lastModified: String?): StoreFetch
+
+    fun getArchive(url: String, maxBytes: Int, destination: File): StoreArchiveFetch {
+        val response = get(url, maxBytes, null, null)
+        require(response.bytes.size <= maxBytes) { "Ответ превышает допустимый размер." }
+        if (response.status == 200) destination.writeBytes(response.bytes)
+        return StoreArchiveFetch(response.bytes.size.toLong(), StoreFormat.sha256(response.bytes), response.status, response.finalUrl)
+    }
 }
 
 /**
@@ -44,9 +57,40 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
         .callTimeout(45, TimeUnit.SECONDS).build()
 
     override fun get(url: String, maxBytes: Int, etag: String?, lastModified: String?): StoreFetch {
-        require(maxBytes in 1..MAX_ARCHIVE_BYTES) { "Недопустимый предел загрузки." }
+        require(maxBytes in 1..StoreFormat.MAX_ARCHIVE) { "Недопустимый предел загрузки." }
+        val out = ByteArrayOutputStream(minOf(maxBytes, 64 * 1024))
+        val response = exchange(url, maxBytes, 45, etag, lastModified) { copyBounded(it, out, maxBytes) }
+        return StoreFetch(out.toByteArray(), response.status, response.etag, response.lastModified, response.finalUrl)
+    }
+
+    override fun getArchive(url: String, maxBytes: Int, destination: File): StoreArchiveFetch {
+        require(maxBytes in 1..StoreFormat.ArchiveProfile.LARGE.archiveBytes) { "Недопустимый предел загрузки." }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val timeout = if (maxBytes > StoreFormat.MAX_ARCHIVE) 300L else 45L
+        var size = 0L
+        var created = false
+        try {
+            val response = exchange(url, maxBytes, timeout, null, null) { input ->
+                require(destination.createNewFile()) { "Файл загрузки уже существует." }
+                created = true
+                DigestOutputStream(FileOutputStream(destination), digest).use { output ->
+                    size = copyBounded(input, output, maxBytes)
+                }
+            }
+            return StoreArchiveFetch(size, digest.digest().toHexString(), response.status, response.finalUrl)
+        } catch (error: Exception) {
+            if (created) destination.delete()
+            throw error
+        }
+    }
+
+    private data class Response(val status: Int, val etag: String?, val lastModified: String?, val finalUrl: String)
+
+    private fun exchange(
+        url: String, maxBytes: Int, timeoutSeconds: Long, etag: String?, lastModified: String?, consume: (InputStream) -> Unit,
+    ): Response {
         var current = StoreFormat.https(url)
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
         val visited = HashSet<String>()
         repeat(5) { hop ->
             require(visited.add(current)) { "Источник перенаправляет запрос по кругу." }
@@ -67,29 +111,29 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
                     val location = response.header("Location") ?: error("Перенаправление без адреса.")
                     current = StoreFormat.https(URI(current).resolve(location).toString())
                 } else {
-                    if (response.code == 304) return StoreFetch(ByteArray(0), 304,
-                        safeHeader(response.header("ETag")), safeHeader(response.header("Last-Modified")), current)
+                    val info = Response(response.code, safeHeader(response.header("ETag")), safeHeader(response.header("Last-Modified")), current)
+                    if (response.code == 304) return info
                     if (response.code != 200) throw IOException("Источник ответил HTTP ${response.code}.")
                     val body = response.body ?: throw IOException("Источник вернул пустой ответ.")
                     require(body.contentLength() <= maxBytes) { "Ответ превышает допустимый размер $maxBytes байт." }
-                    val out = ByteArrayOutputStream(minOf(maxBytes, 64 * 1024))
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= maxBytes) { "Загрузка превысила допустимый размер $maxBytes байт." }
-                            out.write(buffer, 0, count)
-                        }
-                    }
-                    return StoreFetch(out.toByteArray(), 200, safeHeader(response.header("ETag")),
-                        safeHeader(response.header("Last-Modified")), current)
+                    body.byteStream().use(consume)
+                    return info
                 }
             }
         }
         error("Не удалось загрузить источник.")
+    }
+
+    private fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Int): Long {
+        val buffer = ByteArray(16384)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) return total
+            total += count
+            require(total <= maxBytes) { "Загрузка превысила допустимый размер $maxBytes байт." }
+            output.write(buffer, 0, count)
+        }
     }
 
     private fun sameOrigin(a: String, b: String): Boolean {
@@ -98,7 +142,6 @@ class StoreHttpTransport(client: OkHttpClient = OkHttpClient()) : StoreTransport
     }
 
     companion object {
-        const val MAX_ARCHIVE_BYTES = 5 * 1024 * 1024
         private fun safeHeader(value: String?) = value?.takeIf { it.length <= 2048 && '\r' !in it && '\n' !in it }
     }
 }
@@ -398,6 +441,16 @@ class StoreSources(private val stateDir: File, private val transport: StoreTrans
         require(result.status == 200 || result.status == 304) { "Источник ответил HTTP ${result.status}." }
         require(result.bytes.size <= limit) { "Ответ превышает допустимый размер." }
         require(result.status != 304 || result.bytes.isEmpty()) { "Некорректный ответ HTTP 304." }
+        return result
+    }
+
+    fun fetchArchive(url: String, limit: Int, destination: File): StoreArchiveFetch {
+        val result = transport.getArchive(StoreFormat.https(url), limit, destination)
+        StoreFormat.https(result.finalUrl)
+        require(result.status == 200) { "Архив не загружен." }
+        require(result.size in 0L..limit.toLong() && destination.isFile && destination.length() == result.size) {
+            "Ответ превышает допустимый размер или не совпадает с файлом загрузки."
+        }
         return result
     }
 

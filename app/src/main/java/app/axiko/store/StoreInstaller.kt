@@ -1,5 +1,6 @@
 package app.axiko.store
 
+import app.axiko.store.StoreFormat.ArchiveProfile
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,6 +60,7 @@ class StoreInstaller(
         bans.find(entry.getJSONObject("archive").getString("sha256"))?.let { throw StoreBanned(it) }
         val manifest = StoreFormat.manifest(manifestBytes)
         StoreFormat.compatible(entry, manifest)
+        val profile = StoreFormat.archiveProfile(manifest)
         val id = manifest.getString("id"); val kind = manifest.getString("kind")
         // Where a package goes is decided by its kind, and a kind by the module that hosts it: never by the package.
         val known = kinds.require(kind)
@@ -81,9 +83,10 @@ class StoreInstaller(
         val release = verifyRelease(archiveFile, entry, manifestBytes)
         val incoming = File(release, "payload")
         val base = old?.let { baseDirectory(it) }
-        val localFiles = fileHashes(live)
-        val baseFiles = if (base != null) fileHashes(base) else emptyMap()
-        val incomingFiles = fileHashes(incoming)
+        val previousProfile = old?.let(::packageProfile) ?: profile
+        val localFiles = fileHashes(live, previousProfile)
+        val baseFiles = if (base != null) fileHashes(base, previousProfile) else emptyMap()
+        val incomingFiles = fileHashes(incoming, profile)
         val planId = UUID.randomUUID().toString()
         val planDir = File(plansDir, planId).apply { mkdirs() }
         val candidate = File(planDir, "candidate").apply { mkdirs() }
@@ -107,7 +110,7 @@ class StoreInstaller(
                 if (collision) conflicts.put(JSONObject().put("path", path).put("baseSha", b ?: "missing").put("localSha", l ?: "missing").put("incomingSha", n ?: "missing")
                     .put("baseHash", b ?: "missing").put("localHash", l ?: "missing").put("incomingHash", n ?: "missing").put("resolved", false))
             }
-            fileHashes(candidate) // Includes local extras: no links, path collisions or oversized files.
+            fileHashes(candidate, profile) // Includes local extras: no links, path collisions or oversized files.
             val screen = runCatching { validateRuntime(candidate, manifest) }.getOrDefault("")
             val plan = JSONObject().put("id", planId).put("sourceId", sourceId).put("packageId", id).put("installationKey", key)
                 .put("title", entry.getString("title")).put("kind", kind).put("version", manifest.getString("version"))
@@ -200,28 +203,29 @@ class StoreInstaller(
         val target = targetFile(plan.getString("target"))
         val screen = validateRuntime(candidate(planId), if (mod == null) plan.getJSONObject("manifest") else requireNotNull(old) { "Пакет, который меняет мод, больше не установлен." }.getJSONObject("manifest"))
         val tx = UUID.randomUUID().toString(); val stage = transactionDir("stage", tx); val previous = transactionDir("previous", tx)
-        copyTree(candidate(planId), stage)
-        require(signature(fileHashes(stage)) == plan.getString("candidateSignature")) { "Подготовленная копия изменилась." }
-        val entryPath = if (screen.isEmpty()) "" else "${plan.getString("target")}/$screen"
-        val record: JSONObject
-        val label: String
-        if (mod != null) {
-            record = layered(plan, mod, old!!, target, stage).put("entryPath", entryPath).put("transactionId", tx)
-            label = if (mod.optBoolean("removal")) "Перед снятием мода ${plan.getString("title")}" else "Перед установкой мода ${plan.getString("title")} ${plan.getString("version")}"
-        } else {
-            record = JSONObject().put("key", key).put("sourceId", plan.getString("sourceId")).put("id", plan.getString("packageId"))
-                .put("title", plan.getString("title")).put("kind", plan.getString("kind")).put("version", plan.getString("version"))
-                .put("publisher", plan.getString("publisher")).put("target", plan.getString("target")).put("entryPath", entryPath)
-                .put("artifactSha256", plan.getString("artifactSha256")).put("manifest", plan.getJSONObject("manifest")).put("catalogEntry", plan.getJSONObject("catalogEntry"))
-                .put("runtimeProfile", "trustedLegacy").put("capabilitiesEnforced", false).put("installedAt", System.currentTimeMillis())
-                .put("baseFiles", JSONObject(fileHashes(File(File(releases, plan.getString("artifactSha256")), "payload")))).put("transactionId", tx)
-            if (plan.optBoolean("adoption")) record.put("adopted", true)
-            if (old != null) record.put("previousRelease", JSONObject().put("artifactSha256", old.getString("artifactSha256")).put("catalogEntry", old.getJSONObject("catalogEntry")).put("version", old.getString("version")))
-            // The mods of a package stay with it through its updates: their files went through the same merge as any local change.
-            old?.optJSONArray("mods")?.let { record.put("mods", it) }
-            label = "Перед ${if (plan.optBoolean("rollback")) "откатом" else "установкой"} ${plan.getString("title")} ${plan.getString("version")}"
-        }
         try {
+            val profile = candidateProfile(plan)
+            copyTree(candidate(planId), stage, profile)
+            require(signature(fileHashes(stage, profile)) == plan.getString("candidateSignature")) { "Подготовленная копия изменилась." }
+            val entryPath = if (screen.isEmpty()) "" else "${plan.getString("target")}/$screen"
+            val record: JSONObject
+            val label: String
+            if (mod != null) {
+                record = layered(plan, mod, old!!, target, stage).put("entryPath", entryPath).put("transactionId", tx)
+                label = if (mod.optBoolean("removal")) "Перед снятием мода ${plan.getString("title")}" else "Перед установкой мода ${plan.getString("title")} ${plan.getString("version")}"
+            } else {
+                record = JSONObject().put("key", key).put("sourceId", plan.getString("sourceId")).put("id", plan.getString("packageId"))
+                    .put("title", plan.getString("title")).put("kind", plan.getString("kind")).put("version", plan.getString("version"))
+                    .put("publisher", plan.getString("publisher")).put("target", plan.getString("target")).put("entryPath", entryPath)
+                    .put("artifactSha256", plan.getString("artifactSha256")).put("manifest", plan.getJSONObject("manifest")).put("catalogEntry", plan.getJSONObject("catalogEntry"))
+                    .put("runtimeProfile", "trustedLegacy").put("capabilitiesEnforced", false).put("installedAt", System.currentTimeMillis())
+                    .put("baseFiles", JSONObject(fileHashes(incomingDir(plan), profile))).put("transactionId", tx)
+                if (plan.optBoolean("adoption")) record.put("adopted", true)
+                if (old != null) record.put("previousRelease", JSONObject().put("artifactSha256", old.getString("artifactSha256")).put("catalogEntry", old.getJSONObject("catalogEntry")).put("version", old.getString("version")))
+                // The mods of a package stay with it through its updates: their files went through the same merge as any local change.
+                old?.optJSONArray("mods")?.let { record.put("mods", it) }
+                label = "Перед ${if (plan.optBoolean("rollback")) "откатом" else "установкой"} ${plan.getString("title")} ${plan.getString("version")}"
+            }
             val snapshotId = snapshot(label)
             verifyLive(plan); verifyCandidate(plan)
             val data = JSONObject().put("tx", tx).put("planId", planId).put("target", plan.getString("target")).put("key", key).put("phase", "prepared").put("newRecord", record).put("oldRecord", old ?: JSONObject.NULL).put("oldSignature", plan.getString("liveSignature"))
@@ -230,7 +234,7 @@ class StoreInstaller(
             requireNotNull(target.parentFile).mkdirs()
             if (Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
                 move(target, previous)
-                require(signature(fileHashes(previous)) == plan.getString("liveSignature")) { "Локальный файл изменился в момент установки. Изменение сохранено, операция отменена." }
+                require(signature(fileHashes(previous, liveProfile(plan))) == plan.getString("liveSignature")) { "Локальный файл изменился в момент установки. Изменение сохранено, операция отменена." }
             }
             checkpoint("previous-moved")
             move(stage, target)
@@ -243,7 +247,7 @@ class StoreInstaller(
             deleteTree(previous); journal.delete()
             plan.put("status", "applied").put("snapshotId", snapshotId).put("appliedAt", System.currentTimeMillis()); plan.put("digest", planDigest(plan)); savePlan(plan)
             return JSONObject().put("ok", true).put("status", "applied").put("id", planId).put("installationKey", key).put("snapshotId", snapshotId)
-                .put("entryPath", record.getString("entryPath")).put("dataPreserved", true).put("localModified", !sameFiles(fileHashes(target), fileHashes(baseDirectory(record))))
+                .put("entryPath", record.getString("entryPath")).put("dataPreserved", true).put("localModified", !sameFiles(fileHashes(target, profile), fileHashes(baseDirectory(record), profile)))
                 .put("runtimeProfile", "trustedLegacy").put("restartRequired", true)
         } catch (error: Exception) {
             if (journal.exists()) runCatching { recover() }.exceptionOrNull()?.let(error::addSuppressed) else deleteTree(stage)
@@ -257,7 +261,7 @@ class StoreInstaller(
             // What the list shows, many times a minute: the files as they are now against what the release
             // recorded. A file that kept its size and time is not read again; nothing is installed by this answer,
             // and every step that changes files hashes them anew.
-            val local = fileHashes(targetFile(record.getString("target")), quick = true)
+            val local = fileHashes(targetFile(record.getString("target")), packageProfile(record), quick = true)
             val base = record.getJSONObject("baseFiles").let { declared -> declared.keys().asSequence().associateWith { declared.getString(it) } }
             val changed = (local.keys + base.keys).filter { local[it] != base[it] }.sorted()
             // Whose difference it is: a file that is exactly what a mod made it belongs to that mod, the rest are the owner's.
@@ -325,7 +329,8 @@ class StoreInstaller(
     private inner class Before(packageKey: String, private val record: JSONObject, layer: JSONObject) {
         private val pristine = layer.optJSONArray("pristine")?.let { jsonStrings(it) }?.toSet().orEmpty()
         private val kept = beforeDir(packageKey, layer.getString("key"), layer.getString("laying"))
-        private val was by lazy { fileHashes(kept) }
+        // These files predate any later change of the target package's archive profile.
+        private val was by lazy { fileHashes(kept, ArchiveProfile.LARGE) }
         private val release by lazy { baseDirectory(record) }
         fun hash(path: String): String? = if (path in pristine) record.getJSONObject("baseFiles").optString(path).ifEmpty { null } else was[path]
         fun file(path: String): File? = if (hash(path) == null) null else if (path in pristine) File(release, path) else File(kept, path)
@@ -358,7 +363,8 @@ class StoreInstaller(
         if (mod.optBoolean("removal")) return record.put("mods", JSONArray(others))
         // With an earlier version of this mod standing, "before the mod" is what was there before that version.
         val key = plan.getString("installationKey")
-        val ground = ground(key, old, target, fileHashes(target), standing); val now = fileHashes(stage)
+        val profile = packageProfile(old)
+        val ground = ground(key, old, target, fileHashes(target, profile), standing); val now = fileHashes(stage, profile)
         val base = old.getJSONObject("baseFiles")
         val touched = (ground.files.keys + now.keys).filter { ground.files[it] != now[it] }.sorted()
         val laying = UUID.randomUUID().toString()
@@ -425,7 +431,8 @@ class StoreInstaller(
         val release = verifyRelease(archiveFile, entry, manifestBytes)
         val sample = File(release, "payload")
         val reference = manifest.getJSONObject("reference"); val base = reference.getJSONObject("base")
-        val local = fileHashes(live); val incoming = fileHashes(sample)
+        val profile = packageProfile(record)
+        val local = fileHashes(live, profile); val incoming = fileHashes(sample)
         val ground = ground(key, record, live, local, standing)
         val removed = jsonStrings(reference.getJSONArray("removed"))
         // Why it cannot be laid over as it is: each reason is one the owner can read.
@@ -453,7 +460,7 @@ class StoreInstaller(
                 for ((path, hash) in incoming) if (ground.files[path] != hash) copyFile(File(sample, path), File(candidate, path))
                 for (path in removed) File(candidate, path).takeIf { it.isFile }?.let { require(it.delete()) }
             }
-            val changes = changesOf(local, fileHashes(candidate), ownerEdited(record, local))
+            val changes = changesOf(local, fileHashes(candidate, profile), ownerEdited(record, local))
             if (direct) {
                 require(changes.length() > 0) { "Мод ничего не меняет в установленном пакете." }
                 validateRuntime(candidate, record.getJSONObject("manifest"))
@@ -478,14 +485,15 @@ class StoreInstaller(
         val record = registry().optJSONObject(StoreFormat.hash(packageKey)) ?: error("Установленный пакет не найден.")
         val layer = layers(record).firstOrNull { it.getString("key") == StoreFormat.hash(modKey) } ?: error("Такого мода у пакета нет.")
         sweep(packageKey, record)
-        val live = targetFile(record.getString("target")); val local = fileHashes(live)
-        val before = Before(packageKey, record, layer); val was = fileHashes(beforeDir(packageKey, modKey, layer.getString("laying")))
+        val profile = packageProfile(record)
+        val live = targetFile(record.getString("target")); val local = fileHashes(live, profile)
+        val before = Before(packageKey, record, layer); val was = fileHashes(beforeDir(packageKey, modKey, layer.getString("laying")), ArchiveProfile.LARGE)
         val wrote = layer.getJSONObject("files"); val gone = jsonStrings(layer.getJSONArray("removed"))
         val planId = UUID.randomUUID().toString()
         val planDir = File(plansDir, planId).apply { mkdirs() }
         val candidate = File(planDir, "candidate")
         try {
-            copyTree(live, candidate)
+            copyTree(live, candidate, profile)
             val changes = JSONArray(); val conflicts = JSONArray()
             for (path in (wrote.keys().asSequence().toList() + gone).sorted()) {
                 val made = if (wrote.has(path)) wrote.getString(path) else null; val now = local[path]; val back = before.hash(path)
@@ -533,7 +541,7 @@ class StoreInstaller(
         val title = meta.optString("title").trim(); val summary = meta.optString("summary").trim()
         require(title.length in 2..80) { "Нужно название доработки, от 2 до 80 знаков." }
         require(summary.length in 4..200) { "Нужно короткое описание доработки, до 200 знаков: что она меняет." }
-        val live = targetFile(record.getString("target")); val local = fileHashes(live)
+        val live = targetFile(record.getString("target")); val local = fileHashes(live, packageProfile(record))
         val base = record.getJSONObject("baseFiles"); val release = baseDirectory(record)
         val own = ownerEdited(record, local).sorted()
         val taken = layers(record).flatMap { jsonStrings(it.getJSONArray("removed")) }.toSet()
@@ -602,8 +610,9 @@ class StoreInstaller(
 
     /** The plan after a change of its candidate: the list of changes follows the files, and so does the digest. */
     private fun carried(c: Carry): JSONObject {
-        val local = fileHashes(c.live)
-        c.plan.put("changes", changesOf(local, fileHashes(c.candidate), ownerEdited(c.record, local)))
+        val profile = packageProfile(c.record)
+        val local = fileHashes(c.live, profile)
+        c.plan.put("changes", changesOf(local, fileHashes(c.candidate, profile), ownerEdited(c.record, local)))
         refreshPlan(c.plan, c.candidate)
         return publicPlan(c.plan)
     }
@@ -627,7 +636,8 @@ class StoreInstaller(
         val c = carry(planId, open = false); val plan = c.plan; val mod = plan.getJSONObject("mod")
         val reference = plan.getJSONObject("manifest").getJSONObject("reference")
         val sample = fileHashes(File(c.release, "payload")); val base = fileHashes(File(c.release, "archive/base")); val assets = File(c.release, "archive/assets")
-        val local = fileHashes(c.live); val now = fileHashes(c.candidate); val owner = ownerEdited(c.record, local)
+        val profile = packageProfile(c.record)
+        val local = fileHashes(c.live, profile); val now = fileHashes(c.candidate, profile); val owner = ownerEdited(c.record, local)
         val removed = jsonStrings(reference.getJSONArray("removed"))
         val paths = (if (tree) local.keys else sample.keys + base.keys + removed + (local.keys + now.keys).filter { local[it] != now[it] }).distinct().sorted()
         require(offset in 0..paths.size) { "Смещение за пределами списка." }
@@ -712,7 +722,8 @@ class StoreInstaller(
     @Synchronized
     fun carryDone(planId: String, report: JSONObject): JSONObject {
         val c = carry(planId); val plan = c.plan; val mod = plan.getJSONObject("mod")
-        val local = fileHashes(c.live); val now = fileHashes(c.candidate); val owner = ownerEdited(c.record, local)
+        val profile = packageProfile(c.record)
+        val local = fileHashes(c.live, profile); val now = fileHashes(c.candidate, profile); val owner = ownerEdited(c.record, local)
         val changes = changesOf(local, now, owner)
         val changed = (0 until changes.length()).map { changes.getJSONObject(it).getString("path") }
         require(changed.isNotEmpty()) { "В кандидате нет ни одного изменения: мод не перенесён. Если переносить нечего, скажите это владельцу, а пустой перенос не сдавайте." }
@@ -797,7 +808,7 @@ class StoreInstaller(
         } else {
             if (previous.exists()) { deleteTree(target); move(previous, target) }
             else if (data.isNull("oldRecord") && !stage.exists()) deleteTree(target)
-            else if (!data.isNull("oldRecord")) require(signature(fileHashes(target)) == data.getString("oldSignature")) { "Нельзя подтвердить прежнюю версию после сбоя; файлы оставлены для восстановления." }
+            else if (!data.isNull("oldRecord")) require(signature(fileHashes(target, packageProfile(data.getJSONObject("oldRecord")))) == data.getString("oldSignature")) { "Нельзя подтвердить прежнюю версию после сбоя; файлы оставлены для восстановления." }
             if (data.isNull("oldRecord")) registry.remove(key) else registry.put(key, data.getJSONObject("oldRecord"))
             atomicJson(registryFile, registry)
         }
@@ -809,8 +820,9 @@ class StoreInstaller(
 
     private fun verifyRelease(archive: File, entry: JSONObject, manifestBytes: ByteArray): File {
         val expected = entry.getJSONObject("archive"); val hash = expected.getString("sha256")
+        val profile = StoreFormat.archiveProfile(entry)
         // A damaged download or a stale index is the source's trouble, never a ban of the package.
-        if (!(archive.isFile && archive.length() == expected.getLong("size") && archive.length() <= StoreFormat.MAX_ARCHIVE)) throw StoreSourceFault("Размер скачанного архива не совпадает с индексом.")
+        if (!(archive.isFile && archive.length() == expected.getLong("size") && archive.length() <= profile.archiveBytes)) throw StoreSourceFault("Размер скачанного архива не совпадает с индексом.")
         if (StoreFormat.sha256(archive) != hash) throw StoreSourceFault("SHA-256 скачанного архива не совпадает с индексом.")
         val manifest = StoreFormat.manifest(manifestBytes)
         val mod = manifest.getString("kind") == StoreFormat.MOD
@@ -830,7 +842,7 @@ class StoreInstaller(
                 val entries = zip.entries
                 var entryCount = 0
                 while (entries.hasMoreElements()) {
-                    require(++entryCount <= 4096) { "Слишком много служебных записей ZIP." }
+                    require(++entryCount <= profile.zipEntries) { "Слишком много служебных записей ZIP." }
                     val item = entries.nextElement(); val name = item.name
                     if (item.isUnixSymlink || !(item.unixMode == 0 || item.unixMode and 0xf000 in setOf(0, 0x8000, 0x4000))) throw StoreViolation("archive.unsafe", name.take(240), "Ссылки и специальные файлы в ZIP запрещены: ${name.take(240)}.")
                     if (item.generalPurposeBit.usesEncryption()) throw StoreViolation("archive.unsafe", name.take(240), "В архиве есть зашифрованная запись: ${name.take(240)}.")
@@ -840,10 +852,10 @@ class StoreInstaller(
                         require(directoryNames.add(p.lowercase(Locale.ROOT))) { "Повторяющийся каталог ZIP." }; continue
                     }
                     archivePath(name); if (!(name == "package.json" || declared.containsKey(name))) throw StoreViolation("content.mismatch", name, "Необъявленный файл в архиве: $name.")
-                    require(found.size < StoreFormat.MAX_FILES && name !in found) { "Повторяющийся файл или слишком много файлов ZIP." }
+                    require(found.size < profile.files && name !in found) { "Повторяющийся файл или слишком много файлов ZIP." }
                     val ceiling = if (name == "package.json") StoreFormat.MAX_METADATA else StoreFormat.MAX_FILE
                     val buffer = java.io.ByteArrayOutputStream(); val bytes = ByteArray(16384)
-                    zip.getInputStream(item).use { input -> while (true) { val count = input.read(bytes); if (count < 0) break; require(buffer.size() + count <= ceiling && total + count <= StoreFormat.MAX_UNPACKED) { "Превышен лимит распаковки." }; buffer.write(bytes, 0, count); total += count } }
+                    zip.getInputStream(item).use { input -> while (true) { val count = input.read(bytes); if (count < 0) break; require(buffer.size() + count <= ceiling && total + count <= profile.unpackedBytes) { "Превышен лимит распаковки." }; buffer.write(bytes, 0, count); total += count } }
                     val content = buffer.toByteArray()
                     if (name == "package.json") require(StoreFormat.canonical(StoreFormat.manifest(content)) == StoreFormat.canonical(manifest)) { "Манифест в ZIP отличается от проверенного." }
                     else { val record = declared.getValue(name); if (!(content.size.toLong() == record.getLong("size") && StoreFormat.sha256(content) == record.getString("sha256"))) throw StoreViolation("content.mismatch", name, "Размер или хеш файла $name не совпали с манифестом.") }
@@ -865,7 +877,9 @@ class StoreInstaller(
             copyFile(archive, File(fresh, "package.zip"))
             if (release.exists()) {
                 // A cached base is not trusted merely because its directory is named by a digest.
-                require(fileHashes(File(release, "payload")) == fileHashes(payload) && fileHashes(File(release, "archive")) == fileHashes(archiveRoot) && StoreFormat.sha256(File(release, "package.zip")) == hash) { "Сохранённый исходный выпуск повреждён." }
+                require(fileHashes(File(release, "payload"), profile) == fileHashes(payload, profile) &&
+                    fileHashes(File(release, "archive"), profile) == fileHashes(archiveRoot, profile) &&
+                    StoreFormat.sha256(File(release, "package.zip")) == hash) { "Сохранённый исходный выпуск повреждён." }
                 atomicJson(File(release, "analysis.json"), JSONObject().put("findings", findings))
                 deleteTree(fresh)
             } else move(fresh, release)
@@ -952,8 +966,14 @@ class StoreInstaller(
         return result.toString()
     }
 
+    private fun packageProfile(record: JSONObject): ArchiveProfile = StoreFormat.archiveProfile(record.getJSONObject("manifest"))
+    private fun candidateProfile(plan: JSONObject): ArchiveProfile =
+        packageProfile(if (plan.has("mod")) plan.getJSONObject("previousRecord") else plan)
+    private fun liveProfile(plan: JSONObject): ArchiveProfile =
+        plan.optJSONObject("previousRecord")?.let(::packageProfile) ?: candidateProfile(plan)
+
     private fun refreshPlan(plan: JSONObject, candidate: File) {
-        val hashes = fileHashes(candidate); val conflicts = plan.getJSONArray("conflicts")
+        val hashes = fileHashes(candidate, candidateProfile(plan)); val conflicts = plan.getJSONArray("conflicts")
         val unresolved = (0 until conflicts.length()).count { !conflicts.getJSONObject(it).optBoolean("resolved") }
         val carrying = plan.optJSONObject("mod")?.optJSONObject("carry")?.optString("state") == "open"
         plan.put("candidateSignature", signature(hashes)).put("status", if (carrying) "carrying" else if (unresolved == 0) "ready" else "conflicts")
@@ -968,10 +988,11 @@ class StoreInstaller(
     private fun planDigest(plan: JSONObject): String = StoreFormat.sha256(StoreFormat.canonical(JSONObject(plan.toString()).apply { remove("digest"); remove("snapshotId"); remove("appliedAt") }).toByteArray())
     private fun verifyCandidate(plan: JSONObject) {
         require(plan.getString("digest") == planDigest(plan)) { "Метаданные плана изменены после подготовки." }
-        require(signature(fileHashes(candidate(plan.getString("id")))) == plan.getString("candidateSignature")) { "Подготовленные файлы изменились после проверки." }
-        require(signature(fileHashes(incomingDir(plan))) == plan.getString("incomingSignature")) { "Исходный выпуск изменился после подготовки." }
+        require(signature(fileHashes(candidate(plan.getString("id")), candidateProfile(plan))) == plan.getString("candidateSignature")) { "Подготовленные файлы изменились после проверки." }
+        val incomingProfile = if (plan.optJSONObject("mod")?.optBoolean("removal") == true) ArchiveProfile.LARGE else packageProfile(plan)
+        require(signature(fileHashes(incomingDir(plan), incomingProfile)) == plan.getString("incomingSignature")) { "Исходный выпуск изменился после подготовки." }
     }
-    private fun verifyLive(plan: JSONObject) { val old = registry().optJSONObject(plan.getString("installationKey")); require((old?.let { StoreFormat.sha256(StoreFormat.canonical(it).toByteArray()) } ?: "missing") == plan.getString("baseRecordDigest")) { "Установленная версия изменилась. Подготовьте новый план." }; require(signature(fileHashes(targetFile(plan.getString("target")))) == plan.getString("liveSignature")) { "Локальные файлы изменились после подготовки. Новые правки сохранены; подготовьте план заново." } }
+    private fun verifyLive(plan: JSONObject) { val old = registry().optJSONObject(plan.getString("installationKey")); require((old?.let { StoreFormat.sha256(StoreFormat.canonical(it).toByteArray()) } ?: "missing") == plan.getString("baseRecordDigest")) { "Установленная версия изменилась. Подготовьте новый план." }; require(signature(fileHashes(targetFile(plan.getString("target")), liveProfile(plan))) == plan.getString("liveSignature")) { "Локальные файлы изменились после подготовки. Новые правки сохранены; подготовьте план заново." } }
     private fun checkDependencies(plan: JSONObject) { val registry = registry(); val dependencies = plan.getJSONObject("manifest").getJSONArray("dependencies"); for (i in 0 until dependencies.length()) { val d = dependencies.getJSONObject(i); val key = StoreFormat.sha256((plan.getString("sourceId") + "\n" + d.getString("id")).toByteArray()); val installed = registry.optJSONObject(key); require(installed != null && StoreFormat.versionMatches(installed.getString("version"), d.getString("version"))) { "Не установлена совместимая зависимость ${d.getString("id")}." } } }
     private fun publicPlan(plan: JSONObject): JSONObject = JSONObject(plan.toString()).apply { remove("previousRecord") }
     private fun candidate(id: String): File = File(File(plansDir, token(id)), "candidate")
@@ -979,7 +1000,7 @@ class StoreInstaller(
     private fun savePlan(plan: JSONObject) = atomicJson(File(File(plansDir, token(plan.getString("id"))), "plan.json"), plan)
     private fun registry(): JSONObject = if (registryFile.exists()) readJson(registryFile) else JSONObject()
     private fun readJson(file: File): JSONObject = StoreFormat.parse(file.readBytes(), 8 * StoreFormat.MAX_METADATA)
-    private fun baseDirectory(record: JSONObject): File { val directory = File(File(releases, StoreFormat.hash(record.getString("artifactSha256"))), "payload"); val declared = record.getJSONObject("baseFiles"); require(fileHashes(directory) == declared.keys().asSequence().associateWith { declared.getString(it) }) { "Исходная версия установленного пакета повреждена." }; return directory }
+    private fun baseDirectory(record: JSONObject): File { val directory = File(File(releases, StoreFormat.hash(record.getString("artifactSha256"))), "payload"); val declared = record.getJSONObject("baseFiles"); require(fileHashes(directory, packageProfile(record)) == declared.keys().asSequence().associateWith { declared.getString(it) }) { "Исходная версия установленного пакета повреждена." }; return directory }
     /** A name that climbs out of the package is an attack on the installer, not a slip of formatting. */
     private fun archivePath(name: String): String {
         if (name.startsWith('/') || '\\' in name || name.split('/').any { it == ".." } || Regex("^[A-Za-z]:").containsMatchIn(name)) throw StoreViolation("archive.unsafe", name.take(240), "Путь в архиве выходит за разрешённые каталоги: ${name.take(240)}.")
@@ -998,8 +1019,31 @@ class StoreInstaller(
         remembered[file.path]?.takeIf { it.first == length && it.second == changed }?.let { return it.third }
         return StoreFormat.sha256(file).also { remembered[file.path] = Triple(length, changed, it) }
     }
-    private fun fileHashes(root: File, quick: Boolean = false): Map<String, String> { if (!Files.exists(root.toPath(), NOFOLLOW_LINKS)) return emptyMap(); require(root.isDirectory && !Files.isSymbolicLink(root.toPath())); val result = sortedMapOf<String, String>(); var total = 0L; root.walkTopDown().forEach { file -> require(!Files.isSymbolicLink(file.toPath())) { "Ссылка в файлах пакета: ${file.name}." }; if (file.isFile) { val path = file.relativeTo(root).invariantSeparatorsPath; StoreFormat.path(path); require(file.length() <= StoreFormat.MAX_FILE && result.size < StoreFormat.MAX_FILES) { "Локальная версия превышает лимит файлов магазина." }; total += file.length(); require(total <= StoreFormat.MAX_UNPACKED) { "Локальная версия превышает лимит размера магазина." }; result[path] = if (quick) quickHash(file) else StoreFormat.sha256(file) } else require(file.isDirectory) }; StoreFormat.uniquePaths(result.keys); return result }
-    private fun copyTree(from: File, to: File) { require(!to.exists()); require(to.mkdirs()); fileHashes(from).keys.forEach { copyFile(File(from, it), File(to, it)) } }
+    private fun fileHashes(root: File, profile: ArchiveProfile = ArchiveProfile.STANDARD, quick: Boolean = false): Map<String, String> {
+        if (!Files.exists(root.toPath(), NOFOLLOW_LINKS)) return emptyMap()
+        require(root.isDirectory && !Files.isSymbolicLink(root.toPath()))
+        val result = sortedMapOf<String, String>()
+        var total = 0L
+        root.walkTopDown().forEach { file ->
+            require(!Files.isSymbolicLink(file.toPath())) { "Ссылка в файлах пакета: ${file.name}." }
+            if (file.isDirectory) return@forEach
+            require(file.isFile)
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            StoreFormat.path(path)
+            val size = file.length()
+            require(size <= StoreFormat.MAX_FILE && result.size < profile.files) { "Локальная версия превышает лимит файлов магазина." }
+            total += size
+            require(total <= profile.unpackedBytes) { "Локальная версия превышает лимит размера магазина." }
+            result[path] = if (quick) quickHash(file) else StoreFormat.sha256(file)
+        }
+        StoreFormat.uniquePaths(result.keys)
+        return result
+    }
+    private fun copyTree(from: File, to: File, profile: ArchiveProfile) {
+        require(!to.exists())
+        require(to.mkdirs())
+        fileHashes(from, profile).keys.forEach { copyFile(File(from, it), File(to, it)) }
+    }
     private fun copyFile(from: File, to: File) { require(Files.isRegularFile(from.toPath(), NOFOLLOW_LINKS)) { "Источник не является обычным файлом." }; val parent = requireNotNull(to.parentFile); require(parent.mkdirs() || parent.isDirectory) { "Файл конфликтует с каталогом назначения." }; FileOutputStream(to).use { output -> from.inputStream().use { it.copyTo(output) }; output.fd.sync() } }
     private fun move(from: File, to: File) { try { Files.move(from.toPath(), to.toPath(), ATOMIC_MOVE) } catch (_: java.nio.file.AtomicMoveNotSupportedException) { Files.move(from.toPath(), to.toPath()) } }
     private fun atomicJson(file: File, json: JSONObject) { requireNotNull(file.parentFile).mkdirs(); val temp = File(file.parentFile, file.name + ".tmp"); FileOutputStream(temp).use { it.write(json.toString().toByteArray()); it.fd.sync() }; try { Files.move(temp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) } catch (_: java.nio.file.AtomicMoveNotSupportedException) { Files.move(temp.toPath(), file.toPath(), REPLACE_EXISTING) } }

@@ -18,6 +18,20 @@ object StoreFormat {
     const val MAX_UNPACKED = 20_971_520
     const val MAX_FILE = 2_097_152
     const val MAX_FILES = 512
+
+    enum class ArchiveProfile(val archiveBytes: Int, val unpackedBytes: Int, val files: Int, val zipEntries: Int) {
+        STANDARD(MAX_ARCHIVE, MAX_UNPACKED, MAX_FILES, 4096),
+        LARGE(100 * 1024 * 1024, 128 * 1024 * 1024, 4096, 8192),
+    }
+
+    fun archiveProfile(value: JSONObject): ArchiveProfile {
+        if (!value.has("archiveProfile")) return ArchiveProfile.STANDARD
+        require(value.opt("archiveProfile") == "large" && value.optString("kind") == "module") {
+            "Профиль large доступен только пакетам модулей."
+        }
+        return ArchiveProfile.LARGE
+    }
+
     const val MAX_PAGES = 256
     const val MAX_PAGE_PACKAGES = 2000
     const val MAX_PACKAGES = 20_000
@@ -98,10 +112,13 @@ object StoreFormat {
         require(it.has("extends") == (it.optString("kind") == MOD)) { "Поле extends есть у мода и только у него." }
         if (it.has("extends")) require(id(str(it, "extends", 96)) != it.optString("id")) { "Мод не может менять сам себя." }
         identity(it); str(it, "title", 120); str(it, "summary", 600); https(str(it, "manifestUrl", 2048))
+        val profile = archiveProfile(it)
         val archive = obj(it, "archive")
         listed(archive, setOf("url", "sha256", "size", "unpackedSize", "fileCount"))
         https(str(archive, "url", 2048)); hash(str(archive, "sha256", 64))
-        integer(archive, "size", 1, MAX_ARCHIVE.toLong()); integer(archive, "unpackedSize", 1, MAX_UNPACKED.toLong()); integer(archive, "fileCount", 4, MAX_FILES.toLong())
+        integer(archive, "size", 1, profile.archiveBytes.toLong())
+        integer(archive, "unpackedSize", 1, profile.unpackedBytes.toLong())
+        integer(archive, "fileCount", 4, profile.files.toLong())
         val compatibility = obj(it, "compatibility")
         versions(compatibility, "minAxikoApi")
         if (it.has("tags")) strings(it, "tags", 12, 32).forEach { tag -> require(tag == tag.lowercase(Locale.ROOT) && tag.trim() == tag && tag.none { c -> c.code < 32 }) { "Тег должен быть строчным, без пробелов по краям." } }
@@ -247,8 +264,9 @@ object StoreFormat {
         // A mod runs nothing by itself: no entry. It names the package it changes and what its sample was made on.
         val mod = value.optString("kind") == MOD
         fields(value, setOf("schemaVersion", "id", "kind", "version", "publisher", "license", "sourceFormat", "runtime", "dependencies", "optionalDependencies", "capabilities", "files") +
-            if (mod) setOf("extends", "reference") else setOf("entry"), setOf("networkDomains"))
+            if (mod) setOf("extends", "reference") else setOf("entry"), setOf("networkDomains", "archiveProfile"))
         integer(value, "schemaVersion", 1, 1); identity(value)
+        val profile = archiveProfile(value)
         require(str(value, "sourceFormat", 32) == "readable") { "Пакет должен содержать читаемые исходники." }
         val entry = if (mod) "mod/brief.md" else path(str(value, "entry", 240))
         require(mod || entry.startsWith("code/")) { "Точка входа должна находиться в code/." }
@@ -268,7 +286,7 @@ object StoreFormat {
         if (value.has("networkDomains")) strings(value, "networkDomains", 32, 253).forEach {
             require(Regex("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?").matches(it)) { "Некорректный сетевой домен." }
         }
-        val files = array(value, "files", MAX_FILES - 1)
+        val files = array(value, "files", profile.files - 1)
         require(files.length() >= 3) { "В описи нужны README.md, LICENSE и точка входа." }
         var total = bytes.size.toLong(); val paths = ArrayList<String>()
         for (i in 0 until files.length()) {
@@ -280,7 +298,7 @@ object StoreFormat {
         }
         uniquePaths(paths)
         require(paths.containsAll(listOf("README.md", "LICENSE", entry))) { if (mod) "В описи мода отсутствуют README.md, LICENSE или задание mod/brief.md." else "В описи отсутствуют README.md, LICENSE или точка входа." }
-        require(total <= MAX_UNPACKED) { "Распакованный пакет превышает 20 МиБ." }
+        require(total <= profile.unpackedBytes) { "Распакованный пакет превышает лимит профиля." }
         if (mod) reference(value, paths)
     }
 
@@ -309,6 +327,7 @@ object StoreFormat {
 
     fun compatible(entry: JSONObject, manifest: JSONObject) {
         for (key in listOf("id", "kind", "version", "publisher", "license")) require(entry.getString(key) == manifest.getString(key)) { "Манифест не совпадает с индексом: $key." }
+        require(archiveProfile(entry) == archiveProfile(manifest)) { "Профиль архива не совпадает с индексом." }
         require(entry.optString("extends") == manifest.optString("extends")) { "Манифест не совпадает с индексом: extends." }
         val expected = entry.getJSONObject("compatibility"); val runtime = manifest.getJSONObject("runtime")
         require(expected.getInt("minAxikoApi") == runtime.getInt("axikoApi")) { "Требования API не совпадают с индексом." }
@@ -374,8 +393,19 @@ object StoreFormat {
         is Boolean, is Number -> value.toString()
         else -> error("Неизвестное значение JSON.")
     }
-    fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-    fun sha256(file: File): String { val digest = MessageDigest.getInstance("SHA-256"); file.inputStream().use { input -> val b = ByteArray(16384); while (true) { val n = input.read(b); if (n < 0) break; digest.update(b, 0, n) } }; return digest.digest().joinToString("") { "%02x".format(it) } }
+    fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+    fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(16384)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().toHexString()
+    }
     private fun identity(value: JSONObject) { id(str(value, "id", 96)); require(kindPattern.matches(str(value, "kind", 32))) { "Некорректный вид пакета." }; version(str(value, "version", 96)); id(str(value, "publisher", 96)); str(value, "license", 128) }
     /**
      * A structure of the catalog itself (its head, a page, a card, a listing, a picture): the fields this

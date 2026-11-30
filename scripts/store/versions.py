@@ -76,7 +76,8 @@ def changed_files(inventory: dict[str, str], manifest: dict) -> list[str]:
     return sorted(path for path in set(inventory) | set(published) if inventory.get(path) != published.get(path))
 
 
-def verdict(version, inventory: dict[str, str], manifest) -> tuple[str, list[str]]:
+def verdict(version, inventory: dict[str, str], manifest, *,
+            archive_profile=None, network_domains=None) -> tuple[str, list[str]]:
     """`new`, `unchanged` or `release`, with the files that changed; raises when the version is not honest."""
     parse(version)
     if manifest is None:
@@ -86,6 +87,10 @@ def verdict(version, inventory: dict[str, str], manifest) -> tuple[str, list[str
     changed = changed_files(inventory, manifest)
     if order < 0:
         raise VersionError(f'version {version} is lower than the published {published}; versions only go up')
+    if order == 0 and archive_profile != manifest.get('archiveProfile'):
+        raise VersionError(f'archiveProfile changed since the published {published}: raise "version" in store.json')
+    if order == 0 and network_domains is not None and network_domains != sorted(manifest.get('networkDomains', [])):
+        raise VersionError(f'networkDomains changed since the published {published}: raise "version" in store.json')
     if order == 0 and changed:
         shown = ', '.join(changed[:5]) + (f' and {len(changed) - 5} more' if len(changed) > 5 else '')
         raise VersionError(f'contents changed since the published {published} ({shown}) but the version did not: '
@@ -111,7 +116,10 @@ def check(store: Path, license_raw: bytes, exclude):
         try:
             prepared = builder.prepare(folder, license_raw, kinds)
             manifest = released_manifest(store, identity)
-            state, changed = verdict(prepared['version'], builder.inventory(prepared['payload']), manifest)
+            network = builder.network_summary(prepared['store'], prepared['payload'])
+            state, changed = verdict(prepared['version'], builder.inventory(prepared['payload']), manifest,
+                                     archive_profile=prepared['store'].get('archiveProfile'),
+                                     network_domains=network['declaredNetworkDomains'])
             published = manifest['version'] if manifest else None
             if identity in index and index[identity]['version'] != published:
                 raise VersionError(f'index.json offers {index[identity]["version"]} but {RELEASED}/ records {published}: '
