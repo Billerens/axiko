@@ -137,6 +137,19 @@ object Models {
         roles().optJSONObject(role)?.takeIf { it.optString("model").isNotBlank() }
 
     /**
+     * A chat's choice of another model, with the window the owner has stated for that same model
+     * in some role when the choice names none. Without it the chat would count against the size
+     * assumed for an unknown model, and fold a conversation that still fits.
+     */
+    internal fun withKnownWindow(picked: JSONObject, roles: JSONObject): JSONObject {
+        if (picked.optInt("context", 0) > 0) return picked
+        val known = roles.keys().asSequence().mapNotNull(roles::optJSONObject)
+            .filter { it.optString("model") == picked.optString("model") && it.optString("provider") == picked.optString("provider") }
+            .maxOfOrNull { it.optInt("context", 0) } ?: 0
+        return if (known > 0) JSONObject(picked.toString()).put("context", known) else picked
+    }
+
+    /**
      * Where requests of this role go; with [inherit], an unassigned role is served by the main model.
      * [chosen] is what one chat asks for instead: `{provider, model, …}` puts another model in the
      * role's place with its own options, and without a model (`{effort}`) only changes the options
@@ -149,7 +162,7 @@ object Models {
             (picked.optString("model") != usual?.optString("model") || picked.optString("provider") != usual?.optString("provider"))
         val assignment = when {
             picked == null -> usual
-            another -> picked
+            another -> withKnownWindow(picked, roles())
             usual == null -> null
             else -> JSONObject(usual.toString()).apply { picked.keys().forEach { put(it, picked.get(it)) } }
         }
@@ -172,8 +185,8 @@ object Models {
     }
 
     /**
-     * Models the provider offers (`GET /models`): `[{id, vision?, reasoning?}]`. The two flags
-     * are there only when the provider describes its models (OpenRouter does).
+     * Models the provider offers (`GET /models`): `[{id, vision?, reasoning?, context?}]`. The
+     * flags and the window are there only when the provider describes its models (OpenRouter does).
      */
     fun list(providerId: String): JSONArray {
         val all = providers()
@@ -210,6 +223,9 @@ object Models {
                     item.optJSONObject("architecture")?.optJSONArray("input_modalities")?.let { inputs ->
                         entry.put("vision", (0 until inputs.length()).any { inputs.optString(it) == "image" })
                     }
+                    listOf("context_length", "context_window", "max_context_length").firstNotNullOfOrNull { name ->
+                        item.optInt(name, 0).takeIf { it > 0 }
+                    }?.let { entry.put("context", it) }
                     item.optJSONArray("supported_parameters")?.let { supported ->
                         entry.put("reasoning", (0 until supported.length()).any { supported.optString(it) == "reasoning" })
                     }

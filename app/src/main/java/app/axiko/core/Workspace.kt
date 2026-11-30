@@ -156,6 +156,62 @@ object Workspace {
                 }
             }
         manifestFile.writeText(next.toString())
+        runCatching { offerMenu(factoryBytes(ctx, MENU).decodeToString()) }
+            .onFailure { Log.w("Axiko", "Не удалось дополнить меню", it) }
+    }
+
+    // ---- the menu -----------------------------------------------------------------------
+    // ui/nav.json is the owner's from the moment they reorder or trim it, so a new factory
+    // version does not replace it — and a screen the factory menu has gained since would never
+    // show up in it. Such items are added to the owner's menu, each once: what a menu has been
+    // offered is remembered, and an item the owner then takes away stays away.
+
+    private const val MENU = "ui/nav.json"
+
+    /** The factory menu as it was before the app began to remember what a menu had been offered. */
+    private val MENU_BEFORE = setOf(
+        "ui/home/index.html", "ui/tasks/index.html", "ui/routines/index.html", "ui/history/index.html", "ui/settings/index.html",
+    )
+
+    private fun offerMenu(factoryText: String) {
+        val factory = JSONObject(factoryText)
+        val seen = File(state, "menu.json")
+        val offered = runCatching { JSONObject(seen.readText()).getJSONArray("offered") }.getOrNull()
+            ?.let { list -> (0 until list.length()).map { list.getString(it) }.toSet() } ?: MENU_BEFORE
+        val file = File(root, MENU)
+        runCatching { JSONObject(file.readText()) }.getOrNull()
+            ?.let { mergeMenu(it, factory, offered) }
+            ?.let { file.writeText(it.toString(2) + "\n") }
+        seen.writeText(JSONObject().put("offered", JSONArray(menuItems(factory).orEmpty().map(::menuKey))).toString())
+    }
+
+    private fun menuItems(menu: JSONObject): List<JSONObject>? {
+        val list = menu.optJSONArray("items") ?: return null
+        return (0 until list.length()).map { list.optJSONObject(it) ?: return null }
+    }
+
+    private fun menuKey(item: JSONObject): String = item.optString("open").ifBlank { "chat:" + item.optString("chat") }
+
+    /**
+     * The owner's menu [own] with the items of the [factory] menu it has neither now nor been
+     * [offered] before, each next to the neighbour it has in the factory menu; null when there
+     * is nothing to add.
+     */
+    internal fun mergeMenu(own: JSONObject, factory: JSONObject, offered: Set<String>): JSONObject? {
+        val items = menuItems(own)?.toMutableList() ?: return null
+        val theirs = menuItems(factory) ?: return null
+        val place = { key: String -> items.indexOfFirst { menuKey(it) == key }.takeIf { it >= 0 } }
+        var added = false
+        theirs.forEachIndexed { index, item ->
+            val key = menuKey(item)
+            if (key in offered || place(key) != null) return@forEachIndexed
+            val after = theirs.subList(0, index).asReversed().firstNotNullOfOrNull { place(menuKey(it)) }
+            val before = theirs.subList(index + 1, theirs.size).firstNotNullOfOrNull { place(menuKey(it)) }
+            items.add(after?.plus(1) ?: before ?: items.size, JSONObject(item.toString()))
+            added = true
+        }
+        if (!added) return null
+        return JSONObject(own.toString()).put("items", JSONArray(items))
     }
 
     internal fun factoryBytes(ctx: Context, path: String): ByteArray =

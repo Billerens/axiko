@@ -404,7 +404,13 @@ class Conversation(
     fun setModel(value: JSONObject?): JSONObject {
         own = value?.takeIf { it.length() > 0 }
         save()
-        return model().also { emit(JSONObject().put("type", "model").put("model", it)) }
+        return model().also {
+            emit(JSONObject().put("type", "model").put("model", it))
+            // Another model has another window: the line under the chat's header is for the new one at once.
+            val taken = if (used > 0) used else synchronized(messages) { modelMessages().sumOf(::weigh) }
+            val window = it.optInt("window", 0)
+            if (taken > 0 && window > 0) emit(JSONObject().put("type", "usage").put("window", window).put("used", taken))
+        }
     }
 
     // ---- questions to the owner -----------------------------------------------------------------

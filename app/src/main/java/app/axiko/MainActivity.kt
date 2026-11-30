@@ -226,8 +226,8 @@ class MainActivity : Activity() {
         ) return
         App.prefs.edit().putString("suspicions.offered", generation).apply()
         screenNoticeDialog = AlertDialog.Builder(this)
-            .setTitle(I18n.t("Важные экраны изменены"))
-            .setMessage(I18n.t("После обновления некоторые действия могут отсутствовать на локально изменённых экранах."))
+            .setTitle(I18n.t("Важные системные файлы изменены"))
+            .setMessage(I18n.t("После обновления в локально изменённых системных файлах может не хватать новых возможностей."))
             .setNegativeButton(I18n.t("Позже"), null)
             .setPositiveButton(I18n.t("Посмотреть подозрения")) { _, _ -> open(Pages.SUSPICIONS_VIEW) }
             .show()

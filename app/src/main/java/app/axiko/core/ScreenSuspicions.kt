@@ -24,13 +24,51 @@ internal object ScreenSuspicions {
 
     internal data class MergeInput(val local: String, val factory: String, val diff: String)
 
-    // Only these entry points can be compared or restored through this feature.
+    /** The screens this feature began with: an install that has no record of what it has seen has seen these. */
+    internal val firstScreens = setOf(
+        "ui/settings/index.html", "ui/home/index.html", "ui/chat/index.html", "ui/nav/index.html", "ui/assistant/index.html",
+    )
+
+    // Only these system files can be compared or restored through this feature: the screens, the
+    // interface kit, what the agent reads about the app, the library and the tools. A copy of one
+    // that the owner or the agent has changed is kept through updates, so what a new version adds
+    // to it would be lost without a word. The menu (ui/nav.json) is not here: Workspace merges it.
+    // The agent's own memory (agent/memory.md) is not a system file.
     internal val titles = linkedMapOf(
         "ui/settings/index.html" to "Настройки",
         "ui/home/index.html" to "Главная",
         "ui/chat/index.html" to "Чат",
         "ui/nav/index.html" to "Навигация",
         "ui/assistant/index.html" to "Экран ассистента",
+        "ui/tasks/index.html" to "Задачи",
+        "ui/routines/index.html" to "Рутины",
+        "ui/history/index.html" to "История",
+        "ui/artifacts/index.html" to "Артефакты",
+        "ui/store/index.html" to "Магазин",
+        "ui/kit/kit.js" to "Набор интерфейса: скрипт",
+        "ui/kit/kit.css" to "Набор интерфейса: стили",
+        "ui/kit/chat-rich.js" to "Карточки чата",
+        "ui/kit/chat-commands.js" to "Команды чата",
+        "ui/kit/chat-work.js" to "Ход работы в чате",
+        "ui/i18n/en.json" to "Английский перевод интерфейса",
+        "agent/system.md" to "Инструкция агента",
+        "agent/handbook.md" to "Справочник агента",
+        "agent/api.md" to "Справка агента по API",
+        "lib/axiko.js" to "Библиотека Axiko",
+        "lib/boot.js" to "Запуск рабочей папки",
+        "lib/routines.js" to "Логика рутин",
+        "lib/ai.js" to "Библиотека моделей",
+        "lib/base.js" to "Библиотека базы знаний",
+        "lib/memory.js" to "Библиотека памяти",
+        "tools/routine_set.js" to "Инструмент routine_set",
+        "tools/routine_list.js" to "Инструмент routine_list",
+        "tools/web_read.js" to "Инструмент web_read",
+        "tools/web_search.js" to "Инструмент web_search",
+        "tools/memory_save.js" to "Инструмент memory_save",
+        "tools/memory_search.js" to "Инструмент memory_search",
+        "tools/base_add.js" to "Инструмент base_add",
+        "tools/base_find.js" to "Инструмент base_find",
+        "tools/module_check.js" to "Инструмент module_check",
     )
 
     internal fun workingFile(root: File, path: String): File {
@@ -84,6 +122,8 @@ internal class ScreenSuspicionStore(
         val findings: MutableMap<String, String> = linkedMapOf(),
         val dismissed: MutableMap<String, String> = linkedMapOf(),
         var generation: String = "",
+        /** The files this install has been watched for: one marked later is compared the first time it is met. */
+        val seen: MutableSet<String> = linkedSetOf(),
     )
 
     private data class Screen(
@@ -121,7 +161,7 @@ internal class ScreenSuspicionStore(
     fun observe(observations: List<ScreenSuspicions.FactoryObservation>, hasLegacyManifest: Boolean) {
         val stored = read()
         val previous = stored ?: Records()
-        val next = Records(previous.findings.toMutableMap(), previous.dismissed.toMutableMap(), previous.generation)
+        val next = Records(previous.findings.toMutableMap(), previous.dismissed.toMutableMap(), previous.generation, previous.seen.toMutableSet())
         val firstAdoption = stored == null && hasLegacyManifest
         var added = false
         for (observation in observations) {
@@ -129,11 +169,14 @@ internal class ScreenSuspicionStore(
             require(path in ScreenSuspicions.titles)
             if (next.dismissed[path] != newFactory) next.dismissed.remove(path)
             val factoryChanged = oldFactory != null && oldFactory != newFactory
+            // A file marked since this install was last looked at: updates may have passed over its local edit already.
+            val firstSight = hasLegacyManifest && next.seen.add(path)
             if (!differs || next.dismissed[path] == newFactory) {
                 next.findings.remove(path)
-            } else if (firstAdoption || factoryChanged) {
+            } else if (firstAdoption || factoryChanged || firstSight) {
                 if (next.findings.put(path, newFactory) != newFactory) added = true
             }
+            next.seen.add(path)
         }
         if (added) next.generation = UUID.randomUUID().toString()
         if (next != stored) write(next)
@@ -239,13 +282,16 @@ internal class ScreenSuspicionStore(
                 values.optString(path).takeIf { it.isNotBlank() }?.let { path to it }
             }.toMap(linkedMapOf())
         }
-        return Records(map("findings"), map("dismissed"), json.optString("generation"))
+        val seen = json.optJSONArray("seen")?.let { list -> (0 until list.length()).map { list.optString(it) } }
+            ?: ScreenSuspicions.firstScreens
+        return Records(map("findings"), map("dismissed"), json.optString("generation"), seen.filterTo(linkedSetOf()) { it in ScreenSuspicions.titles })
     }
 
     private fun write(records: Records) = writeAtomically(
         metadata,
         JSONObject().put("findings", JSONObject(records.findings))
             .put("dismissed", JSONObject(records.dismissed))
+            .put("seen", JSONArray(records.seen))
             .put("generation", records.generation).toString().toByteArray(Charsets.UTF_8),
     )
 

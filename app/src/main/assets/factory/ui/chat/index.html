@@ -2039,6 +2039,11 @@
     provider.value = providers.some(item => item.id === state.provider) ? state.provider : usualProvider;
     const model = h('input', { class: 'input mono', value: state.model || '', placeholder: 'Название модели', autocapitalize: 'off', autocomplete: 'off' });
     const vision = h('input', { type: 'checkbox', class: 'switch', checked: state.vision !== false });
+    // The window of the model: the chat counts how full it is against this, and folds the conversation by it.
+    const context = h('input', {
+      class: 'input', inputMode: 'numeric', placeholder: 'Сколько позволяет модель',
+      value: (state.own && state.own.context) || (state.model === usual.model && state.provider === usual.provider && usual.context) || '',
+    });
     const found = h('div', { class: 'models', hidden: true, 'data-raw': '' });
     const browse = h('button', { class: 'btn small' }, 'Показать модели провайдера');
     let all = [];
@@ -2047,7 +2052,12 @@
       const matches = all.filter(item => item.id.toLowerCase().includes(query));
       found.hidden = !all.length;
       found.replaceChildren(...(matches.length ? matches : all).slice(0, 200).map(item =>
-        h('button', { onclick: () => { model.value = item.id; found.hidden = true; if (item.vision !== undefined) vision.checked = item.vision; } },
+        h('button', { onclick: () => {
+          model.value = item.id;
+          found.hidden = true;
+          if (item.vision !== undefined) vision.checked = item.vision;
+          context.value = item.context || '';
+        } },
           h('span', { class: 'grow truncate' }, item.id), item.vision && ui.icon('eye'))));
     };
     browse.onclick = async () => {
@@ -2075,7 +2085,14 @@
     const quick = known.length > 1 && h('div', { class: 'chips', 'data-raw': '' }, known.map(item =>
       h('button', {
         class: 'chip',
-        onclick: () => { provider.value = item.provider; model.value = item.model; vision.checked = item.vision !== false; all = []; found.hidden = true; },
+        onclick: () => {
+          provider.value = item.provider;
+          model.value = item.model;
+          vision.checked = item.vision !== false;
+          context.value = item.context || '';
+          all = [];
+          found.hidden = true;
+        },
       }, item.model)));
 
     let effort = state.effort || '';
@@ -2101,11 +2118,13 @@
       const same = name === (usual.model || '') && provider.value === usualProvider;
       // Only what differs from the agent's usual model is the chat's own.
       const choice = {};
+      const size = Math.max(0, parseInt(context.value, 10) || 0);
       if (!same) Object.assign(choice, { provider: provider.value, model: name, vision: vision.checked });
       else if (vision.checked !== (usual.vision !== false)) choice.vision = vision.checked;
+      if (size && (!same || size !== (usual.context || 0))) choice.context = size;
       if (effort !== (same ? usual.effort || '' : '')) choice.effort = effort;
       if (!same) {
-        recent = [{ provider: provider.value, model: name, vision: vision.checked }]
+        recent = [{ provider: provider.value, model: name, vision: vision.checked, context: size }]
           .concat(recent.filter(item => item.model !== name || item.provider !== provider.value)).slice(0, 6);
         localStorage.setItem('chat.models', JSON.stringify(recent));
       }
@@ -2121,6 +2140,7 @@
       h('div', {}, browse),
       found,
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Понимает изображения'), vision),
+      field('Окно контекста, токенов', context),
       h('div', { class: 'field' }, h('span', {}, 'Усилие размышления'), efforts),
       h('div', { class: 'actions' },
         state.own && h('button', { class: 'btn', onclick: () => apply(null) }, 'Как в настройках'),

@@ -41,6 +41,44 @@ class ScreenSuspicionTest {
         )
 
     @Test
+    fun aFileMarkedLaterIsComparedTheFirstTimeAnExistingInstallMeetsIt() {
+        val handbook = "agent/handbook.md"
+        val store = store()
+        // What an install written by an earlier version holds: no list of the files it has been watched for.
+        metadata.parentFile!!.mkdirs()
+        metadata.writeText("""{"findings":{},"dismissed":{},"generation":""}""")
+        write(local)
+        write("# Мой справочник", handbook)
+        // The factory copies are the ones this install already has: only a newly marked file is news.
+        store.observe(
+            listOf(
+                FactoryObservation(path, hash(factory), hash(factory), true),
+                FactoryObservation(handbook, hash(factory), hash(factory), true),
+            ),
+            hasLegacyManifest = true,
+        )
+        val entries = store.state().getJSONArray("entries")
+        assertEquals(1, entries.length())
+        assertEquals(handbook, entries.getJSONObject(0).getString("path"))
+
+        // Left as it is, it does not come back until the factory copy changes.
+        store.dismiss(handbook, entries.getJSONObject(0).getString("revision"))
+        store().observe(listOf(FactoryObservation(handbook, hash(factory), hash(factory), true)), hasLegacyManifest = true)
+        assertEquals(0, store().state().getJSONArray("entries").length())
+    }
+
+    @Test
+    fun aCleanInstallHasNothingToCompareInTheFilesMarkedLater() {
+        val handbook = "agent/handbook.md"
+        val store = store()
+        write(factory, handbook)
+        store.observe(listOf(FactoryObservation(handbook, null, hash(factory), false)), hasLegacyManifest = false)
+        write("# Мой справочник", handbook)
+        store.observe(listOf(FactoryObservation(handbook, hash(factory), hash(factory), true)), hasLegacyManifest = true)
+        assertEquals(0, store.state().getJSONArray("entries").length())
+    }
+
+    @Test
     fun cleanInstallAndOrdinaryLocalEditsDoNotTriggerUntilFactoryChanges() {
         val store = store()
         write(factory)

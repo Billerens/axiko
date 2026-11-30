@@ -242,12 +242,18 @@ the APK against the offer, including its SHA-256, package ID, version, architect
 signing certificate. The system installer asks the owner to confirm an in-place update.
 Package updates for modules and mods use the store contracts below.
 
-## Important screens
+## Important screens and system files
 
-The shell registers the home, navigation, chat, Settings and assistant screens as important.
+The shell registers as important the system screens (home, navigation, chat, Settings,
+assistant, tasks, routines, history, artifacts, Store), the interface kit, the English
+interface translation, what the agent reads about the app (`agent/system.md`,
+`agent/handbook.md`, `agent/api.md`), the library in `lib/` and the factory tools in `tools/`.
 After a factory file changes, a preserved working copy can produce a suspicion in Settings.
-An initial check also covers installations that kept a modified screen before this feature
-existed. A suspicion marks a possible loss of functionality.
+A file is also checked the first time an existing installation meets it as important, so a
+modified copy kept by earlier versions is found. A suspicion marks a possible loss of
+functionality. The agent's memory is not a system file. The menu `ui/nav.json` is merged
+instead: items new to the factory menu join the owner's menu once, next to their factory
+neighbours, and an item the owner then removes stays removed.
 
 With `screen.suspicions`, `suspicions.state` returns the open entries and a notification
 generation. `suspicions.compare(path)` returns the difference from the working file to the

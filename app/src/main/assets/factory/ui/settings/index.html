@@ -2744,7 +2744,7 @@
     if (entries.length) systemTab.setAttribute('aria-label', ui.t('Система · Подозрения {}', entries.length));
     else systemTab.removeAttribute('aria-label');
     document.getElementById('suspicions-summary').textContent = ui.t(entries.length
-      ? 'После обновления некоторые действия могут отсутствовать на локально изменённых экранах.'
+      ? 'После обновления в локально изменённых системных файлах может не хватать новых возможностей.'
       : 'Подозрений нет.');
     const key = JSON.stringify(entries);
     if (key !== suspicionsKey) {
