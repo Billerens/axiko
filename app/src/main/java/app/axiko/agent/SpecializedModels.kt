@@ -42,6 +42,7 @@ object SpecializedModels {
     private val jobs = ConcurrentHashMap<String, Job>()
     private val downloads = ConcurrentHashMap.newKeySet<String>()
     private val stateLock = Any()
+    private val fileHandlers = setOf("magenta", "gguf", "bergamot", "tinyaudio", "opus")
     private val network = Llm.client.newBuilder().readTimeout(12, TimeUnit.MINUTES)
         .callTimeout(15, TimeUnit.MINUTES).retryOnConnectionFailure(false)
         .followRedirects(false).followSslRedirects(false).build()
@@ -142,7 +143,7 @@ object SpecializedModels {
         TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build(),
     )
 
-    fun list(kind: String? = null, readyOnly: Boolean = false): JSONArray {
+    fun list(kind: String? = null): JSONArray {
         val downloaded = if (kind == null || kind == "translate") downloadedLanguages() else emptySet()
         val configured = bindings()
         val providers = Models.providers()
@@ -152,12 +153,10 @@ object SpecializedModels {
             val id = spec.getString("id")
             val installed = when (spec.optString("local")) {
                 "mlkit" -> downloaded.any { it != TranslateLanguage.ENGLISH }
-                "magenta", "gguf", "bergamot", "tinyaudio" -> hasFiles(id)
-                else -> false
+                else -> spec.optString("local") in fileHandlers && hasFiles(id)
             }
             val binding = configured.optJSONObject(id)
             val providerReady = binding != null && binding.optString("id") in ids
-            if (readyOnly && !installed && !providerReady) return@mapNotNull null
             JSONObject(spec.toString()).put("installed", installed).put("downloading", id in downloads)
                 .put("providerReady", providerReady).apply {
                     binding?.let { put("provider", it) }
@@ -197,8 +196,8 @@ object SpecializedModels {
     fun install(id: String, options: JSONObject): Boolean {
         val spec = entry(id)
         val handler = spec.optString("local")
-        require(handler in setOf("mlkit", "magenta", "gguf", "bergamot", "tinyaudio")) {
-            "Установите её рантайм и подключите провайдера."
+        require(handler == "mlkit" || handler in fileHandlers) {
+            "Установка этой модели на устройство пока недоступна."
         }
         check(downloads.add(id)) { "Загрузка уже выполняется." }
         var failure: String? = null
@@ -306,9 +305,8 @@ object SpecializedModels {
                                 30, TimeUnit.SECONDS)
                         }
                     }
-                    "magenta", "gguf", "bergamot", "tinyaudio" ->
-                        check(modelDir(id).deleteRecursively()) { "Не удалось удалить модель." }
-                    else -> throw LlmError("Локальной установкой управляет рантайм модели.")
+                    in fileHandlers -> check(modelDir(id).deleteRecursively()) { "Не удалось удалить модель." }
+                    else -> throw LlmError("Для этой модели нет файлов на устройстве.")
                 }
             }
             return true
@@ -340,24 +338,32 @@ object SpecializedModels {
         val spec = entry(id)
         val kind = spec.getString("kind")
         val payload = validateInput(kind, args)
-        val requested = args.optString("execution", "auto")
+        val requested = args.optString("execution", "local")
         require(requested in setOf("local", "provider", "auto")) { "Неизвестный режим выполнения." }
         val handler = spec.optString("local")
         val pair = if (handler == "mlkit" && requested != "provider") {
             listOf(payload.getString("from"), payload.getString("to")).map(TranslateLanguage::fromLanguageTag)
         } else emptyList()
+        val supported = when (handler) {
+            "mlkit" -> pair.size == 2 && pair.all { it != null }
+            "bergamot" -> SpecializedBergamot.supports(payload.getString("from"), payload.getString("to"))
+            "opus" -> SpecializedOpus.supports(payload.getString("from"), payload.getString("to"))
+            else -> true
+        }
         val installed = when (handler) {
-            "mlkit" -> pair.size == 2 && pair.all { it != null } &&
+            "mlkit" -> supported &&
                 downloadedLanguages().containsAll(pair.filterNotNull().filterNot { it == TranslateLanguage.ENGLISH })
-            "bergamot" -> hasFiles(id) && SpecializedBergamot.supports(payload.getString("from"), payload.getString("to"))
-            "magenta", "gguf", "tinyaudio" -> hasFiles(id)
-            else -> false
+            else -> supported && handler in fileHandlers && hasFiles(id)
         }
         val execution = if (requested == "local" || requested == "auto" && installed) "local" else "provider"
         val binding = bindings().optJSONObject(id)
-        if (execution == "local") check(installed) { "Установите модель или нужную пару языков в настройках." }
+        if (execution == "local") {
+            check(handler.isNotEmpty()) { "У этой модели пока нет встроенного движка для запуска на устройстве." }
+            check(supported) { "Эта модель на устройстве не поддерживает выбранную пару языков." }
+            check(installed) { "Скачайте модель или нужную пару языков в разделе «Настройки → Модели»." }
+        }
         val target = if (execution == "provider") {
-            check(binding != null) { "Установите модель или подключите провайдера в настройках." }
+            check(binding != null) { "Сначала выберите сервер для этой модели в разделе «Через сервер»." }
             Models.toolTarget(binding.getString("id"), binding.getString("model"))
         } else null
         val job = Job(id, kind, owner, execution)
@@ -380,6 +386,7 @@ object SpecializedModels {
                         SpecializedMusic.generate(id, modelDir(id), payload, job::cancelled))
                     handler == "gguf" -> SpecializedGguf.translate(id, modelDir(id), payload, job::cancelled)
                     handler == "bergamot" -> SpecializedBergamot.translate(modelDir(id), payload)
+                    handler == "opus" -> SpecializedOpus.translate(modelDir(id), payload, job::cancelled)
                     handler == "tinyaudio" -> save(job, "audio/wav",
                         SpecializedTinyAudio.generate(modelDir(id), payload, job::cancelled))
                     else -> throw LlmError("Рантайм модели недоступен.")

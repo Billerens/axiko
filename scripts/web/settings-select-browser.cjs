@@ -27,6 +27,7 @@ async function openSettings(browser, width) {
   await page.addInitScript(platform => {
     window.__lang = 'ru';
     window.axikoProbe = true;
+    window.modelSettingsCalls = [];
     const response = {
       'sys.info': { version: '0.3.2', device: 'Test phone', android: '16' },
       'lang.status': { language: 'ru', setting: 'auto', languages: [{ code: 'ru', name: 'Русский' }] },
@@ -51,6 +52,11 @@ async function openSettings(browser, width) {
       'update.state': { status: 'current', installedVersion: '0.3.2' },
       'usage.summary': { days: [] },
       'local.status': [], 'modules.list': [],
+      'specialized.list': [
+        { id: 'bergamot', kind: 'translate', title: 'Bergamot', local: 'bergamot', installed: false },
+        { id: 'music', kind: 'music', title: 'Music through a server',
+          provider: { id: 'local', model: 'audio-endpoint', protocol: 'soundbox' } },
+      ],
       'secret.names': [], 'mcp.servers': [], 'theme.list': [], 'bubble.looks': { looks: [] }, 'launcher.icons': [],
     };
     window.axiko = {
@@ -59,6 +65,13 @@ async function openSettings(browser, width) {
       back() {},
       eval: async () => true,
       async native(name, ...args) {
+        if (name === 'specialized.install' || name === 'specialized.config') {
+          window.modelSettingsCalls.push([name, ...args]);
+          const model = response['specialized.list'].find(entry => entry.id === args[0]);
+          if (name === 'specialized.install') model.installed = true;
+          else model.provider = args[1];
+          return true;
+        }
         if (name === 'pref.get') {
           return args[0] === 'chat.retryLimit' ? 'unlimited' : args[1] ?? null;
         }
@@ -146,6 +159,34 @@ async function checkCompactPicker(page, width) {
   }
 }
 
+async function checkSpecializedModels(page) {
+  await page.locator('#tabs [data-id="models"]').click();
+  const catalogue = page.locator('#specialized-catalog');
+  const server = page.locator('#specialized-server');
+  await catalogue.getByRole('heading', { name: 'Bergamot' }).waitFor();
+  assert.equal(await catalogue.getByRole('button', { name: 'Провайдер' }).count(), 0);
+  assert.equal(await page.locator('#specialized-tabs [data-specialized-kind="music"]').count(), 0);
+  assert.equal(await server.evaluate(element => element.open), false);
+  assert.equal(await page.locator('#specialized-server-model option').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.modelSettingsCalls), []);
+
+  await catalogue.getByRole('button', { name: 'Скачать' }).click();
+  await catalogue.getByRole('button', { name: 'Удалить' }).waitFor();
+  await server.getByText('Через сервер', { exact: true }).click();
+  await server.getByText('Локальный сервер для тестов · audio-endpoint', { exact: true }).waitFor();
+  assert.equal(await server.getByRole('button', { name: 'Скачать' }).count(), 0);
+  await server.getByRole('button', { name: 'Настроить подключение' }).click();
+  const sheet = page.locator('.sheet');
+  assert.equal(await sheet.locator('select').first().inputValue(), 'local');
+  assert.equal(await sheet.locator('select').last().inputValue(), 'soundbox');
+  await sheet.getByRole('button', { name: 'Сохранить' }).click();
+  await sheet.waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.modelSettingsCalls), [
+    ['specialized.install', 'bergamot', {}],
+    ['specialized.config', 'music', { id: 'local', model: 'audio-endpoint', protocol: 'soundbox' }],
+  ]);
+}
+
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
   try {
@@ -180,6 +221,11 @@ async function main() {
       await checkPopup(page, width, voice);
       await checkCompactPicker(page, width);
       await checkProviderVoiceSheet(page, width);
+      if (width === 320 || width === 1280) {
+        await page.locator('.sheet-back').click({ position: { x: 2, y: 2 } });
+        await page.locator('.sheet').waitFor({ state: 'hidden' });
+        await checkSpecializedModels(page);
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       console.log(JSON.stringify({ viewport: width, settingsFields: fields.length, minimumControlWidth: Math.round(Math.min(...fields.map(field => field.width))) }));
       await page.close();

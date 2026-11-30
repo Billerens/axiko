@@ -130,13 +130,14 @@ re-registering sensors and jobs to work around missing access.
 ## Specialized models
 
 The `models.specialized` shell feature adds translation, contextual translation, sound and music
-models to Settings → Models. The owner installs model files and assigns a network provider there. Both a
-self-hosted service and a managed API use a provider profile with a base URL and credentials.
+models to Settings → Models. The owner downloads the available on-device models from this list.
+Server execution is optional. The server section accepts both self-hosted and managed APIs using
+a provider profile with a base URL and credentials.
 
 | Method | Contract |
 | --- | --- |
 | `specialized.list()` | Catalog with model IDs, capabilities, limits and readiness. |
-| `specialized.run(id, options)` | Starts a job and returns `{jobId,id,kind,state}`. `execution` accepts `local`, `provider` or `auto`. `auto` uses a ready local model or the configured provider. |
+| `specialized.run(id, options)` | Starts a job and returns `{jobId,id,kind,state}`. `execution` defaults to `local`. Choose `provider` for a configured server, or explicitly choose `auto` to use a ready local model with the configured server as an alternative. |
 | `specialized.status(jobId)` | Returns state, execution route, `queuedMs` and, after execution starts, `elapsedMs`. Results include `text`, `file` and `mime`, or `error`. Audio and MIDI paths are suitable for chat file cards. |
 | `specialized.cancel(jobId)` | Requests cancellation and returns the job state. |
 

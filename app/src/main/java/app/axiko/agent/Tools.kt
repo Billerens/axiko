@@ -298,19 +298,20 @@ object Tools {
         ),
         tool("chat_poll_result", "Прочитать ответы владельца на опрос текущего чата. Не ждёт ответа.",
             Param("id", "string", "Идентификатор карточки из chat_present. Если нет, берётся последний опрос.", required = false)),
-        tool(SPECIALIZED_LIST, "Найти специализированные модели, проверить готовность на телефоне и подключение провайдера. " +
-            "Укажите id для полного описания и ограничений. Владелец скачивает модели и настраивает провайдеров в Настройки → Модели.",
+        tool(SPECIALIZED_LIST, "Найти специализированные модели для запуска на устройстве. " +
+            "Укажите id для полного описания. Владелец скачивает модели в Настройки → Модели.",
             Param("kind", "string", "translate, translate-context, sound или music", required = false),
-            Param("readyOnly", "boolean", "Показать только модели, готовые на телефоне или через провайдера", required = false),
+            Param("readyOnly", "boolean", "Показать только готовые к запуску модели", required = false),
+            Param("includeServer", "boolean", "Включить варианты для сервера по просьбе пользователя", required = false),
             Param("id", "string", "Подробности одной модели", required = false)),
         function(SPECIALIZED_RUN,
             "Запустить задачу выбранной модели и получить jobId. Сначала уточните ID и возможности через specialized_models. " +
                 "Для перевода передайте text, from и to; для звука или музыки — prompt. " +
-                "Проверяйте результат через specialized_job. Модель и провайдера настраивает владелец.",
+                "Проверяйте результат через specialized_job. По умолчанию модель запускается на устройстве.",
             JSONObject(
                 """{"type":"object","properties":{
                   "id":{"type":"string","description":"ID модели из specialized_models"},
-                  "execution":{"type":"string","enum":["local","provider","auto"],"description":"auto по умолчанию: телефон при готовой модели, иначе настроенный владельцем провайдер. local — только на телефоне, provider — через провайдера"},
+                  "execution":{"type":"string","enum":["local","provider","auto"],"description":"local по умолчанию — на устройстве. Для согласованного сетевого запуска используйте provider. auto выбирает готовую локальную модель или уже настроенный сервер"},
                   "text":{"type":"string","description":"Исходный текст перевода"},
                   "from":{"type":"string","description":"Язык исходника, например ru"},
                   "to":{"type":"string","description":"Язык перевода, например en"},
@@ -500,13 +501,20 @@ object Tools {
     private fun specializedListing(args: JSONObject): JSONArray {
         val id = args.optString("id").trim()
         val kind = args.optString("kind").ifBlank { null }
-        val list = SpecializedModels.list(kind, args.optBoolean("readyOnly"))
-        val items = (0 until list.length()).asSequence().map(list::getJSONObject)
+        val readyOnly = args.optBoolean("readyOnly")
+        val includeServer = args.optBoolean("includeServer")
+        val list = SpecializedModels.list(kind)
+        val items = (0 until list.length()).asSequence().map(list::getJSONObject).filter { item ->
+            val local = item.optString("local").isNotEmpty()
+            (local || includeServer || id.isNotEmpty()) &&
+                (!readyOnly || item.optBoolean("installed") || includeServer && item.optBoolean("providerReady"))
+        }
         return if (id.isNotEmpty()) {
             JSONArray().put(items.firstOrNull { it.getString("id") == id }
                 ?: error("Модель $id недоступна при выбранных фильтрах."))
         } else {
-            val keys = listOf("id", "title", "kind", "runtime", "local", "installed", "downloading", "providerReady", "provider")
+            val fields = listOf("id", "title", "kind", "runtime", "local", "installed", "downloading")
+            val keys = if (includeServer) fields + listOf("providerReady", "provider") else fields
             JSONArray(items.map { item ->
                 JSONObject().apply { keys.forEach { key -> if (item.has(key)) put(key, item.get(key)) } }
             }.toList())

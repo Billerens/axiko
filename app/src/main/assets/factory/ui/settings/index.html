@@ -96,6 +96,12 @@
     color: var(--accent);
   }
 
+  .specialized-server-settings {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+
   /* A row that cannot be used right now: a backup is being made. */
   .list > button:disabled {
     opacity: .5;
@@ -335,10 +341,17 @@
 
     <section class="section" id="specialized-models">
       <h2>Специализированные модели</h2>
-      <p class="muted small">Подключите модели, чтобы агент мог переводить тексты и создавать звуки и музыку. Загрузки запускаются вручную.</p>
+      <p class="muted small">Скачайте модели для перевода, звуков и музыки. После установки они работают на устройстве.</p>
       <nav class="chips specialized-tabs" id="specialized-tabs" aria-label="Задачи моделей"></nav>
       <div id="specialized-status" class="value" role="status" hidden></div>
       <div class="specialized-catalog" id="specialized-catalog"></div>
+      <details id="specialized-server" hidden>
+        <summary>Через сервер</summary>
+        <div class="specialized-server-settings">
+          <label class="field"><span>Модель</span><select class="input" id="specialized-server-model"></select></label>
+          <div id="specialized-server-selection"></div>
+        </div>
+      </details>
     </section>
 
     <section class="section">
@@ -759,6 +772,9 @@
   const specializedTabs = document.getElementById('specialized-tabs');
   const specializedCatalog = document.getElementById('specialized-catalog');
   const specializedStatus = document.getElementById('specialized-status');
+  const specializedServer = document.getElementById('specialized-server');
+  const specializedServerModel = document.getElementById('specialized-server-model');
+  const specializedServerSelection = document.getElementById('specialized-server-selection');
 
   function catalogText(text) {
     if (typeof text === 'string') return text;
@@ -779,7 +795,7 @@
       if (request !== specializedRefresh) return;
       if (!Array.isArray(next)) throw new Error(ui.t('Не удалось загрузить список моделей'));
       specializedModels = next;
-      setSpecializedStatus(next.length ? '' : ui.t('Нет доступных специализированных моделей'));
+      setSpecializedStatus(next.some(model => model.local) ? '' : ui.t('Нет доступных моделей для этого устройства'));
       renderSpecializedCatalog();
     } catch (error) {
       if (request === specializedRefresh) setSpecializedStatus(error.message || ui.t('Не удалось загрузить список моделей'));
@@ -787,8 +803,8 @@
   }
 
   function renderSpecializedCatalog() {
-    const kinds = [...new Set(specializedModels.map(model => model.kind))];
-    if (!kinds.length) return;
+    const localModels = specializedModels.filter(model => model.local);
+    const kinds = [...new Set(localModels.map(model => model.kind))];
     if (!kinds.includes(specializedKind)) specializedKind = kinds[0];
     const focused = document.activeElement?.dataset.specializedKind;
     specializedTabs.replaceChildren(...kinds.map(kind => {
@@ -799,7 +815,9 @@
       }, specializedKinds.get(kind) || 'Другие задачи');
     }));
     if (focused) specializedTabs.querySelector('.on')?.focus({ preventScroll: true });
-    specializedCatalog.replaceChildren(...specializedModels.filter(model => model.kind === specializedKind).map(specializedCard));
+    specializedCatalog.replaceChildren(...localModels.filter(model => model.kind === specializedKind).map(specializedCard));
+    specializedServer.hidden = !specializedModels.length;
+    if (specializedServer.open) renderSpecializedServer();
   }
 
   function specializedCard(model) {
@@ -807,39 +825,60 @@
     const percent = specializedProgress.get(model.id);
     const languages = (model.languages || []).map(code => catalogText((model.supportedLanguages || [])
       .find(language => language.code === code)?.name) || code);
-    const badge = (label, ready = false) => h('span', { class: ready ? 'badge specialized-ready' : 'badge' }, label);
-    const localState = model.local && badge(model.installed ? 'Установлена' : 'Для запуска на телефоне', model.installed);
-    const provider = model.provider && providers.find(item => item.id === model.provider.id);
-    const localInstall = model.local && (!model.installed || model.supportedLanguages?.length);
+    const localInstall = !model.installed || model.supportedLanguages?.length;
 
     return h('article', { class: 'card specialized-model' },
-      h('div', { class: 'chips' }, h('h3', {}, ui.raw(model.title)), localState, provider && badge('Провайдер подключён', true)),
+      h('div', { class: 'chips' }, h('h3', {}, ui.raw(model.title)),
+        model.installed && h('span', { class: 'badge specialized-ready' }, 'Установлена')),
       h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
       h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
       languages.length ? h('p', { class: 'value' }, ui.raw(ui.t('Загруженные языки · {}', languages.join(', ')))) : null,
-      provider && h('p', { class: 'value' }, ui.raw(`${provider.name} · ${model.provider.model}`)),
       pending && h('div', { class: 'value', role: 'status', 'data-specialized-progress': model.id },
         ui.raw(Number.isFinite(percent) ? ui.t('Скачивание · {}%', percent) : ui.t('Скачивание…'))),
       h('div', { class: 'actions' },
         localInstall && h('button', {
           class: 'btn small primary', type: 'button', disabled: pending, onclick: () => installSpecialized(model),
         }, model.supportedLanguages?.length ? 'Выбрать языки' : 'Скачать'),
-        model.local && model.installed && h('button', {
+        model.installed && h('button', {
           class: 'btn small', type: 'button', disabled: pending, onclick: () => removeSpecialized(model),
         }, 'Удалить'),
-        h('button', {
-          class: 'btn small' + (model.local || provider ? '' : ' primary'), type: 'button',
-          onclick: () => editSpecializedProvider(model),
-        }, 'Провайдер'),
-        h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model) }, 'Файлы и запуск')));
+        h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model) }, 'Подробнее')));
   }
+
+  function renderSpecializedServer() {
+    const selected = specializedServerModel.value || specializedModels.find(model => model.provider)?.id
+      || specializedModels.find(model => !model.local)?.id;
+    specializedServerModel.replaceChildren(...specializedModels.map(model =>
+      h('option', { value: model.id }, ui.raw(model.title))));
+    if (specializedModels.some(model => model.id === selected)) specializedServerModel.value = selected;
+    renderSpecializedServerSelection();
+  }
+
+  function renderSpecializedServerSelection() {
+    const model = specializedModels.find(entry => entry.id === specializedServerModel.value);
+    if (!model) { specializedServerSelection.replaceChildren(); return; }
+    const provider = model.provider && providers.find(item => item.id === model.provider.id);
+    specializedServerSelection.replaceChildren(h('article', { class: 'card specialized-model' },
+      h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
+      h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
+      provider && h('p', { class: 'value' }, ui.raw(`${provider.name} · ${model.provider.model}`)),
+      !model.local && h('p', { class: 'value' }, 'Запуск доступен через совместимый сервер.'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn small', type: 'button', onclick: () => editSpecializedProvider(model) }, 'Настроить подключение'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model, true) }, 'Файлы и запуск'))));
+  }
+
+  specializedServer.addEventListener('toggle', () => {
+    if (specializedServer.open) renderSpecializedServer();
+  });
+  specializedServerModel.onchange = renderSpecializedServerSelection;
 
   function specializedLink(url, label) {
     try { if (new URL(url).protocol !== 'https:') return null; } catch { return null; }
     return h('a', { class: 'btn small', href: url, target: window.__axiko ? null : '_blank', rel: 'noopener noreferrer' }, label);
   }
 
-  function specializedDetails(model) {
+  function specializedDetails(model, throughServer = false) {
     const fileSize = bytes => {
       const format = new Intl.NumberFormat(window.__lang || 'ru', { maximumFractionDigits: 2 });
       return bytes >= 1e9 ? ui.t('{} ГБ', format.format(bytes / 1e9)) : ui.t('{} МБ', format.format(bytes / 1e6));
@@ -850,8 +889,8 @@
       h('h3', {}, ui.raw(model.title)),
       h('p', { class: 'value' }, ui.raw(ui.t('Движок · {}', catalogText(model.runtime)))),
       h('p', { class: 'value' }, ui.raw(ui.t('Идентификатор для агента · {}', model.id))),
-      !model.local && h('p', { class: 'value' }, 'Запустите модель в совместимом движке, затем подключите его API через провайдера.'),
-      h('div', { class: 'chips' }, specializedLink(model.setup, 'Инструкция по запуску'), specializedLink(model.source, 'Страница модели')),
+      throughServer && h('p', { class: 'value' }, 'Запустите модель в совместимом движке, затем подключите его API через провайдера.'),
+      h('div', { class: 'chips' }, throughServer && specializedLink(model.setup, 'Инструкция по запуску'), specializedLink(model.source, 'Страница модели')),
       files.length ? h('div', { class: 'chips' }, files) : null,
     ]);
   }

@@ -22,12 +22,12 @@
     "title": "Mozilla Bergamot",
     "kind": "translate",
     "description": {
-      "en": "Compact offline translation with directional model packs. Firefox for Android already uses it, and a standalone Android implementation is available.",
-      "ru": "Компактный офлайн-перевод с отдельными пакетами для языковых направлений. Работает в Firefox для Android, есть и отдельная реализация для Android."
+      "en": "Compact offline text translation between Russian and English.",
+      "ru": "Компактная модель для офлайн-перевода между русским и английским."
     },
     "limits": {
-      "en": "This built-in pack covers both Russian–English directions and uses about 72 MB after installation. For other directions choose a compatible provider.",
-      "ru": "Встроенный пакет поддерживает оба направления русский ↔ английский и занимает около 72 МБ после установки. Другие направления доступны через совместимый провайдер."
+      "en": "The installed pack takes about 72 MB and covers both directions.",
+      "ru": "Установленный пакет занимает около 72 МБ и поддерживает оба направления перевода."
     },
     "runtime": "Native Bergamot / Translate Kit",
     "source": "https://firefox-source-docs.mozilla.org/toolkit/components/translations/resources/03_bergamot.html",
@@ -83,29 +83,61 @@
     "title": "OPUS-MT",
     "kind": "translate",
     "description": {
-      "en": "Directional Marian translation models with a CTranslate2 INT8 implementation for Android. Includes direct English pairs for Russian, Belarusian and Ukrainian.",
-      "ru": "Модели Marian для отдельных направлений с реализацией CTranslate2 INT8 для Android. Есть прямые пары между английским и русским, белорусским и украинским."
+      "en": "Offline translation of messages and short texts between Russian and English.",
+      "ru": "Офлайн-перевод сообщений и коротких текстов между русским и английским."
     },
     "limits": {
-      "en": "Download a pack for each direction. Small Russian–English packs are around 70 MB per direction, while OPUS-MT Big packs are larger. Axiko needs a compatible provider for this model.",
-      "ru": "Для каждого направления нужен свой пакет. Малые русско-английские пакеты занимают около 70 МБ на направление, а OPUS-MT Big — больше. Для запуска из Axiko нужен совместимый провайдер."
+      "en": "About 228 MB for both directions. Runs on the CPU. Split long texts into shorter passages.",
+      "ru": "Около 228 МБ за оба направления. Работает на CPU. Длинный текст лучше переводить частями."
     },
-    "runtime": "CTranslate2 INT8 / Marian",
-    "source": "https://huggingface.co/Helsinki-NLP",
-    "setup": "https://github.com/etcusr/kat-translator#models-and-platform-differences",
-    "assets": []
+    "runtime": "Marian / ONNX Runtime INT8",
+    "source": "https://huggingface.co/Helsinki-NLP/opus-mt-en-ru",
+    "setup": "https://huggingface.co/Xenova/opus-mt-en-ru",
+    "assets": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/e050376e960175e8ddc5cff85025dc8436cddd68/tokenizer.json",
+        "bytes": 7205388,
+        "sha256": "981cd3d9fef6bb4dda8082afda716b65deb6717cb3ef35ac0b57002c09dec2bb"
+      },
+      {
+        "name": "en-ru-encoder.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/e050376e960175e8ddc5cff85025dc8436cddd68/onnx/encoder_model_quantized.onnx",
+        "bytes": 51628446,
+        "sha256": "97f28d8295d231b7da721ded06fa8c034787df2122cd8f85b904abdc4d15bd53"
+      },
+      {
+        "name": "en-ru-decoder.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/e050376e960175e8ddc5cff85025dc8436cddd68/onnx/decoder_model_merged_quantized.onnx",
+        "bytes": 58931576,
+        "sha256": "7efefcd793a5663bc204224a92a123524f3dfe2ffad59e5f73d6734d1b11ad04"
+      },
+      {
+        "name": "ru-en-encoder.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-ru-en/resolve/afe8c6c738ec81b6d033fd8f44f9678a639a7c67/onnx/encoder_model_quantized.onnx",
+        "bytes": 51628446,
+        "sha256": "c10df0466540534bb70c4402d539c349b8bfa9968184cad89f51408cf13e7eb7"
+      },
+      {
+        "name": "ru-en-decoder.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-ru-en/resolve/afe8c6c738ec81b6d033fd8f44f9678a639a7c67/onnx/decoder_model_merged_quantized.onnx",
+        "bytes": 58931576,
+        "sha256": "25e7ff97b201bce64ab9c39749761d657b70b8602bcbc1ce01c67f713e90ffdf"
+      }
+    ],
+    "local": "opus"
   },
   {
     "id": "madlad-400-3b",
     "title": "MADLAD-400 3B",
     "kind": "translate",
     "description": {
-      "en": "One multilingual translation model covering more than 400 languages. An Android implementation is available in RTranslator.",
-      "ru": "Одна модель перевода для более чем 400 языков. Реализация для Android есть в RTranslator."
+      "en": "Multilingual text translation covering more than 400 languages.",
+      "ru": "Перевод текстов на более чем 400 языках."
     },
     "limits": {
-      "en": "A community Q4 GGUF is about 1.9 GB. Runtime and precision determine the actual storage and memory use. Translation quality varies by language pair. Axiko needs a compatible provider.",
-      "ru": "Сторонний GGUF в Q4 занимает около 1,9 ГБ. Расход места и памяти зависит от рантайма и разрядности. Качество зависит от пары языков. Для Axiko нужен совместимый провайдер."
+      "en": "A compact Q4 GGUF build takes about 1.9 GB. Translation quality varies by language pair.",
+      "ru": "Компактная сборка GGUF в Q4 занимает около 1,9 ГБ. Качество перевода зависит от языковой пары."
     },
     "runtime": "RTranslator / MADLAD-400",
     "source": "https://huggingface.co/google/madlad400-3b-mt",
@@ -121,8 +153,8 @@
       "ru": "Перевод с инструкциями по терминологии, тону и структуре. Подходит для диалогов, документации и локализации игр."
     },
     "limits": {
-      "en": "The Q4 GGUF file is about 1.31 GB. An Android Vulkan implementation exists. Fold5 speed and placeholder preservation need testing. On-device inference uses CPU. Large paragraphs may need splitting.",
-      "ru": "GGUF в Q4 занимает около 1,31 ГБ. Есть Android-реализация на Vulkan. Скорость на Fold5 и сохранение переменных нужно проверять. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+      "en": "The Q4 model takes about 1.31 GB. Runs on the CPU in Axiko. Long passages may need splitting. Review placeholders and markup in translated files.",
+      "ru": "Модель в Q4 занимает около 1,31 ГБ. В Axiko работает на процессоре. Длинный текст может потребоваться разбить на части. В переведённых файлах стоит проверить переменные и разметку."
     },
     "runtime": "llama.cpp / GGUF Q4_K_M",
     "source": "https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF",
@@ -146,8 +178,8 @@
       "ru": "Контекстный перевод с инструкциями по терминологии и стилю. Поддерживает русский, английский, белорусский и украинский."
     },
     "limits": {
-      "en": "The Q4 GGUF file is about 1.35 GB. Performance for this edition on Fold5 has yet to be measured. On-device inference uses CPU. Large paragraphs may need splitting.",
-      "ru": "GGUF в Q4 занимает около 1,35 ГБ. Скорость этой версии на Fold5 предстоит измерить. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+      "en": "The Q4 model takes about 1.35 GB and runs on the CPU in Axiko. Long passages may need splitting.",
+      "ru": "Модель в Q4 занимает около 1,35 ГБ и работает на процессоре. Длинный текст может потребоваться разбить на части."
     },
     "runtime": "llama.cpp / GGUF Q4_K_M",
     "source": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF",
@@ -167,12 +199,12 @@
     "title": "Tencent Hy-MT2 1.8B",
     "kind": "translate-context",
     "description": {
-      "en": "A lighter Hy-MT translation model that uses neighboring text and terminology instructions. Runs in the Android Screen Translator app.",
-      "ru": "Более лёгкая модель семейства Hy-MT. Учитывает соседний текст и инструкции по терминам. Работает в Android-приложении Screen Translator."
+      "en": "Compact translation model that uses surrounding text and terminology instructions.",
+      "ru": "Компактная модель перевода, которая учитывает соседний текст и инструкции по терминам."
     },
     "limits": {
-      "en": "The Q4 GGUF file is about 1.13 GB. Includes English, Russian and Ukrainian. Use Hy-MT3 for Belarusian. On-device inference uses CPU. Large paragraphs may need splitting.",
-      "ru": "GGUF в Q4 занимает около 1,13 ГБ. Есть английский, русский и украинский. Для белорусского подойдёт Hy-MT3. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+      "en": "The Q4 model takes about 1.13 GB and runs on the CPU in Axiko. Supported languages include English, Russian and Ukrainian. Hy-MT3 supports Belarusian.",
+      "ru": "Модель в Q4 занимает около 1,13 ГБ и работает на процессоре. Среди поддерживаемых языков — английский, русский и украинский. Белорусский поддерживает Hy-MT3."
     },
     "runtime": "llama.cpp / GGUF Q4_K_M",
     "source": "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF",
@@ -192,12 +224,12 @@
     "title": "Tencent Hy-MT1.5 1.8B STQ",
     "kind": "translate-context",
     "description": {
-      "en": "Low-bit translation variant for mobile CPUs. The authors tested their offline Android demo on Snapdragon 865 with 8 GB RAM.",
-      "ru": "Переводчик с низкой разрядностью для мобильных процессоров. Авторы показали офлайн-работу Android-демо на Snapdragon 865 с 8 ГБ RAM."
+      "en": "Text translation with compact weights designed for mobile CPUs.",
+      "ru": "Перевод текста с компактными весами для мобильных процессоров."
     },
     "limits": {
-      "en": "The 1.25-bit file is about 462 MB. It requires a build of llama.cpp with the STQ kernel. Quality on your language pair and Fold5 performance still need testing. Axiko needs a compatible provider.",
-      "ru": "Файл в 1,25 бит занимает около 462 МБ. Нужна сборка llama.cpp с ядром STQ. Качество на нужной паре и скорость на Fold5 нужно проверять. Для Axiko нужен совместимый провайдер."
+      "en": "The 1.25-bit model takes about 462 MB. Requires a translation engine with STQ support.",
+      "ru": "Модель в 1,25 бит занимает около 462 МБ. Для запуска нужен движок с поддержкой STQ."
     },
     "runtime": "llama.cpp with STQ / GGUF",
     "source": "https://huggingface.co/AngelSlim/Hy-MT1.5-1.8B-1.25bit-GGUF",
@@ -209,12 +241,12 @@
     "title": "Google TranslateGemma 4B",
     "kind": "translate-context",
     "description": {
-      "en": "Specialized translation model for paragraphs and dialogue. The Android TLgemma app runs a local GGUF build.",
-      "ru": "Специализированная модель для перевода абзацев и диалогов. Android-приложение TLgemma запускает локальную сборку GGUF."
+      "en": "Translation of text segments, including paragraphs and dialogue.",
+      "ru": "Перевод фрагментов текста, в том числе абзацев и диалогов."
     },
     "limits": {
-      "en": "The Q4 GGUF file is about 2.5 GB. Its translation template is designed around a text segment and language pair. Check domain terminology and long passages. On-device inference uses CPU. Large paragraphs may need splitting.",
-      "ru": "GGUF в Q4 занимает около 2,5 ГБ. Шаблон рассчитан на фрагмент текста и языковую пару. Терминологию и длинные отрывки стоит проверять. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+      "en": "The Q4 model takes about 2.5 GB and runs on the CPU in Axiko. Input consists of a text segment and the source and target languages. Long passages may need splitting.",
+      "ru": "Модель в Q4 занимает около 2,5 ГБ и работает на процессоре. На вход подаются фрагмент текста и два языка. Длинный текст может потребоваться разбить на части."
     },
     "runtime": "llama.cpp / GGUF Q4_K_M",
     "source": "https://huggingface.co/google/translategemma-4b-it",
@@ -234,12 +266,12 @@
     "title": "Stable Audio Open Small",
     "kind": "sound",
     "description": {
-      "en": "Generates up to 11 seconds of stereo audio from a description. Suitable for effects, environments and short loops. Arm publishes an Android example.",
-      "ru": "Генерирует до 11 секунд стереозвука по описанию. Подходит для эффектов, окружения и коротких петель. У Arm есть пример запуска на Android."
+      "en": "Turns text descriptions into stereo sound effects, ambience and short loops. Clips can run up to 11 seconds.",
+      "ru": "Создаёт по описанию стереоэффекты, фоновые звуки и короткие петли. Длительность — до 11 секунд."
     },
     "limits": {
-      "en": "The LiteRT text-to-audio files take about 1.1 GB. Expect several GB of working memory. Fold5 heat and speed have yet to be measured. The weights require acceptance of the publisher's terms. Axiko needs a compatible provider.",
-      "ru": "Файлы для генерации из текста через LiteRT занимают около 1,1 ГБ. На выполнение требуется несколько ГБ оперативной памяти. Нагрев и скорость на Fold5 ещё не измерены. Веса требуют принятия условий автора. Для Axiko нужен совместимый провайдер."
+      "en": "The LiteRT files take about 1.1 GB. Generation uses several GB of memory. The weights are available under the publisher's terms.",
+      "ru": "Файлы LiteRT занимают около 1,1 ГБ. Для генерации требуется несколько ГБ оперативной памяти. Веса доступны на условиях автора."
     },
     "runtime": "LiteRT / ExecuTorch",
     "source": "https://huggingface.co/stabilityai/stable-audio-open-small",
@@ -251,12 +283,12 @@
     "title": "TinyAudio-MF",
     "kind": "sound",
     "description": {
-      "en": "Compact one-step text-to-audio model for sounds such as footsteps, impacts and atmosphere. The CPU ONNX package is about 356 MB.",
-      "ru": "Компактная одношаговая модель для генерации звуков по тексту, например шагов, ударов и атмосферы. Пакет CPU ONNX занимает около 356 МБ."
+      "en": "Generates sound effects such as footsteps, impacts and background sounds. Runs offline on the CPU.",
+      "ru": "Создаёт звуковые эффекты по описанию, например шаги, удары и фоновые звуки. Работает на процессоре без интернета."
     },
     "limits": {
-      "en": "Generates a 10-second mono clip at 44.1 kHz and can trim it to the requested duration. English prompts are recommended. Published CPU benchmarks are for a server. Fold5 speed and memory use still need testing.",
-      "ru": "Генерирует 10 секунд моно на 44,1 кГц и может обрезать клип до нужной длительности. Рекомендуется описание на английском. Замеры опубликованы для серверного CPU. Скорость и расход памяти на Fold5 нужно проверить."
+      "en": "The pack takes about 356 MB. Exports mono WAV at 44.1 kHz, from 0.25 to 10 seconds. English prompts are recommended.",
+      "ru": "Пакет занимает около 356 МБ. На выходе — моно WAV с частотой 44,1 кГц длительностью от 0,25 до 10 секунд. Рекомендуются описания на английском."
     },
     "runtime": "ONNX Runtime CPU",
     "source": "https://huggingface.co/junxiliu/TinyAudio/tree/main/cpu/standard",
@@ -300,12 +332,12 @@
     "title": "Stable Audio 3 Small SFX",
     "kind": "sound",
     "description": {
-      "en": "Generates sound effects and longer atmospheres from text. The community Android export includes 30, 60 and 90-second generation canvases.",
-      "ru": "Генерирует звуковые эффекты и длинные атмосферы из текста. В стороннем Android-экспорте есть окна генерации на 30, 60 и 90 секунд."
+      "en": "Generates sound effects and longer ambient audio from text.",
+      "ru": "Создаёт звуковые эффекты и протяжённые фоновые звуки по описанию."
     },
     "limits": {
-      "en": "The Android ExecuTorch files take about 1 GB for a multi-duration configuration. Phone speed and memory are unverified. Follow the model's license. Axiko needs a compatible provider.",
-      "ru": "Файлы Android ExecuTorch занимают около 1 ГБ для конфигурации с несколькими длительностями. Скорость и расход памяти на телефоне нужно проверить. У модели отдельные условия использования. Для Axiko нужен совместимый провайдер."
+      "en": "The multi-duration ExecuTorch export takes about 1 GB and includes generation windows of 30, 60 and 90 seconds. Separate model terms apply.",
+      "ru": "Сборка ExecuTorch с окнами генерации на 30, 60 и 90 секунд занимает около 1 ГБ. У модели отдельные условия использования."
     },
     "runtime": "ExecuTorch / XNNPACK",
     "source": "https://huggingface.co/stabilityai/stable-audio-3-small-sfx",
@@ -317,12 +349,12 @@
     "title": "MOSS-SoundEffect v2",
     "kind": "sound",
     "description": {
-      "en": "Text-to-sound generation of up to 30 seconds of mono audio at 48 kHz. The QVAC native implementation has run on a Galaxy S25.",
-      "ru": "Генерация монофонических звуков по тексту длительностью до 30 секунд на 48 кГц. Нативная реализация QVAC запускалась на Galaxy S25."
+      "en": "Generates sound effects from text. Outputs up to 30 seconds of mono audio at 48 kHz.",
+      "ru": "Создаёт звуковые эффекты по описанию. На выходе — до 30 секунд моно с частотой 48 кГц."
     },
     "limits": {
-      "en": "The mixed-precision GGUF is about 2.8 GB. Standard high-quality renders took minutes on the S25 NPU. Fold5 is unverified. Axiko needs a compatible provider.",
-      "ru": "GGUF смешанной разрядности занимает около 2,8 ГБ. Стандартный рендер высокого качества занимал несколько минут даже на NPU S25. Fold5 не проверен. Для Axiko нужен совместимый провайдер."
+      "en": "The mixed-precision GGUF takes about 2.8 GB. High-quality generation can take several minutes.",
+      "ru": "GGUF смешанной разрядности занимает около 2,8 ГБ. Генерация с высоким качеством может занять несколько минут."
     },
     "runtime": "QVAC Fabric / GGUF",
     "source": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
@@ -338,8 +370,8 @@
       "ru": "Генерирует четыре такта мелодии, баса и ударных. Результат можно редактировать, экспортировать в MIDI или озвучить инструментами игры."
     },
     "limits": {
-      "en": "About 17.6 MB. Generates four bars of MIDI at 120 BPM. An optional seed makes variations reproducible. The local model does not interpret descriptions or render audio.",
-      "ru": "Около 17,6 МБ. Генерирует четыре такта MIDI при 120 BPM. Можно задать seed для повторяемости. Локальная модель не интерпретирует описание и не рендерит звук."
+      "en": "The pack takes about 17.6 MB. Outputs MIDI at 120 BPM. An optional seed makes variations reproducible.",
+      "ru": "Пакет занимает около 17,6 МБ. На выходе — MIDI при 120 BPM. Одинаковый seed позволяет повторить результат."
     },
     "runtime": "Magenta.js / TensorFlow.js",
     "source": "https://github.com/magenta/magenta-js/blob/master/music/checkpoints/README.md",
@@ -438,12 +470,12 @@
     "title": "Meta MusicGen Small",
     "kind": "music",
     "description": {
-      "en": "Generates short finished music clips from a description. An offline Android implementation is available in Edgi.",
-      "ru": "Генерирует короткие музыкальные аудиофрагменты по описанию. Офлайн-реализация для Android есть в Edgi."
+      "en": "Generates short music clips from a text description.",
+      "ru": "Создаёт короткие музыкальные аудиофрагменты по описанию."
     },
     "limits": {
-      "en": "The small model produces 32 kHz mono audio. An older Adreno 620 phone took about 34 seconds for a five-second clip. Fold5 is unmeasured. Model weights are CC BY-NC 4.0. Axiko needs a compatible provider.",
-      "ru": "Малая модель выдаёт моно на 32 кГц. На старом телефоне с Adreno 620 пять секунд звука генерировались примерно за 34 секунды. На Fold5 замеров нет. Веса распространяются по CC BY-NC 4.0. Для Axiko нужен совместимый провайдер."
+      "en": "Outputs mono audio at 32 kHz. Model weights are available under CC BY-NC 4.0.",
+      "ru": "На выходе — моно с частотой 32 кГц. Веса распространяются по CC BY-NC 4.0."
     },
     "runtime": "AudioCraft / Edgi OpenCL",
     "source": "https://huggingface.co/facebook/musicgen-small",
@@ -455,12 +487,12 @@
     "title": "ACE-Step 1.5 Turbo",
     "kind": "music",
     "description": {
-      "en": "Generates stereo tracks with instruments or vocals. Supports descriptions, lyrics, and musical controls. QVAC has a native Android runtime.",
-      "ru": "Генерирует стереотреки с инструментами или вокалом. Принимает описание, текст песни и музыкальные параметры. У QVAC есть нативный Android-рантайм."
+      "en": "Generates stereo tracks with instruments or vocals using a description, lyrics and musical settings.",
+      "ru": "Создаёт стереотреки с инструментами или вокалом по описанию, тексту песни и музыкальным параметрам."
     },
     "limits": {
-      "en": "A compact GGUF setup uses several GB of storage and significant RAM. A Galaxy S25 OpenCL benchmark took about 52 seconds for 30 seconds of music. Fold5 testing is pending. Axiko needs a compatible provider.",
-      "ru": "Компактный набор GGUF занимает несколько ГБ и требует существенного объёма оперативной памяти. На Galaxy S25 через OpenCL тридцать секунд музыки заняли около 52 секунд. Fold5 не проверен. Для Axiko нужен совместимый провайдер."
+      "en": "Compact GGUF builds take several GB of storage. Generation also requires several GB of working memory.",
+      "ru": "Компактные сборки GGUF занимают несколько ГБ. Для генерации также требуется несколько ГБ оперативной памяти."
     },
     "runtime": "QVAC Fabric / ACE-Step API",
     "source": "https://github.com/ACE-Step/ACE-Step-1.5",
