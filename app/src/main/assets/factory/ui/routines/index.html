@@ -54,7 +54,29 @@
     if (spec.kind === 'notification') {
       return ui.t('Уведомление') + (spec.app ? ' · ' + spec.app : '') + (spec.contains ? ' · «' + spec.contains + '»' : '');
     }
+    if (spec.name === 'bluetooth') {
+      return 'Bluetooth' + (spec.device ? ' · ' + spec.device : '') + (spec.state ? ' · ' + ui.t(spec.state === 'connected' ? 'Подключилось' : 'Отключилось') : '');
+    }
+    if (spec.name === 'battery') return spec.state === 'low' ? ui.t('Батарея разряжена') : ui.t('Заряд упал до {}% и ниже', spec.level);
+    if (spec.name === 'place') {
+      return ui.t('Место') + ' · ' + spec.place + (spec.state ? ' · ' + ui.t(spec.state === 'enter' ? 'Приход' : 'Уход') : '');
+    }
+    if (spec.name === 'calendar') return ui.t('Начало события календаря') + (spec.contains ? ' · «' + spec.contains + '»' : '');
+    if (spec.name === 'nfc') return ui.t('Метка NFC') + (spec.tag ? ' · ' + spec.tag : '');
     return ui.t('Событие') + ' ' + spec.name + (spec.state ? ': ' + spec.state : '');
+  }
+
+  // The words of an event that the owner can change in the sheet: [field, label, options?].
+  function eventFields(spec) {
+    if (spec.kind !== 'event') return [];
+    if (spec.name === 'bluetooth') {
+      return [['device', 'Имя устройства'], ['state', 'Что случилось', [['', 'Любое'], ['connected', 'Подключилось'], ['disconnected', 'Отключилось']]]];
+    }
+    if (spec.name === 'battery' && spec.state !== 'low') return [['level', 'Заряд, % и ниже']];
+    if (spec.name === 'place') return [['state', 'Что случилось', [['', 'Любое'], ['enter', 'Приход'], ['leave', 'Уход']]]];
+    if (spec.name === 'calendar') return [['contains', 'Слова из названия']];
+    if (spec.name === 'nfc') return [['tag', 'Имя метки']];
+    return [];
   }
 
   function edit(routine) {
@@ -64,6 +86,13 @@
     const spec = routine.when;
     const at = h('input', { class: 'input', type: 'time', value: spec.at || '08:00' });
     const minutes = h('input', { class: 'input', inputMode: 'numeric', value: spec.minutes || 60 });
+    const fields = eventFields(spec).map(([name, label, options]) => {
+      const input = options
+        ? h('select', { class: 'input' }, options.map(([value, text]) => h('option', { value }, text)))
+        : h('input', { class: 'input', value: spec[name] || '' });
+      input.value = spec[name] || '';
+      return { name, label, input };
+    });
     let close = null;
     close = ui.sheet([
       h('h3', { 'data-raw': '' }, routine.title),
@@ -71,6 +100,7 @@
       spec.kind === 'daily' && h('label', { class: 'field' }, h('span', {}, 'Время'), at),
       spec.kind === 'every' && h('label', { class: 'field' }, h('span', {}, 'Раз в сколько минут'), minutes),
       (spec.kind === 'notification' || spec.kind === 'event') && h('p', { class: 'small muted' }, ui.raw(when(spec))),
+      ...fields.map(field => h('label', { class: 'field' }, h('span', {}, field.label), field.input)),
       h('label', { class: 'field' }, h('span', {}, 'Что делать'), task),
       h('p', { class: 'small muted' }, 'Условие посложнее — другое событие, дни недели, слова в уведомлении — проще поменять словами в чате.'),
       h('div', { class: 'actions' },
@@ -84,6 +114,12 @@
           const next = Object.assign({}, spec);
           if (spec.kind === 'daily') next.at = at.value;
           if (spec.kind === 'every') next.minutes = Math.max(5, parseInt(minutes.value, 10) || 60);
+          fields.forEach(field => {
+            const value = field.input.value.trim();
+            if (field.name === 'level') next.level = Math.min(99, Math.max(1, parseInt(value, 10) || spec.level));
+            else if (value) next[field.name] = value;
+            else delete next[field.name];
+          });
           try {
             await lib('set', { id: routine.id, title: title.value.trim() || routine.title, when: next, do: task.value.trim() || routine.do, agent: routine.agent });
             close();

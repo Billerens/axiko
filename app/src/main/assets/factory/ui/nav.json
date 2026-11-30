@@ -16,6 +16,11 @@
       "open": "ui/routines/index.html"
     },
     {
+      "title": "Артефакты",
+      "icon": "box",
+      "open": "ui/artifacts/index.html"
+    },
+    {
       "title": "История",
       "icon": "history",
       "open": "ui/history/index.html"

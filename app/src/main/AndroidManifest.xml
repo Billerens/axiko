@@ -75,6 +75,9 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <!-- Bluetooth before Android 12; later ones use BLUETOOTH_CONNECT and BLUETOOTH_SCAN. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -242,6 +245,21 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_board" />
         </receiver>
+        <!-- A widget's rows and buttons: a module's function runs, the app stays closed. -->
+        <receiver
+            android:name=".sense.WidgetTap"
+            android:exported="false" />
+        <receiver
+            android:name=".sense.AskWidget"
+            android:exported="true"
+            android:label="Axiko: голос">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ask" />
+        </receiver>
         <activity
             android:name=".sense.WidgetChoice"
             android:exported="true"
@@ -250,6 +268,40 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+        <!-- Ways in from outside: the text-selection menu, axiko:// links, calls from other apps. -->
+        <activity
+            android:name=".sense.TextMenu"
+            android:exported="true"
+            android:label="Axiko"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".sense.LinkEntry"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="axiko" android:host="open" />
+                <data android:scheme="axiko" android:host="ask" />
+                <data android:scheme="axiko" android:host="call" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".sense.OutsideCall"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.axiko.CALL" />
+                <action android:name="app.axiko.ASK" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".core.Notify$ReplyReceiver"
             android:exported="false" />
@@ -342,5 +394,47 @@
                 <action android:name="android.speech.RecognitionService" />
             </intent-filter>
         </service>
+
+        <!-- Places, the calendar and NFC tags reach scripts as events. -->
+        <receiver
+            android:name=".sense.Places$Receiver"
+            android:exported="false" />
+        <receiver
+            android:name=".sense.CalendarWatch$Receiver"
+            android:exported="false" />
+        <activity
+            android:name=".sense.NfcTag"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="axiko" android:host="tag" />
+            </intent-filter>
+        </activity>
+        <!-- Any other tag: off until a script asks (axiko.nfc.any), so the app is not offered for every card. -->
+        <activity-alias
+            android:name=".sense.NfcAnyTag"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".sense.NfcTag">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.TECH_DISCOVERED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.action.TECH_DISCOVERED"
+                android:resource="@xml/nfc_tech" />
+            <intent-filter>
+                <action android:name="android.nfc.action.TAG_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

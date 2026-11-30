@@ -54,6 +54,11 @@ class ScreenService : AccessibilityService() {
         if (Recorder.active) Recorder.event(event)
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val name = event.packageName?.toString() ?: return
+        // The live widgets rest while another app is in front. The system's own windows (the shade) and Axiko's pass over it.
+        if (name != front && name != "com.android.systemui" && name != packageName) {
+            front = name
+            Widgets.wake()
+        }
         if (name == lastPackage) return
         lastPackage = name
         // Scripts may follow which app is in front: on('screen.app', ...).
@@ -66,6 +71,10 @@ class ScreenService : AccessibilityService() {
         @Volatile
         var instance: ScreenService? = null
             private set
+
+        /** The app whose window was last heard to come in front; empty before any. */
+        @Volatile
+        var front = ""
     }
 }
 

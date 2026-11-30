@@ -60,7 +60,8 @@ object Native {
         "theme.decor", "widget.image", "home.cards", "usage", "store.v1", "button.face", "launcher.icon",
         "launcher.icons", "ui.scale", "store.adopt", "ui.probe", "bubble.looks", "store.pages", "store.kinds", "store.mods", "store.carry", "store.share", "secrets.sealed",
         "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
-        "models.specialized",
+        "models.specialized", "widget.faces", "widget.live", "widget.zones", "widget.pin", "widget.notes", "artifacts.live", "share.in", "outside.calls", "emit.scripts",
+        "artifacts", "location", "places", "ble", "nfc", "calendar", "triggers.battery", "triggers.bluetooth",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -353,6 +354,23 @@ object Native {
             Widgets.refresh(text(args, 0))
             true
         }
+        // What a widget can show: [{id, title}] — modules with widget(), each of their widgets, the notes.
+        "widget.sources" -> JSONArray().apply { Widgets.sources().forEach { put(JSONObject().put("id", it.id).put("title", it.title)) } }
+        // (source) — asks the launcher to place a widget for `module`, `module#which` or `note:name`; false when it cannot.
+        "widget.pin" -> Widgets.pin(args.getString(0))
+        // (name, {title, text, image, open} | null) — a note for a widget with no module behind it; null takes it away.
+        "widget.note" -> {
+            Widgets.note(args.getString(0), args.optJSONObject(1))
+            true
+        }
+        // (mode?) — live widgets (a page kept open, a new frame every so often): "off", "on" (frames are spared
+        // while nobody can see the home screen) or "always"; with an argument, sets it.
+        "widget.live" -> {
+            if (!args.isNull(0)) Widgets.liveMode = args.getString(0)
+            Widgets.liveMode
+        }
+        // The microphone widget was tapped: true once, for the chat to start listening.
+        "voice.wanted" -> Widgets.takeListen()
         // (on) — listening all the time for the name "Axiko".
         "wake.set" -> {
             Wake.set(args.getBoolean(0))
@@ -426,6 +444,11 @@ object Native {
             Pages.broadcast("mascot", "null")
             true
         }
+        // Artifacts — pages made for one occasion (agent/Artifacts.kt).
+        "artifacts.list", "artifacts.get", "artifacts.save", "artifacts.remove", "artifacts.open", "artifacts.share", "artifacts.preview" ->
+            app.axiko.agent.Artifacts.native(method, args)
+        // Calls from other apps (sense/Outside.kt): the switch and the key.
+        "outside.status", "outside.set", "outside.rekey" -> app.axiko.sense.Outside.native(method, args)
         // Attachments waiting to go with the next message.
         "inbox.peek" -> Inbox.peek()
         "inbox.drop" -> {
@@ -443,6 +466,11 @@ object Native {
             )
             Inbox.peek()
         }
+
+        // Place, calendar, NFC and Bluetooth LE: sense/Senses.kt.
+        "location.get", "location.last", "places.list", "places.set", "places.remove", "places.status", "calendar.upcoming",
+        "nfc.read", "nfc.write", "nfc.any", "ble.scan", "ble.connect", "ble.read", "ble.write", "ble.subscribe", "ble.unsubscribe",
+        "ble.disconnect", "ble.connected" -> app.axiko.sense.Senses.call(method, args)
 
         // Speech: one utterance from the microphone → text; text → voice.
         "speech.status" -> Stt.status().put("tts", Tts.enabled)

@@ -19,13 +19,7 @@ object Shots {
      * one part out of it. Main thread only. Null when the view has no size yet.
      */
     fun take(web: WebView, background: Int, maxWidth: Int = 720, clip: Rect? = null): String? {
-        if (web.width <= 0 || web.height <= 0) return null
-        var whole = drawn(web, background)
-        // Nothing but one colour may be the truth — or the card's way not working here: the plain way tells.
-        if (whole == null || flat(whole)) {
-            val plain = painted(web, background)
-            if (whole == null || !flat(plain)) whole = plain
-        }
+        val whole = picture(web, background) ?: return null
         val part = clip?.let { wanted ->
             val box = Rect(wanted)
             if (box.intersect(0, 0, whole.width, whole.height) && box.width() > 1 && box.height() > 1) {
@@ -43,6 +37,18 @@ object Shots {
         val bytes = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
         return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+    }
+
+    /** The whole view as a picture, at its own size. Main thread only. Null when the view has no size yet. */
+    fun picture(web: WebView, background: Int): Bitmap? {
+        if (web.width <= 0 || web.height <= 0) return null
+        val whole = drawn(web, background)
+        // Nothing but one colour may be the truth — or the card's way not working here: the plain way tells.
+        if (whole == null || flat(whole)) {
+            val plain = painted(web, background)
+            if (whole == null || !flat(plain)) return plain
+        }
+        return whole
     }
 
     /**

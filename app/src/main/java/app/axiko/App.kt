@@ -36,6 +36,11 @@ class App : Application() {
         }
         Jobs.rearm()
         Triggers.start(this)
+        app.axiko.sense.Places.arm()
+        app.axiko.sense.CalendarWatch.start()
+        app.axiko.agent.Artifacts.watch()
+        // Live widgets are driven by this process: after a restart they are drawn anew and go on.
+        app.axiko.sense.Widgets.refresh()
     }
 
     companion object {

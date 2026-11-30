@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Артефакты</title>
+<link rel="stylesheet" href="/ui/kit/kit.css">
+<style>
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .card .open {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+  }
+
+  .card .open:active {
+    background: var(--surface-2);
+  }
+
+  .card .preview {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .card .text {
+    padding: 10px 44px 12px 12px;
+  }
+
+  .card .name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .card .about {
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  .card .more {
+    position: absolute;
+    right: 2px;
+    bottom: 4px;
+  }
+</style>
+<body>
+<main class="page">
+  <header class="topbar">
+    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1>Артефакты</h1>
+  </header>
+
+  <section class="section">
+    <div class="row">
+      <input class="input grow" id="wish" placeholder="Сравни три тарифа таблицей">
+      <button class="btn primary" id="create">Создать</button>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="cards" id="cards"></div>
+  </section>
+</main>
+<script src="/ui/kit/kit.js"></script>
+<script>
+  // Artifacts are folders artifacts/<id>/ of the workspace (see agent/Artifacts.kt in the shell).
+  // The shell watches them: 'artifacts' comes whenever one appears, changes or goes.
+  const h = ui.h;
+  const shown = new Map();   // id → { updated, src } — a preview is asked for again only when the files changed
+  let queue = Promise.resolve();
+
+  function size(bytes) {
+    const units = ['Б', 'КБ', 'МБ', 'ГБ'];
+    const unit = Math.min(bytes > 0 ? Math.floor(Math.log(bytes) / Math.log(1024)) : 0, units.length - 1);
+    const value = bytes / Math.pow(1024, unit);
+    return (unit && value < 10 ? value.toFixed(1) : Math.round(value)) + ' ' + ui.t(units[unit]);
+  }
+
+  function edit(artifact) {
+    const title = h('input', { class: 'input', value: artifact.title });
+    let close = null;
+    close = ui.sheet([
+      h('h3', { 'data-raw': '' }, artifact.title),
+      h('label', { class: 'field' }, h('span', {}, 'Название'), title),
+      h('p', { class: 'small muted mono', 'data-raw': '', style: 'overflow-wrap: anywhere' }, artifact.path),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn danger', onclick: async () => {
+          if (!(await ui.confirm('Удалить этот артефакт?', 'Удалить', true))) return;
+          await axiko.native('artifacts.remove', artifact.id);
+          close();
+          render();
+        } }, 'Удалить'),
+        h('button', { class: 'btn', onclick: () => axiko.native('artifacts.share', artifact.id).catch(error => ui.toast(error.message)) }, 'Поделиться'),
+        h('button', { class: 'btn primary', onclick: async () => {
+          try {
+            await axiko.native('artifacts.save', artifact.id, { title: title.value.trim() || artifact.title });
+            close();
+            render();
+          } catch (error) {
+            ui.toast(error.message);
+          }
+        } }, 'Сохранить')),
+    ]);
+  }
+
+  // Previews are drawn by the shell one at a time, each only when its card comes into view.
+  const watcher = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      watcher.unobserve(entry.target);
+      const image = entry.target;
+      const id = image.dataset.id;
+      const updated = Number(image.dataset.updated);
+      queue = queue.then(async () => {
+        try {
+          const src = await axiko.native('artifacts.preview', id);
+          if (!src) return;
+          shown.set(id, { updated, src });
+          if (image.isConnected) image.src = src;
+        } catch (error) {}
+      });
+    }
+  }, { rootMargin: '200px' });
+
+  async function render() {
+    const list = await axiko.native('artifacts.list');
+    const box = document.getElementById('cards');
+    if (!list.length) {
+      box.replaceChildren(h('div', { class: 'empty' }, 'Пока ни одного'));
+      return;
+    }
+    box.replaceChildren(...list.map(artifact => {
+      const image = h('img', { class: 'preview', alt: '', 'data-id': artifact.id, 'data-updated': artifact.updated });
+      const had = shown.get(artifact.id);
+      // The picture there was stays until the new one is drawn.
+      if (had) image.src = had.src;
+      if (!had || had.updated !== artifact.updated) watcher.observe(image);
+      return h('div', { class: 'card' },
+        h('button', { class: 'open', onclick: () => axiko.native('artifacts.open', artifact.id).catch(error => ui.toast(error.message)) },
+          image,
+          h('div', { class: 'text' },
+            h('div', { class: 'name', 'data-raw': '' }, artifact.title),
+            h('div', { class: 'about' }, ui.raw(ui.ago(artifact.updated) + ' · ' + size(artifact.bytes))))),
+        h('button', { class: 'icon-btn more', 'aria-label': 'Изменить', onclick: () => edit(artifact) }, ui.icon('more')));
+    }));
+  }
+
+  // The wish goes to the main agent: it writes the page and shows it in the chat.
+  document.getElementById('create').onclick = async () => {
+    const wish = document.getElementById('wish');
+    const text = wish.value.trim();
+    if (!text) { wish.focus(); return; }
+    wish.value = '';
+    await axiko.native('agent.newThread', 'axiko');
+    await axiko.native('ui.chat', true, 'axiko');
+    await axiko.native('agent.send', 'axiko', 'Сделай артефакт: ' + text);
+  };
+
+  axiko.on('artifacts', render);
+  render();
+</script>
+</body>
+</html>

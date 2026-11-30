@@ -147,6 +147,13 @@ class MainActivity : Activity() {
             showChat(true)
             Pages.broadcast("inbox", (Inbox.peek() ?: org.json.JSONObject()).toString())
         }
+        if (intent?.getBooleanExtra("listen", false) == true) {
+            // The microphone widget: the chat, already listening.
+            intent.removeExtra("listen")
+            app.axiko.sense.Widgets.listen = true
+            showChat(true)
+            Pages.broadcast("voice.start", "{}")
+        }
         if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) share(intent)
         // Health Connect asks the app to say what the owner's health data is for (see the manifest).
         if (intent?.action == Intent.ACTION_VIEW_PERMISSION_USAGE) open(HEALTH_RATIONALE)
@@ -279,6 +286,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         seen(false)
+        // The home screen may be what is seen now: the live widgets look.
+        if (!shown) app.axiko.sense.Widgets.wake(sign = true)
         Bubble.activityStopped(this)
         super.onStop()
     }
@@ -299,7 +308,12 @@ class MainActivity : Activity() {
         // Timer suspension is process-wide; keep them running while another Activity is visible.
         // Background agents/jobs run in Rhino and are unaffected.
         // The agent's own screen (Probe) lives in the same process: while it is at work the timers stay.
-        if (startedActivities.isEmpty() && !app.axiko.core.Probe.active && !app.axiko.sense.OnScreenAssistant.hasVisiblePanel()) page.web.pauseTimers()
+        // A live widget is a page that goes on out of sight (WidgetFace): with one open the timers stay too.
+        if (startedActivities.isEmpty() && !app.axiko.core.Probe.active && !app.axiko.sense.WidgetFace.active &&
+            !app.axiko.sense.OnScreenAssistant.hasVisiblePanel()
+        ) {
+            page.web.pauseTimers()
+        }
     }
 
     override fun onDestroy() {
@@ -325,6 +339,33 @@ class MainActivity : Activity() {
         }
         // Consumed: a rotation or a return to the app must not take the same things in again.
         intent.action = Intent.ACTION_MAIN
+        val targets = app.axiko.sense.ShareIn.targets(app.axiko.sense.ShareIn.typesOf(this, text, streams))
+        if (targets.isNotEmpty()) {
+            val names = (listOf(I18n.t("Чат")) + targets.map { it.title }).toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle(I18n.t("Куда отправить"))
+                .setItems(names) { _, which ->
+                    if (which == 0) shareToChat(text, streams) else shareToModule(targets[which - 1].id, text, streams)
+                }
+                .setOnCancelListener { shareToChat(text, streams) }
+                .show()
+            return
+        }
+        shareToChat(text, streams)
+    }
+
+    private fun shareToModule(module: String, text: String?, streams: List<Uri>) {
+        Engine.pool.execute {
+            runCatching { app.axiko.sense.ShareIn.deliver(this, module, text, streams) }
+                .onSuccess { screen -> runOnUiThread { open(screen) } }
+                .onFailure { error ->
+                    val first = Engine.describe(error).lineSequence().first()
+                    runOnUiThread { Toast.makeText(this, first, Toast.LENGTH_LONG).show() }
+                }
+        }
+    }
+
+    private fun shareToChat(text: String?, streams: List<Uri>) {
         showChat(true)
         Engine.pool.execute {
             for (uri in streams) runCatching { Inbox.addUri(this, uri) }
@@ -741,6 +782,12 @@ class MainActivity : Activity() {
     // ---- what the shell offers to pages and tools --------------------------------------------
 
     fun open(path: String) = runOnUiThread { page.web.loadUrl(Pages.url(path)) }
+
+    /** A screen opened from the chat: the chat steps aside, unless it stands docked beside the screens. */
+    fun showPage(path: String) = runOnUiThread {
+        open(path)
+        if (!wide) showChat(false)
+    }
 
     fun goBack() = runOnUiThread { if (page.web.canGoBack()) page.web.goBack() }
 

@@ -279,11 +279,14 @@ object Tools {
         function(
             "chat_present",
             "Показать в разговоре сохраняемую карточку результата: документ Notes или Markdown, ссылки, файлы или галерею изображений, " +
+                "артефакт — страницу HTML, которую вы записали в artifacts/<id>/index.html (отчёт, сравнение, подборка: то, что не заметка и не модуль; " +
+                "открытая страница артефакта сама обновляется, когда вы меняете его файлы, — правьте их на месте), " +
                 "либо опрос, на который можно ответить позже. Для рабочего уточнения, без которого нельзя продолжать, используйте ask_owner. " +
                 "Markdown в ответе умеет показывать блоки Mermaid. Для изображения сохраните готовый файл в рабочей папке и передайте его путь.",
             JSONObject(
                 """{"type":"object","properties":{
-                "type":{"type":"string","enum":["note","links","files","poll"]},
+                "type":{"type":"string","enum":["note","links","files","artifact","poll"]},
+                "path":{"type":"string","description":"Для artifact: записанная страница, artifacts/<id>/index.html"},
                 "title":{"type":"string","description":"Название результата или вопрос опроса"},
                 "text":{"type":"string","description":"Markdown для карточки note, до 24000 символов"},
                 "noteId":{"type":"integer","description":"Идентификатор существующего документа Notes для карточки note"},

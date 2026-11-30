@@ -167,7 +167,13 @@ function extend(type, impl) {
   return host.extend(type, impl, Array.prototype.slice.call(arguments, 2));
 }
 
-/** Sends an event to every open page: axiko.on(name, data => ...). */
+/**
+ * Sends an event to every open page (axiko.on(name, data => ...)) and to every script that
+ * subscribed with on(name, fn): one module says what happened, others act on it.
+ *   emit('notes.added', { id: 7 })           in the module that knows
+ *   on('notes.added', fn, 'board')           in start() of a module with "autostart": true
+ * Scripts hear it after this call has returned. Name the event after the module.
+ */
 function emit(name, data) {
   host.emit(name, __json(data === undefined ? null : data));
 }

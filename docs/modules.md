@@ -107,9 +107,26 @@ Specialized scenes and games may have their own visual language when the task re
 ordinary application controls must remain usable.
 
 A Home card declares `home` and optionally `homeSize` in `module.json`. Owners resize and
-reorder cards, so their pages must fill the frame and adapt to width and height. A launcher
-widget exports `widget()` returning `{title, text, open, image}` and refreshes through
-`axiko.widget.refresh(id)`. Verify these as distinct surfaces.
+reorder cards, so their pages must fill the frame and adapt to width and height. Verify
+these as distinct surfaces.
+
+A launcher widget exports `widget(which)` and refreshes through `axiko.widget.refresh(id)`.
+It returns `{title, text, open, image}` for a card, `{rows: [{text, note, done, call, args,
+open}]}` for a list, or `{page}` to draw a module page as the widget's face; any form may add
+up to four `actions: [{label, call, args, open}]`. Android launchers show pictures, not web
+pages, so a page face is a snapshot: elements marked `data-call`, `data-args` or `data-open`
+answer taps, and `{page, live: seconds}` renews the frame while the home screen can be seen.
+The page is closed when the screen is off or another app is in front and is loaded again
+later, so derive what it shows from stored data, not from page variables. Declare several
+widgets as `"widgets": [{"id", "title"}]` in `module.json`; `axiko.widget.pin(id)` asks the
+launcher to place one.
+
+A module receives what other apps share by declaring `"accepts": ["text/plain", "image/*"]`
+and exporting `receive(items)`; files arrive already copied to `modules/<id>/data/inbox/`.
+Scripts of an autostart module hear other modules with `on(name, fn, key)` for events sent
+through `emit(name, data)`; name an event after the module that sends it. A page that is
+neither a note nor a module is an artifact in `artifacts/<id>/index.html`: the shell watches
+the folder and reloads the open page, or calls its `window.onArtifactChange(event)`.
 
 Onboarding can use `ui.tour.offer`. Copy must work without the mascot. Keep controls outside
 the native chat button: CSS z-index cannot cover a separate native view above WebView.

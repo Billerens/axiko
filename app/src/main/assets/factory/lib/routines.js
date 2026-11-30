@@ -7,6 +7,11 @@
 //         { kind: 'every', minutes: 60 }
 //         { kind: 'notification', app: 'bank', contains: 'списание' }   a notification whose app or text has these words
 //         { kind: 'event', name: 'power' | 'headset' | 'network' | 'screen', state: 'on' }
+//         { kind: 'event', name: 'bluetooth', state: 'connected' | 'disconnected', device: 'часть имени' }
+//         { kind: 'event', name: 'battery', state: 'low' }  or  { kind: 'event', name: 'battery', level: 20 }   the level fell to 20 or below
+//         { kind: 'event', name: 'place', place: 'home', state: 'enter' | 'leave' }   a place of axiko.places
+//         { kind: 'event', name: 'calendar', contains: 'слова из названия' }   an event of the phone's calendar begins
+//         { kind: 'event', name: 'nfc', tag: 'desk' }   a tag with that name (axiko://tag/desk) was brought to the phone
 //   do:   what to do, as one would ask the agent in the chat
 //
 // When a routine fires, the agent gets `do` together with what set it off (the notification, the
@@ -18,18 +23,39 @@ var PATH = 'data/routines.json';
 var QUIET_MS = 30000;
 var lastFired = {};
 var listening = {};
+var EVENTS = ['power', 'headset', 'network', 'screen', 'bluetooth', 'battery', 'place', 'calendar', 'nfc'];
+var batteryLevel;
+var batteryLow = false;
 
 function load() { return axiko.files.readJson(PATH, []); }
 function save(list) { axiko.files.writeJson(PATH, list); emit('routines', null); }
 
 exports.list = load;
 
+function placeTitle(id) {
+  try {
+    var found = axiko.places.list().filter(function (place) { return place.id === id; })[0];
+    return found && found.title ? found.title : id;
+  } catch (error) { return id; }
+}
+
+function describeEvent(when) {
+  if (when.name === 'bluetooth') {
+    return 'Bluetooth' + (when.device ? ' «' + when.device + '»' : '') + (when.state === 'connected' ? ': подключено' : when.state === 'disconnected' ? ': отключено' : '');
+  }
+  if (when.name === 'battery') return when.state === 'low' ? 'батарея разряжена' : 'заряд упал до ' + when.level + '% и ниже';
+  if (when.name === 'place') return 'место «' + placeTitle(when.place) + '»' + (when.state === 'enter' ? ': приход' : when.state === 'leave' ? ': уход' : '');
+  if (when.name === 'calendar') return 'начало события календаря' + (when.contains ? ' со словами «' + when.contains + '»' : '');
+  if (when.name === 'nfc') return 'метка NFC' + (when.tag ? ' «' + when.tag + '»' : '');
+  return 'событие ' + when.name + (when.state ? ': ' + when.state : '');
+}
+
 function describe(when) {
   if (!when) return '';
   if (when.kind === 'daily') return 'каждый день в ' + when.at + (when.days && when.days.length && when.days.length < 7 ? ' (дни: ' + when.days.join(', ') + ')' : '');
   if (when.kind === 'every') return 'каждые ' + when.minutes + ' мин';
   if (when.kind === 'notification') return 'уведомление' + (when.app ? ' от «' + when.app + '»' : '') + (when.contains ? ' со словами «' + when.contains + '»' : '');
-  if (when.kind === 'event') return 'событие ' + when.name + (when.state ? ': ' + when.state : '');
+  if (when.kind === 'event') return describeEvent(when);
   return JSON.stringify(when);
 }
 exports.describe = describe;
@@ -68,6 +94,27 @@ function fire(routine, cause) {
 
 function has(text, words) {
   return !words || String(text || '').toLowerCase().indexOf(String(words).toLowerCase()) >= 0;
+}
+
+/** Whether the event is the one the routine waits for; `news` says what a battery event newly brought. */
+function wanted(name, when, data, news) {
+  if (name === 'bluetooth') {
+    if (when.state && (data.connected ? 'connected' : 'disconnected') !== when.state) return false;
+    return has((data.name || '') + ' ' + (data.address || ''), when.device);
+  }
+  if (name === 'battery') {
+    if (when.state === 'low') return news.low;
+    return Number(when.level) > 0 && news.crossed;
+  }
+  if (name === 'place') {
+    return data.id === when.place && (!when.state || (data.inside ? 'enter' : 'leave') === when.state);
+  }
+  if (name === 'calendar') return has(data.title, when.contains);
+  if (name === 'nfc') return !when.tag || String(data.tag || '').toLowerCase() === String(when.tag).toLowerCase();
+  // One word for every other event's state: the screen names its own, the rest are on or off.
+  var flag = data.charging !== undefined ? data.charging : data.plugged !== undefined ? data.plugged : data.online;
+  var state = data.state !== undefined ? data.state : flag === undefined ? '' : flag ? 'on' : 'off';
+  return !when.state || String(state) === String(when.state);
 }
 
 function today() {
@@ -111,17 +158,23 @@ function arm() {
       });
     }, 'routines');
   }
-  ['power', 'headset', 'network', 'screen'].forEach(function (name) {
+  EVENTS.forEach(function (name) {
     if (listening[name]) return;
     listening[name] = true;
     on(name, function (data) {
+      // A battery event repeats the level and the flag: a routine wants the moment they are reached.
+      var news = {};
+      if (name === 'battery') {
+        news.low = Boolean(data.low) && !batteryLow;
+        news.before = batteryLevel === undefined ? (data.charging ? data.level : data.level + 1) : batteryLevel;
+        batteryLow = Boolean(data.low);
+        batteryLevel = data.level;
+      }
       load().forEach(function (routine) {
         var when = routine.when || {};
         if (!routine.enabled || when.kind !== 'event' || when.name !== name) return;
-        // One word for every event's state: the screen names its own, the rest are on or off.
-        var flag = data.charging !== undefined ? data.charging : data.plugged !== undefined ? data.plugged : data.online;
-        var state = data.state !== undefined ? data.state : flag === undefined ? '' : flag ? 'on' : 'off';
-        if (when.state && String(state) !== String(when.state)) return;
+        if (name === 'battery') news.crossed = news.before > Number(when.level) && data.level <= Number(when.level);
+        if (!wanted(name, when, data, news)) return;
         fire(routine, 'событие ' + name + ': ' + JSON.stringify(data));
       });
     }, 'routines');
@@ -137,6 +190,11 @@ exports.set = function (routine) {
   if (when.kind === 'daily' && !/^\d{1,2}:\d{2}$/.test(String(when.at || ''))) throw new Error('Время — в виде 08:30');
   if (when.kind === 'every' && !(Number(when.minutes) >= 5)) throw new Error('Не чаще, чем раз в 5 минут');
   if (['daily', 'every', 'notification', 'event'].indexOf(when.kind) < 0) throw new Error('when.kind: daily, every, notification или event');
+  if (when.kind === 'event' && EVENTS.indexOf(when.name) < 0) throw new Error('when.name: ' + EVENTS.join(', '));
+  if (when.kind === 'event' && when.name === 'battery' && when.state !== 'low' && !(Number(when.level) >= 1 && Number(when.level) <= 99)) {
+    throw new Error('Для батареи: state "low" или level от 1 до 99');
+  }
+  if (when.kind === 'event' && when.name === 'place' && !when.place) throw new Error('Для места нужен place — id места');
   var list = load();
   var saved = null;
   if (routine.id) list.forEach(function (item) { if (item.id === routine.id) saved = item; });

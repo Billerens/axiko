@@ -463,6 +463,17 @@
     observer.observe(entry);
   }
 
+  function artifact(card, body, actions) {
+    const rows = [['eye', 'Открыть', 'openArtifact'], ['share', 'Поделиться', 'shareArtifact']];
+    for (const [icon, label, method] of rows) {
+      const row = button('', () => request(actions, method, { id: card.id }), 'chat-rich-row');
+      const info = node('span', 'chat-rich-row-text');
+      info.append(node('strong', 'chat-rich-label', t(label)));
+      row.append(glyph(icon), info, glyph('right'));
+      body.append(row);
+    }
+  }
+
   function poll(card, body, actions) {
     let last = (card.selected || []).slice();
     const name = 'chat-poll-' + card.id + '-' + Math.random().toString(36).slice(2);
@@ -502,11 +513,11 @@
     const panel = node('article', 'chat-rich-card');
     panel.dataset.cardId = card.id;
     const title = node('div', 'chat-rich-card-title');
-    const kind = { note: 'file', links: 'link', files: 'folder', poll: 'list' }[card.type];
+    const kind = { note: 'file', links: 'link', files: 'folder', artifact: 'box', poll: 'list' }[card.type];
     title.append(glyph(kind), node('strong', '', card.title));
     const body = node('div', 'chat-rich-stack');
     panel.append(title, body);
-    ({ note, links, files, poll })[card.type]?.(card, body, actions);
+    ({ note, links, files, artifact, poll })[card.type]?.(card, body, actions);
     return panel;
   }
 

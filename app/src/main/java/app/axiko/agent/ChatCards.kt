@@ -127,6 +127,10 @@ internal object ChatCards {
                 require(labels.all { it.isNotEmpty() } && labels.distinct().size == labels.size) { "Варианты должны быть непустыми и различаться." }
                 result.put("options", JSONArray(labels)).put("multiple", args.optBoolean("multiple"))
             }
+            "artifact" -> {
+                val entry = Artifacts.register(Artifacts.idOf(args.optString("path")), title)
+                result.put("artifact", entry.getString("id")).put("path", entry.getString("path"))
+            }
             else -> error("Неизвестный тип карточки: $kind")
         }
         return result
@@ -193,10 +197,20 @@ internal object ChatCards {
                 }
             }
         }
+        "openArtifact" -> {
+            require(card.getString("type") == "artifact")
+            Artifacts.open(card.getString("artifact"))
+            JSONObject().put("opened", true)
+        }
+        "shareArtifact" -> {
+            require(card.getString("type") == "artifact")
+            Artifacts.share(card.getString("artifact"))
+            JSONObject().put("shared", true)
+        }
         else -> error("Неизвестное действие карточки: $method")
     }
 
-    private fun share(file: File) {
+    internal fun share(file: File, subject: String? = null) {
         require(file.length() <= MAX_SHARE) { "Для отправки из чата файл должен быть меньше 25 МБ." }
         val app = App.instance
         val base = File(app.cacheDir, "chat-card-exports")
@@ -207,6 +221,7 @@ internal object ChatCards {
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.assistant-files", copy)
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
         val intent = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).apply {
+            subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
             clipData = ClipData.newRawUri(file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

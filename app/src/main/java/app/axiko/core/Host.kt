@@ -180,8 +180,15 @@ class Host {
     /** Called by `on(name, fn)`: the shell starts delivering that phone event to scripts. */
     fun listening(name: String) = Engine.listen(name)
 
-    /** Sends an event to every open page: `axiko.on(event, data => ...)`. */
-    fun emit(event: String, json: String) = Pages.broadcast(event, json)
+    /**
+     * Sends an event to every open page (`axiko.on(event, data => ...)`) and to the scripts that
+     * subscribed with `on(event, fn)` — which is how one module tells another that something
+     * happened. The scripts hear it after the sender has gone on, not inside its call.
+     */
+    fun emit(event: String, json: String) {
+        Pages.broadcast(event, json)
+        Engine.fire(event, json)
+    }
 
     /** The shell's own operations (agent, snapshots, settings, navigation), JSON in and out. */
     fun native(method: String, argsJson: String): String? =

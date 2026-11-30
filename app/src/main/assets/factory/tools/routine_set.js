@@ -15,11 +15,17 @@ exports.parameters = {
       type: 'object',
       description: 'Когда: {kind:"daily", at:"08:00", days:[1..7]} — в это время (days: 1 — понедельник, без days — каждый день); ' +
         '{kind:"every", minutes:60}; {kind:"notification", app:"слова из названия приложения", contains:"слова из текста"}; ' +
-        '{kind:"event", name:"power|headset|network|screen", state:"on|off|unlocked"}',
+        '{kind:"event", name:"power|headset|network|screen", state:"on|off|unlocked"}; ' +
+        '{kind:"event", name:"bluetooth", state:"connected|disconnected", device:"часть имени устройства"}; ' +
+        '{kind:"event", name:"battery", state:"low"} или {kind:"event", name:"battery", level:20} — заряд упал до 20% и ниже; ' +
+        '{kind:"event", name:"place", place:"id места", state:"enter|leave"} — приход или уход (места: axiko.places); ' +
+        '{kind:"event", name:"calendar", contains:"слова из названия"} — началось событие календаря; ' +
+        '{kind:"event", name:"nfc", tag:"имя метки"} — поднесена метка NFC',
       properties: {
         kind: { type: 'string', enum: ['daily', 'every', 'notification', 'event'] },
         at: { type: 'string' }, days: { type: 'array', items: { type: 'integer' } }, minutes: { type: 'integer' },
-        app: { type: 'string' }, contains: { type: 'string' }, name: { type: 'string' }, state: { type: 'string' }
+        app: { type: 'string' }, contains: { type: 'string' }, name: { type: 'string' }, state: { type: 'string' },
+        device: { type: 'string' }, level: { type: 'integer' }, place: { type: 'string' }, tag: { type: 'string' }
       },
       required: ['kind']
     },

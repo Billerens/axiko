@@ -68,6 +68,23 @@
     stage: function (on) { return window.axiko.native('ui.stage', on !== false); }
   };
 
+  // An artifact's page follows its files: when one of them changes (the agent rewrote the page, a
+  // routine refreshed the data beside it) the page is loaded anew. A page that would rather take
+  // the change itself — read its data again, keep what the owner typed — defines
+  // window.onArtifactChange(event) with event = { id, files }; returning false asks for the reload.
+  var artifact = /^\/artifacts\/([^\/]+)\//.exec(location.pathname);
+  if (artifact) {
+    window.axiko.on('artifact.changed', function (event) {
+      if (!event || event.id !== artifact[1]) return;
+      if (typeof window.onArtifactChange === 'function') {
+        try {
+          if (window.onArtifactChange(event) !== false) return;
+        } catch (error) { console.error('onArtifactChange: ' + error); }
+      }
+      location.reload();
+    });
+  }
+
   // A screen that throws shows a small "mend" button: one tap hands the errors to the main agent.
   // It lives here, outside the workspace, so it works on any screen the agent wrote.
   var faults = [];

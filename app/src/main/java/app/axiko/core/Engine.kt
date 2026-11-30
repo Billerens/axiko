@@ -179,12 +179,16 @@ object Engine {
     }
 
     /** A phone event (a notification, another app coming to the front) for the scripts that asked for it. */
-    fun fire(name: String, data: org.json.JSONObject) {
+    fun fire(name: String, data: org.json.JSONObject) = fire(name, data.toString())
+
+    /** The same with the data already as JSON: any value, not only an object (a script's `emit`). */
+    fun fire(name: String, json: String) {
+        if (name !in listening && booted.count == 0L) return
         pool.execute {
             // An alarm may start the app from nothing: wait until the scripts have subscribed.
             booted.await(60, java.util.concurrent.TimeUnit.SECONDS)
             if (name !in listening || bootError != null) return@execute
-            runCatching { call("__fire", name, data.toString()) }
+            runCatching { call("__fire", name, json) }
                 .onFailure { host.log("error", "on $name: " + describe(it)) }
         }
     }

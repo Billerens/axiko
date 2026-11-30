@@ -2806,6 +2806,11 @@
   }
   send.onclick = () => (busy && !input.value.trim() ? stopWork() : submit());
   mic.onclick = listen;
+  // The microphone widget of the home screen opens the chat to speak at once.
+  async function listenIfAsked() {
+    if (await axiko.native('voice.wanted') && !dictation && !dialog) listen();
+  }
+  axiko.on('voice.start', listenIfAsked);
   document.getElementById('pick').onclick = pickAgent;
   document.getElementById('mark').onclick = pickAgent;
   document.getElementById('model').onclick = pickModel;
@@ -2847,7 +2852,7 @@
   });
   refreshSend();
   // In the hub on a computer the chat is always in sight: it is shown around as it loads.
-  load().then(() => { if (axiko.platform === 'web') showAround(); }).catch(error => failRow(error.message));
+  load().then(() => { if (axiko.platform === 'web') showAround(); listenIfAsked(); }).catch(error => failRow(error.message));
 </script>
 </body>
 </html>

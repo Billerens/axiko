@@ -498,6 +498,16 @@
     </section>
 
     <section class="section">
+      <h2>Виджеты</h2>
+      <div class="list" id="widgets"></div>
+    </section>
+
+    <section class="section">
+      <h2>Вызовы из других приложений</h2>
+      <div class="list" id="outside"></div>
+    </section>
+
+    <section class="section">
       <h2>Linux-окружение</h2>
       <p class="muted small">Ubuntu внутри приложения: менеджер пакетов, Python, Node, git, ffmpeg. Нужно агентам для тяжёлых задач.</p>
       <div class="list" id="linux"></div>
@@ -1406,6 +1416,38 @@
       });
     }
     document.getElementById('lan').replaceChildren(...rows);
+  }
+
+  async function renderWidgets() {
+    const mode = h('select', { class: 'input' },
+      h('option', { value: 'off' }, 'Выключены'),
+      h('option', { value: 'on' }, 'Берегут заряд'),
+      h('option', { value: 'always' }, 'Без пауз'));
+    mode.value = await axiko.native('widget.live');
+    mode.onchange = () => axiko.native('widget.live', mode.value);
+    document.getElementById('widgets').replaceChildren(h('label', {}, h('span', { class: 'grow' }, 'Живые виджеты'), mode));
+  }
+
+  async function renderOutside(state) {
+    state = state || await axiko.native('outside.status');
+    const toggle = h('input', { type: 'checkbox', class: 'switch', checked: state.on });
+    toggle.onchange = async () => renderOutside(await axiko.native('outside.set', toggle.checked));
+    const rows = [h('label', {}, h('span', { class: 'grow' }, 'Вызовы из других приложений'), toggle)];
+    if (state.on) {
+      rows.push(h('button', {
+        onclick: async () => {
+          await axiko.eval('require("lib/axiko").clipboard.set(' + JSON.stringify(state.key) + ')');
+          ui.toast('Ключ скопирован');
+        },
+      },
+      h('span', { class: 'grow' },
+        h('div', { style: 'font-weight: 600' }, 'Ключ'),
+        h('div', { class: 'value mono', 'data-raw': '', style: 'overflow-wrap: anywhere' }, state.key)),
+      ui.icon('copy')));
+      rows.push(h('button', { onclick: async () => renderOutside(await axiko.native('outside.rekey')) },
+        h('span', { class: 'grow', style: 'font-weight: 600' }, 'Сменить ключ')));
+    }
+    document.getElementById('outside').replaceChildren(...rows);
   }
 
   function editLan(state) {
@@ -2883,6 +2925,8 @@
   renderSecrets();
   renderMcp();
   renderLan();
+  renderOutside();
+  renderWidgets();
   renderBusy();
   renderRetryLimit().catch(error => ui.toast(error.message));
   renderSteps();

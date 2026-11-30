@@ -202,6 +202,78 @@ exports.permission = function (names) {
 };
 
 /**
+ * Where the phone is: { lat, lon, accuracy, altitude, speed, time, provider }. Needs the location
+ * permission (axiko.permission('ACCESS_FINE_LOCATION')); throws without it.
+ *   axiko.location.get({ maxAge: 60, timeout: 20, precise: true })
+ * A fix no older than maxAge seconds is reused; otherwise a new one is awaited for up to timeout seconds.
+ */
+exports.location = {
+  get: function (options) { return options ? native('location.get', options) : native('location.get'); },
+  /** The newest fix the phone has, however old; null when there is none. */
+  last: function () { return native('location.last'); }
+};
+
+/**
+ * Named places the phone watches; crossing one fires on('place', { id, title, inside, lat, lon, radius }).
+ * Setting one needs the fine location permission; for the event to come with the app closed the
+ * owner also has to allow location "all the time" (status() says what is granted).
+ */
+exports.places = {
+  list: function () { return native('places.list'); },
+  /** Saves a place: { title, lat, lon, radius (m, default 150, at least 50) }; returns it. */
+  set: function (id, place) { return native('places.set', String(id), place || {}); },
+  remove: function (id) { return native('places.remove', String(id)); },
+  /** { fine, background } - which location permissions are granted. */
+  status: function () { return native('places.status'); },
+  /** Makes the phone's present position a place. */
+  here: function (id, title, radius) {
+    var at = exports.location.get({ precise: true });
+    return exports.places.set(id, { title: title || id, lat: at.lat, lon: at.lon, radius: radius || 150 });
+  }
+};
+
+/**
+ * Bluetooth LE devices; every call waits for the device. Notifications and a lost connection fire
+ * on('ble', ...). UUIDs are full or short ('180f'); values are hex strings or { text }.
+ */
+exports.ble = {
+  /** Devices that advertise: [{ address, name, rssi, services }]; options { seconds: 5, name, service }. */
+  scan: function (options) { return options ? native('ble.scan', options) : native('ble.scan'); },
+  /** Connects and keeps the link: { address, name, services: [{ uuid, characteristics: [{ uuid, read, write, notify }] }] }. */
+  connect: function (address, seconds) { return native('ble.connect', address, seconds || 15); },
+  /** { hex, text } - text is '' when the bytes are not UTF-8 text. */
+  read: function (address, service, characteristic) { return native('ble.read', address, service, characteristic); },
+  write: function (address, service, characteristic, value) { return native('ble.write', address, service, characteristic, value); },
+  subscribe: function (address, service, characteristic) { return native('ble.subscribe', address, service, characteristic); },
+  unsubscribe: function (address, service, characteristic) { return native('ble.unsubscribe', address, service, characteristic); },
+  disconnect: function (address) { return native('ble.disconnect', address); },
+  /** Addresses of the devices that are connected now. */
+  connected: function () { return native('ble.connected'); }
+};
+
+/**
+ * NFC tags, while the app is on screen (a tag brought to the phone otherwise fires on('nfc', ...)).
+ * read waits for a tag: { id, tech, tag, records: [{ type, value, mime }] }.
+ * write puts { text }, { uri } or { tag: 'name' } (the record axiko://tag/name) on the next tag; returns { id }.
+ */
+exports.nfc = {
+  read: function (seconds) { return native('nfc.read', seconds || 20); },
+  /**
+   * Whether tags that are not Axiko's own (no axiko://tag record) reach on('nfc') with the app
+   * closed; any(true) turns it on, any(false) off. Off from the start: with it on the phone
+   * offers Axiko for every card held to it.
+   */
+  any: function (on) { return on === undefined ? native('nfc.any') : native('nfc.any', Boolean(on)); },
+  write: function (what, seconds) { return native('nfc.write', what, seconds || 20); }
+};
+
+/** The phone's calendar. */
+exports.calendar = {
+  /** Events that begin within the next `hours` hours (24 by default), by their beginning; needs READ_CALENDAR. */
+  upcoming: function (hours) { return native('calendar.upcoming', hours || 24); }
+};
+
+/**
  * A notification; returns its id (a string). `open` is the screen to show on tap:
  *   axiko.notify({ title, text, open: 'modules/x/ui/index.html' })
  * More: `id` (the same id replaces the notification), `actions: [{ title, call, fn, args, reply }]`
@@ -377,13 +449,47 @@ exports.notifications = {
   reply: function (key, text) { return native('notices.reply', key, String(text)); }
 };
 
-// ---- the home-screen widget of a module ---------------------------------------------------------
-// A module shows itself in a widget by exporting widget() from its main.js:
-//   exports.widget = function () { return { title: 'Заметки', text: '3 записи\nКупить молоко', open: 'modules/notes/ui/index.html' }; };
+// ---- home-screen widgets ----------------------------------------------------------------------
+// A module shows itself in a widget by exporting widget(which) from its main.js. What it returns
+// decides the look:
+//   { title, text, image, open }                 a heading, a few lines, a picture from data/
+//   { page: 'modules/notes/ui/card.html' }       a page of the module drawn as the widget's face; elements with
+//                                                data-call="fn" data-args="[1]" or data-open="path" answer taps
+//   { page, live: 2 }                            the page stays open, a new frame of it every 2 seconds
+//   { rows: [{ text, note, done, call, args, open }] }   a list; a tap runs exports[call](...args) or opens `open`
+//   { actions: [{ label, call, args, open }] }   up to four buttons along the bottom
+// A function run from a widget runs with the app closed; the widget is drawn anew after it.
+// Several widgets of one module: "widgets": [{ "id": "today", "title": "Сегодня" }] in module.json;
+// the id comes as `which`.
 
 exports.widget = {
-  /** Redraws the widgets of that module (call it when the data they show has changed). */
-  refresh: function (module) { native('widget.refresh', module || null); }
+  /** Redraws the widgets of that module or note ('notes', 'note:name'); all of them without one. */
+  refresh: function (source) { native('widget.refresh', source || null); },
+  /** What a widget can show: [{ id, title }]. */
+  sources: function () { return native('widget.sources'); },
+  /** Asks the launcher to place a widget of the module (and of its widget `which`); false when the launcher cannot. */
+  pin: function (module, which) { return native('widget.pin', which ? module + '#' + which : String(module)); },
+  /** A note for a widget with no module behind it: { title, text, image, open }. Place it with pin('note:' + name). */
+  set: function (name, content) { native('widget.note', String(name), content || {}); },
+  drop: function (name) { native('widget.note', String(name), null); }
+};
+
+// ---- artifacts: pages made for one occasion --------------------------------------------------
+// A report, a comparison, a gallery of what was generated: a folder artifacts/<id>/ with an
+// index.html and whatever it needs beside it. A page like a module's (window.axiko, the kit),
+// but with no tile on the home screen and nothing in the background. The folder is watched: an
+// open page of the artifact is loaded anew the moment one of its files changes, or takes the
+// change itself in window.onArtifactChange({ id, files }).
+
+exports.artifacts = {
+  /** [{ id, title, created, updated, bytes, files, path }], the one touched last first. */
+  list: function () { return native('artifacts.list'); },
+  get: function (id) { return native('artifacts.get', id); },
+  /** Writes { title, html } as the artifact `id` (a new one without an id); returns its entry. */
+  save: function (id, spec) { return native('artifacts.save', id || null, spec || {}); },
+  remove: function (id) { return native('artifacts.remove', id); },
+  open: function (id) { return native('artifacts.open', id); },
+  share: function (id) { return native('artifacts.share', id); }
 };
 
 // ---- secrets: passwords and keys, typed by the owner into a system dialog, kept encrypted ----
