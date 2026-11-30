@@ -41,6 +41,11 @@ class Conversation(
 ) {
     val depth: Int = retryEntry?.let { it.depth + 1 } ?: ((parent?.depth ?: 0) + 1)
     internal val persists: Boolean get() = persist
+    internal val specializedOwner: String = when {
+        chatParticipant && parent != null -> parent.specializedOwner
+        persist && thread.isNotEmpty() -> "chat:$id/$thread"
+        else -> "agent:${java.util.UUID.randomUUID()}"
+    }
 
     @Volatile
     var busy = false
@@ -1833,7 +1838,7 @@ class Conversation(
 
         /** What an agent on a phone-sized model works with when it names no tools of its own. */
         private val LIGHT_TOOLS = listOf("ask_owner", "chat_find", "chat_open", "chat_invite", "chat_present", "chat_poll_result", "command_register", "goal_update", "fs_list", "fs_read", "fs_write",
-            "fs_edit", "js_eval", "web_search", "web_read", "memory_save", "memory_search")
+            "fs_edit", "js_eval", "web_search", "web_read", "memory_save", "memory_search", "specialized_models", "specialized_run", "specialized_job")
         private const val KEEP_IMAGES = 3
 
         /** The owner's words without the screen note the shell added. */

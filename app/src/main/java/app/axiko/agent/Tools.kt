@@ -50,6 +50,9 @@ object Tools {
     private const val STEP = "plan_step"
     private const val PARTS = "subtasks"
     private const val DRAFT = "draft_begin"
+    private const val SPECIALIZED_LIST = "specialized_models"
+    private const val SPECIALIZED_RUN = "specialized_run"
+    private const val SPECIALIZED_JOB = "specialized_job"
 
     private val builtin: List<JSONObject> = listOf(
         function(
@@ -295,6 +298,42 @@ object Tools {
         ),
         tool("chat_poll_result", "Прочитать ответы владельца на опрос текущего чата. Не ждёт ответа.",
             Param("id", "string", "Идентификатор карточки из chat_present. Если нет, берётся последний опрос.", required = false)),
+        tool(SPECIALIZED_LIST, "Найти специализированные модели, проверить готовность на телефоне и подключение провайдера. " +
+            "Укажите id для полного описания и ограничений. Владелец скачивает модели и настраивает провайдеров в Настройки → Модели.",
+            Param("kind", "string", "translate, translate-context, sound или music", required = false),
+            Param("readyOnly", "boolean", "Показать только модели, готовые на телефоне или через провайдера", required = false),
+            Param("id", "string", "Подробности одной модели", required = false)),
+        function(SPECIALIZED_RUN,
+            "Запустить задачу выбранной модели и получить jobId. Сначала уточните ID и возможности через specialized_models. " +
+                "Для перевода передайте text, from и to; для звука или музыки — prompt. " +
+                "Проверяйте результат через specialized_job. Модель и провайдера настраивает владелец.",
+            JSONObject(
+                """{"type":"object","properties":{
+                  "id":{"type":"string","description":"ID модели из specialized_models"},
+                  "execution":{"type":"string","enum":["local","provider","auto"],"description":"auto по умолчанию: телефон при готовой модели, иначе настроенный владельцем провайдер. local — только на телефоне, provider — через провайдера"},
+                  "text":{"type":"string","description":"Исходный текст перевода"},
+                  "from":{"type":"string","description":"Язык исходника, например ru"},
+                  "to":{"type":"string","description":"Язык перевода, например en"},
+                  "context":{"type":"string","description":"Контекст для контекстного перевода"},
+                  "glossary":{"type":"object","description":"Соответствия исходных и переведённых терминов","additionalProperties":{"type":"string"}},
+                  "prompt":{"type":"string","description":"Описание нужного звука или музыки"},
+                  "seconds":{"type":"number","description":"Длительность аудио, если модель её поддерживает"},
+                  "seed":{"type":"integer","description":"Зерно для повторяемости, если модель его поддерживает"},
+                  "style":{"type":"string","description":"Дополнительный стиль музыки для моделей, которые его поддерживают"},
+                  "notes":{"type":"array","description":"Исходная мелодия для ImprovRNN","items":{"type":"object","properties":{
+                    "pitch":{"type":"integer","minimum":48,"maximum":83},"quantizedStartStep":{"type":"integer"},"quantizedEndStep":{"type":"integer"}},
+                    "required":["pitch","quantizedStartStep","quantizedEndStep"]}},
+                  "chords":{"type":"array","description":"Аккорды для ImprovRNN, например Cm, Ab, Bb, Gm","items":{"type":"string"}}
+                },"required":["id"]}""",
+            ),
+        ),
+        tool(SPECIALIZED_JOB, "Проверить результат или отменить задачу специализированной модели в текущем чате. " +
+            "Перевод возвращается в text. Готовый звук или музыка возвращаются в file с типом mime. " +
+            "Покажите готовый файл через chat_present с type=files. Укажите источник, если результат содержит credit. " +
+            "Для долгой задачи воспользуйтесь waitMs.",
+            Param("jobId", "string", "ID задачи из specialized_run"),
+            Param("waitMs", "integer", "Ждать результат до 15000 мс, по умолчанию 10000", required = false),
+            Param("cancel", "boolean", "Отменить задачу вместо проверки", required = false)),
         tool("goal_update",
             "Отметить проверенный прогресс по закреплённой цели владельца. Ставьте done только после проверки критерия готовности.",
             Param("progress", "string", "Что проверено, что осталось или чем заблокирована работа"),
@@ -324,7 +363,8 @@ object Tools {
     private val builtinNames = builtin.map { it.getJSONObject("function").getString("name") }.toSet()
 
     /** Tools that need the owner at the chat, or hand work on: not for a caller from outside. */
-    private val INSIDE = setOf(ASK, PLAN, STEP, PARTS, DELEGATE, DRAFT, "chat_find", "chat_open", "chat_invite",
+    private val INSIDE = setOf(ASK, PLAN, STEP, PARTS, DELEGATE, DRAFT, SPECIALIZED_LIST, SPECIALIZED_RUN, SPECIALIZED_JOB,
+        "chat_find", "chat_open", "chat_invite",
         "chat_present", "chat_poll_result", "command_register", "goal_update")
 
     /**
@@ -394,6 +434,8 @@ object Tools {
             PARTS -> args.optJSONArray("tasks")?.let { list -> (0 until list.length()).joinToString(", ") { list.optJSONObject(it)?.optString("title").orEmpty() } }.orEmpty()
             ASK -> args.optString("title").ifBlank { args.optJSONArray("questions")?.optJSONObject(0)?.optString("question").orEmpty() }
             "chat_present" -> args.optString("title")
+            SPECIALIZED_RUN -> args.optString("id")
+            SPECIALIZED_JOB -> args.optString("jobId")
             "command_register" -> "/" + args.optString("name").removePrefix("/")
             else -> args.optString("path").ifEmpty { args.optString("id") }
                 .ifEmpty { args.keys().asSequence().firstOrNull()?.let { args.optString(it) }.orEmpty() }
@@ -428,6 +470,14 @@ object Tools {
         }
         else if (name == "chat_present") conversation.presentCard(args).toString()
         else if (name == "chat_poll_result") conversation.pollResult(args.optString("id")).toString()
+        else if (name == SPECIALIZED_LIST) specializedListing(args).toString()
+        else if (name == SPECIALIZED_RUN) SpecializedModels.run(args.getString("id"), args, conversation.specializedOwner).toString()
+        else if (name == SPECIALIZED_JOB) {
+            val jobId = args.getString("jobId")
+            val owner = conversation.specializedOwner
+            if (args.optBoolean("cancel")) SpecializedModels.cancel(jobId, owner).toString()
+            else SpecializedModels.status(jobId, owner, args.optLong("waitMs", 10_000).coerceIn(0, 15_000)).toString()
+        }
         else if (name == "command_register") conversation.registerCommand(args).toString()
         else if (name == "goal_update") conversation.reportGoal(args.getString("progress"), args.optBoolean("done")).toString()
         else if (name in builtinNames) builtin(name, args, images, runCatching { conversation.target().vision }.getOrDefault(true))
@@ -445,6 +495,22 @@ object Tools {
         Result(Vault.scrub(text), true, detail?.let { Vault.scrub(it) }?.take(12_000))
     } catch (error: Throwable) {
         Result(Vault.scrub("Ошибка: " + Engine.describe(error)), ok = false)
+    }
+
+    private fun specializedListing(args: JSONObject): JSONArray {
+        val id = args.optString("id").trim()
+        val kind = args.optString("kind").ifBlank { null }
+        val list = SpecializedModels.list(kind, args.optBoolean("readyOnly"))
+        val items = (0 until list.length()).asSequence().map(list::getJSONObject)
+        return if (id.isNotEmpty()) {
+            JSONArray().put(items.firstOrNull { it.getString("id") == id }
+                ?: error("Модель $id недоступна при выбранных фильтрах."))
+        } else {
+            val keys = listOf("id", "title", "kind", "runtime", "local", "installed", "downloading", "providerReady", "provider")
+            JSONArray(items.map { item ->
+                JSONObject().apply { keys.forEach { key -> if (item.has(key)) put(key, item.get(key)) } }
+            }.toList())
+        }
     }
 
     /**

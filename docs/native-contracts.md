@@ -127,6 +127,31 @@ re-registering sensors and jobs to work around missing access.
   is wrapped as WAV, while encoded output retains its format. Cloud rendering uses the `tts`
   role and its usage accounting. Empty text or no usable voice produces an error.
 
+## Specialized models
+
+The `models.specialized` shell feature adds translation, contextual translation, sound and music
+models to Settings → Models. The owner installs model files and assigns a network provider there. Both a
+self-hosted service and a managed API use a provider profile with a base URL and credentials.
+
+| Method | Contract |
+| --- | --- |
+| `specialized.list()` | Catalog with model IDs, capabilities, limits and readiness. |
+| `specialized.run(id, options)` | Starts a job and returns `{jobId,id,kind,state}`. `execution` accepts `local`, `provider` or `auto`. `auto` uses a ready local model or the configured provider. |
+| `specialized.status(jobId)` | Returns state, execution route, `queuedMs` and, after execution starts, `elapsedMs`. Results include `text`, `file` and `mime`, or `error`. Audio and MIDI paths are suitable for chat file cards. |
+| `specialized.cancel(jobId)` | Requests cancellation and returns the job state. |
+
+Translation options include `text`, `from`, `to`, optional `context` and `glossary`
+(an object mapping source terms to translations). Audio options include `prompt` and, as the
+model supports them, `seconds`, `seed` and `style`. ImprovRNN takes `notes` with `pitch`,
+`quantizedStartStep` and `quantizedEndStep`, plus `chords` as an array of chord names.
+
+The Axiko provider protocol uses `POST {baseUrl}/specialized/run` with JSON containing `kind`,
+the configured `model` and the input fields. The service returns `{text}` for translation and
+either an audio response or `{audioBase64,mime}` for sound and music. Settings also offers an
+OpenAI-compatible chat adapter for translation and a Soundbox adapter for audio. The shell uses
+the saved provider credentials. The chat tools `specialized_models`, `specialized_run` and
+`specialized_job` keep their job handles scoped to the conversation.
+
 ## UI, mascot and visual extensions
 
 The UI kit styles native `details > summary` controls. Set `data-details-style="custom"`

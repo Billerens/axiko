@@ -118,6 +118,18 @@ object Models {
 
     fun setRoles(roles: JSONObject) = App.prefs.edit().putString(ROLES, roles.toString()).apply()
 
+    /** Resolve the exact provider configured for an individual tool. A removed provider must never
+     * redirect that tool's input to a different server. */
+    internal fun toolTarget(id: String, model: String): Target {
+        val all = providers()
+        val selected = (0 until all.length()).asSequence().mapNotNull(all::optJSONObject)
+            .firstOrNull { it.optString("id") == id }
+            ?: throw LlmError("Провайдер удалён. Выберите новый в настройках моделей.")
+        val url = selected.optString("baseUrl").trim().trimEnd('/')
+        if (url.isEmpty()) throw LlmError("У провайдера не указан адрес.")
+        return Target(id, url, keyOf(id), model, JSONObject())
+    }
+
     /** The role of an agent: the main agent is `main`, any other is `agent:<id>`. */
     fun roleOf(agent: String): String = if (agent == Agent.MAIN) MAIN else "agent:$agent"
 

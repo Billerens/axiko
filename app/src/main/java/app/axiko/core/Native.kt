@@ -22,6 +22,7 @@ import app.axiko.agent.Llm
 import app.axiko.agent.LocalLlm
 import app.axiko.agent.Mcp
 import app.axiko.agent.Models
+import app.axiko.agent.SpecializedModels
 import app.axiko.agent.Tasks
 import app.axiko.agent.Threads
 import app.axiko.sense.Bubble
@@ -59,6 +60,7 @@ object Native {
         "theme.decor", "widget.image", "home.cards", "usage", "store.v1", "button.face", "launcher.icon",
         "launcher.icons", "ui.scale", "store.adopt", "ui.probe", "bubble.looks", "store.pages", "store.kinds", "store.mods", "store.carry", "store.share", "secrets.sealed",
         "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
+        "models.specialized",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -239,6 +241,13 @@ object Native {
             LocalLlm.remove(args.getString(0))
             true
         }
+        "specialized.list" -> SpecializedModels.list()
+        "specialized.install" -> SpecializedModels.install(args.getString(0), args.optJSONObject(1) ?: JSONObject())
+        "specialized.remove" -> SpecializedModels.remove(args.getString(0))
+        "specialized.config" -> SpecializedModels.config(args.getString(0), args.getJSONObject(1))
+        "specialized.run" -> SpecializedModels.run(args.getString(0), args.getJSONObject(1), "workspace")
+        "specialized.status" -> SpecializedModels.status(args.getString(0), "workspace")
+        "specialized.cancel" -> SpecializedModels.cancel(args.getString(0), "workspace")
 
         // The Linux environment: install it, run a command, keep a program running under a name.
         "linux.status" -> Linux.status()

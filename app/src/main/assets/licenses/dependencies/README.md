@@ -1,4 +1,4 @@
-# Source code and third-party notices for Axiko 0.3.3
+# Source code and third-party notices for Axiko
 
 The APK bundles the components below. Each directory contains the upstream terms and notices for that component.
 
@@ -20,3 +20,8 @@ The APK bundles the components below. Each directory contains the upstream terms
 | sherpa-onnx 2.0.1 | [Tagged source and build scripts](https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.1) |
 | ONNX Runtime 1.28.2 | [Microsoft source](https://github.com/microsoft/onnxruntime/tree/v1.28.2), [Android build selected by sherpa-onnx](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2) |
 | Google AI Edge LiteRT-LM 0.19.1 | [Tagged source](https://github.com/google-ai-edge/LiteRT-LM/tree/v0.19.1). The LICENSE and full THIRD_PARTY_NOTICE.txt come from the distributed Android AAR. |
+| Google ML Kit Translate 17.0.3 | [Android SDK and attribution terms](https://developers.google.com/ml-kit/language/translation/translation-terms) |
+| DuckDuckGo Translate Kit 0.5.0 | [Tagged source](https://github.com/duckduckgo/translate-kit/tree/v0.5.0), [license](Translate-Kit.txt), [notice](Translate-Kit-Notice.txt), [third-party notices](Translate-Kit-ThirdParty.md) |
+| Java llama.cpp 6.0.0 | [Source and Android build](https://github.com/bernardladenthin/java-llama.cpp), [license](Java-llama-cpp.txt) |
+| ONNX Runtime Android 1.23.2 | [Maven Android package](https://central.sonatype.com/artifact/com.microsoft.onnxruntime/onnxruntime-android/1.23.2), [Microsoft source](https://github.com/microsoft/onnxruntime), [license](onnxruntime-1.23.2/LICENSE), [third-party notices](onnxruntime-1.23.2/ThirdPartyNotices.txt). The Axiko build gives its native library a separate SONAME so it can coexist with the version used by sherpa-onnx. |
+| Magenta.js and TensorFlow.js | [Pinned browser packages and license files](specialized-music.md) |

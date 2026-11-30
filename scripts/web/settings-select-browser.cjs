@@ -110,8 +110,8 @@ async function checkPopup(page, width, field, minWidth = 0) {
   await page.keyboard.press('Escape');
 }
 
-async function checkCloudVoiceSheet(page, width) {
-  await page.getByRole('button', { name: /Облачный голос/ }).click();
+async function checkProviderVoiceSheet(page, width) {
+  await page.getByRole('button', { name: /Голос провайдера/ }).click();
   const fields = page.locator('.sheet .field > select');
   await fields.nth(1).waitFor();
   const sizes = await fields.evaluateAll(inputs => inputs.map(field => ({
@@ -179,7 +179,7 @@ async function main() {
       }
       await checkPopup(page, width, voice);
       await checkCompactPicker(page, width);
-      await checkCloudVoiceSheet(page, width);
+      await checkProviderVoiceSheet(page, width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       console.log(JSON.stringify({ viewport: width, settingsFields: fields.length, minimumControlWidth: Math.round(Math.min(...fields.map(field => field.width))) }));
       await page.close();

@@ -58,6 +58,44 @@
     transition: width .3s;
   }
 
+  .specialized-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-block-end: 5px;
+  }
+
+  .specialized-catalog {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 10px;
+  }
+
+  .specialized-model {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .specialized-model h3,
+  .specialized-model p {
+    margin: 0;
+  }
+
+  .specialized-model .actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-top: auto;
+  }
+
+  .specialized-ready {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
   /* A row that cannot be used right now: a backup is being made. */
   .list > button:disabled {
     opacity: .5;
@@ -284,7 +322,7 @@
   <div class="tab" data-tab="models">
     <section class="section">
       <h2>Провайдеры моделей</h2>
-      <p class="muted small">Любой сервис с OpenAI-совместимым API: адрес и ключ.</p>
+      <p class="muted small">Укажите адрес сервиса на своём компьютере или у другого провайдера. Для чата нужен OpenAI-совместимый API.</p>
       <div class="list" id="providers"></div>
       <button class="btn soft" id="add-provider">Добавить провайдера</button>
     </section>
@@ -293,6 +331,14 @@
       <h2>Кто на какой модели</h2>
       <p class="muted small">У основного агента своя модель. Остальным можно оставить её же или назначить другую.</p>
       <div class="list" id="roles"></div>
+    </section>
+
+    <section class="section" id="specialized-models">
+      <h2>Специализированные модели</h2>
+      <p class="muted small">Подключите модели, чтобы агент мог переводить тексты и создавать звуки и музыку. Загрузки запускаются вручную.</p>
+      <nav class="chips specialized-tabs" id="specialized-tabs" aria-label="Задачи моделей"></nav>
+      <div id="specialized-status" class="value" role="status" hidden></div>
+      <div class="specialized-catalog" id="specialized-catalog"></div>
     </section>
 
     <section class="section">
@@ -564,6 +610,7 @@
   const showTab = ui.tabs(document.getElementById('tabs'), [
     ['models', 'Модели'], ['agents', 'Агенты'], ['voice', 'Голос'], ['assistant', 'Ассистент'], ['look', 'Вид'], ['phone', 'Телефон'], ['links', 'Связи'], ['modules', 'Модули'], ['system', 'Система'],
   ], tab => {
+    if (tab === 'models') queueMicrotask(refreshSpecialized);
     if (tab === 'modules') queueMicrotask(refreshModuleManager);
     if (tab === 'system') {
       queueMicrotask(refreshUpdate);
@@ -691,11 +738,222 @@
       rows.push(roleRow(model.id, model.title || model.id, 'Модуль «' + module.title + '»'))));
     rows.push(roleRow('embed', 'Поиск по смыслу в памяти', 'Модель эмбеддингов; без неё память ищет по словам', true));
     document.getElementById('roles').replaceChildren(...rows);
+    renderSpecializedCatalog();
     renderVoice();
     renderAssistant();
     renderAgents();
     renderChecklist();
   }
+
+  // ---- task-specific tools ----------------------------------------------------------------------
+
+  const specializedKinds = new Map([
+    ['translate', 'Перевод'], ['translate-context', 'Перевод с контекстом'],
+    ['sound', 'Звуки'], ['music', 'Музыка'], ['image', 'Изображения'], ['ocr', 'Распознавание текста'],
+  ]);
+  let specializedModels = [];
+  let specializedKind = 'translate';
+  let specializedRefresh = 0;
+  const specializedPending = new Set();
+  const specializedProgress = new Map();
+  const specializedTabs = document.getElementById('specialized-tabs');
+  const specializedCatalog = document.getElementById('specialized-catalog');
+  const specializedStatus = document.getElementById('specialized-status');
+
+  function catalogText(text) {
+    if (typeof text === 'string') return text;
+    const language = (window.__lang || 'ru').split('-')[0];
+    return text?.[language] || text?.en || '';
+  }
+
+  function setSpecializedStatus(message) {
+    specializedStatus.textContent = message;
+    specializedStatus.hidden = !message;
+  }
+
+  async function refreshSpecialized() {
+    const request = ++specializedRefresh;
+    if (!specializedModels.length) setSpecializedStatus(ui.t('Загрузка списка моделей…'));
+    try {
+      const next = await axiko.native('specialized.list');
+      if (request !== specializedRefresh) return;
+      if (!Array.isArray(next)) throw new Error(ui.t('Не удалось загрузить список моделей'));
+      specializedModels = next;
+      setSpecializedStatus(next.length ? '' : ui.t('Нет доступных специализированных моделей'));
+      renderSpecializedCatalog();
+    } catch (error) {
+      if (request === specializedRefresh) setSpecializedStatus(error.message || ui.t('Не удалось загрузить список моделей'));
+    }
+  }
+
+  function renderSpecializedCatalog() {
+    const kinds = [...new Set(specializedModels.map(model => model.kind))];
+    if (!kinds.length) return;
+    if (!kinds.includes(specializedKind)) specializedKind = kinds[0];
+    const focused = document.activeElement?.dataset.specializedKind;
+    specializedTabs.replaceChildren(...kinds.map(kind => {
+      const active = kind === specializedKind;
+      return h('button', {
+        class: active ? 'chip on' : 'chip', type: 'button', 'data-specialized-kind': kind,
+        'aria-pressed': String(active), onclick: () => { specializedKind = kind; renderSpecializedCatalog(); },
+      }, specializedKinds.get(kind) || 'Другие задачи');
+    }));
+    if (focused) specializedTabs.querySelector('.on')?.focus({ preventScroll: true });
+    specializedCatalog.replaceChildren(...specializedModels.filter(model => model.kind === specializedKind).map(specializedCard));
+  }
+
+  function specializedCard(model) {
+    const pending = model.downloading || specializedPending.has(model.id);
+    const percent = specializedProgress.get(model.id);
+    const languages = (model.languages || []).map(code => catalogText((model.supportedLanguages || [])
+      .find(language => language.code === code)?.name) || code);
+    const badge = (label, ready = false) => h('span', { class: ready ? 'badge specialized-ready' : 'badge' }, label);
+    const localState = model.local && badge(model.installed ? 'Установлена' : 'Для запуска на телефоне', model.installed);
+    const provider = model.provider && providers.find(item => item.id === model.provider.id);
+    const localInstall = model.local && (!model.installed || model.supportedLanguages?.length);
+
+    return h('article', { class: 'card specialized-model' },
+      h('div', { class: 'chips' }, h('h3', {}, ui.raw(model.title)), localState, provider && badge('Провайдер подключён', true)),
+      h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
+      h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
+      languages.length ? h('p', { class: 'value' }, ui.raw(ui.t('Загруженные языки · {}', languages.join(', ')))) : null,
+      provider && h('p', { class: 'value' }, ui.raw(`${provider.name} · ${model.provider.model}`)),
+      pending && h('div', { class: 'value', role: 'status', 'data-specialized-progress': model.id },
+        ui.raw(Number.isFinite(percent) ? ui.t('Скачивание · {}%', percent) : ui.t('Скачивание…'))),
+      h('div', { class: 'actions' },
+        localInstall && h('button', {
+          class: 'btn small primary', type: 'button', disabled: pending, onclick: () => installSpecialized(model),
+        }, model.supportedLanguages?.length ? 'Выбрать языки' : 'Скачать'),
+        model.local && model.installed && h('button', {
+          class: 'btn small', type: 'button', disabled: pending, onclick: () => removeSpecialized(model),
+        }, 'Удалить'),
+        h('button', {
+          class: 'btn small' + (model.local || provider ? '' : ' primary'), type: 'button',
+          onclick: () => editSpecializedProvider(model),
+        }, 'Провайдер'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model) }, 'Файлы и запуск')));
+  }
+
+  function specializedLink(url, label) {
+    try { if (new URL(url).protocol !== 'https:') return null; } catch { return null; }
+    return h('a', { class: 'btn small', href: url, target: window.__axiko ? null : '_blank', rel: 'noopener noreferrer' }, label);
+  }
+
+  function specializedDetails(model) {
+    const fileSize = bytes => {
+      const format = new Intl.NumberFormat(window.__lang || 'ru', { maximumFractionDigits: 2 });
+      return bytes >= 1e9 ? ui.t('{} ГБ', format.format(bytes / 1e9)) : ui.t('{} МБ', format.format(bytes / 1e6));
+    };
+    const files = (model.assets || []).map(asset => specializedLink(asset.url,
+      ui.raw(asset.name + (asset.bytes ? ' · ' + fileSize(asset.bytes) : '')))).filter(Boolean);
+    ui.sheet([
+      h('h3', {}, ui.raw(model.title)),
+      h('p', { class: 'value' }, ui.raw(ui.t('Движок · {}', catalogText(model.runtime)))),
+      h('p', { class: 'value' }, ui.raw(ui.t('Идентификатор для агента · {}', model.id))),
+      !model.local && h('p', { class: 'value' }, 'Запустите модель в совместимом движке, затем подключите его API через провайдера.'),
+      h('div', { class: 'chips' }, specializedLink(model.setup, 'Инструкция по запуску'), specializedLink(model.source, 'Страница модели')),
+      files.length ? h('div', { class: 'chips' }, files) : null,
+    ]);
+  }
+
+  function installSpecialized(model) {
+    if (!model.supportedLanguages?.length) return startSpecializedInstall(model, {});
+    const options = () => model.supportedLanguages.map(language =>
+      h('option', { value: language.code }, ui.raw(catalogText(language.name) || language.code)));
+    const from = h('select', { class: 'input' }, options());
+    const to = h('select', { class: 'input' }, options());
+    from.value = model.supportedLanguages.some(language => language.code === 'ru') ? 'ru' : from.options[0].value;
+    to.value = model.supportedLanguages.some(language => language.code === 'en') ? 'en' : to.options[1]?.value || from.value;
+    const close = ui.sheet([
+      h('h3', {}, ui.raw(model.title)),
+      field('Исходный язык', from), field('Язык перевода', to),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => {
+        if (from.value === to.value) { ui.toast('Выберите два разных языка'); return; }
+        close();
+        startSpecializedInstall(model, { from: from.value, to: to.value });
+      } }, 'Скачать')),
+    ]);
+  }
+
+  async function startSpecializedInstall(model, options) {
+    if (specializedPending.has(model.id)) return;
+    specializedPending.add(model.id);
+    renderSpecializedCatalog();
+    try {
+      await axiko.native('specialized.install', model.id, options);
+    } catch (error) {
+      ui.toast(error.message);
+    } finally {
+      specializedPending.delete(model.id);
+      await refreshSpecialized();
+    }
+  }
+
+  async function removeSpecialized(model) {
+    if (!(await ui.confirm(ui.t('Удалить загруженные файлы модели «{}»?', model.title), 'Удалить', true))) return;
+    try {
+      await axiko.native('specialized.remove', model.id);
+      await refreshSpecialized();
+    } catch (error) { ui.toast(error.message); }
+  }
+
+  function editSpecializedProvider(model, preferredId, draft) {
+    const network = providers.filter(provider => /^https?:\/\//i.test(provider.baseUrl));
+    const translation = ['translate', 'translate-context'].includes(model.kind);
+    const audio = ['sound', 'music'].includes(model.kind);
+    const saved = model.provider || {};
+    const provider = h('select', { class: 'input' }, network.map(item => h('option', { value: item.id }, ui.raw(item.name))));
+    provider.value = preferredId || saved.id || network[0]?.id || '';
+    if (!provider.value && network.length) provider.value = network[0].id;
+    const remoteModel = h('input', { class: 'input mono', autocapitalize: 'off', value: draft?.model ?? (saved.model || model.id) });
+    const protocol = h('select', { class: 'input' },
+      h('option', { value: 'axiko' }, 'API инструментов Axiko'),
+      translation && h('option', { value: 'openai' }, 'OpenAI-совместимый чат'),
+      audio && h('option', { value: 'soundbox' }, 'Soundbox'));
+    protocol.value = draft?.protocol || saved.protocol || (translation ? 'openai' : 'axiko');
+    const configure = async (options, button) => {
+      button.disabled = true;
+      try {
+        await axiko.native('specialized.config', model.id, options);
+        close();
+        await refreshSpecialized();
+      } catch (error) {
+        ui.toast(error.message);
+      } finally { button.disabled = false; }
+    };
+    const close = ui.sheet([
+      h('h3', {}, ui.raw(model.title)),
+      h('p', { class: 'value' }, 'Укажите провайдера и имя модели, которое принимает его API.'),
+      network.length ? [field('Провайдер', provider), field('Имя модели на сервере', remoteModel), field('Протокол API', protocol)] : null,
+      h('div', { class: 'actions wrap' },
+        h('button', { class: 'btn', type: 'button', onclick: () => {
+          const current = { model: remoteModel.value, protocol: protocol.value };
+          close();
+          editProvider(null, id => editSpecializedProvider(model, id, current));
+        } }, 'Добавить провайдера'),
+        saved.id && h('button', { class: 'btn', type: 'button', onclick: event => configure({}, event.currentTarget) }, 'Отключить провайдера'),
+        network.length ? h('button', { class: 'btn primary', type: 'button', onclick: event => {
+          if (!remoteModel.value.trim()) { ui.toast('Укажите модель'); return; }
+          configure({ id: provider.value, model: remoteModel.value.trim(), protocol: protocol.value }, event.currentTarget);
+        } }, 'Сохранить') : null),
+    ]);
+  }
+
+  axiko.on('specialized.download', event => {
+    if (event.error || event.installed || event.ready) {
+      specializedPending.delete(event.id);
+      specializedProgress.delete(event.id);
+      if (event.error) ui.toast(event.error);
+      refreshSpecialized();
+      return;
+    }
+    if (!Number.isFinite(event.percent)) return;
+    const percent = Math.max(0, Math.min(100, Math.round(event.percent)));
+    specializedProgress.set(event.id, percent);
+    const note = [...specializedCatalog.querySelectorAll('[data-specialized-progress]')]
+      .find(node => node.dataset.specializedProgress === event.id);
+    if (note) note.replaceChildren(ui.raw(ui.t('Скачивание · {}%', percent)));
+  });
 
   // ---- what is left to set up ---------------------------------------------------------------
 
@@ -747,7 +1005,7 @@
 
   // ---- providers ---------------------------------------------------------------------------
 
-  function editProvider(provider) {
+  function editProvider(provider, onSaved) {
     const isNew = !provider;
     const draft = Object.assign({ id: 'p' + Date.now().toString(36), name: '', baseUrl: '' }, provider);
     delete draft.key; // what the shell gives here is a mask, never the key
@@ -768,7 +1026,8 @@
       providers = await axiko.native('models.providers');
       close();
       render();
-      if (isNew && !assigned('main')) editRole('main', 'Основной агент', draft.id);
+      if (onSaved) onSaved(draft.id);
+      else if (isNew && !assigned('main')) editRole('main', 'Основной агент', draft.id);
     };
     const remove = async () => {
       if (!(await ui.confirm('Удалить провайдера «' + draft.name + '»?', 'Удалить', true))) return;
@@ -1411,8 +1670,8 @@
         toggle('voice.autosend', 'on')));
 
     const engine = h('select', { class: 'input' },
-      h('option', { value: 'auto' }, 'Облачный, запасной — на телефоне'),
-      h('option', { value: 'cloud' }, 'Только облачный'),
+      h('option', { value: 'auto' }, 'Через провайдера, запасной — на телефоне'),
+      h('option', { value: 'cloud' }, 'Только через провайдера'),
       h('option', { value: 'local' }, 'Только на телефоне'));
     engine.value = prefs['tts.engine'] || 'auto';
     engine.onchange = async () => {
@@ -1425,7 +1684,7 @@
         h('span', { class: 'grow' }, 'Озвучивать ответы',
           h('div', { class: 'value' }, 'Тот же переключатель есть в шапке чата')),
         toggle('tts.on', 'off', on => { if (on && !assigned('tts') && !localVoice.ready) editLocalVoice(); })),
-      row('Облачный голос',
+      row('Голос провайдера',
         tts ? providerName(tts.provider) + ' · ' + tts.model + (tts.voice ? ' · ' + tts.voice : '') : 'не выбран', editVoice, Boolean(tts)),
       row('Голос на телефоне',
         localVoice.ready ? 'Supertonic 3 · голос ' + (localVoice.voice + 1) + ' · без сети'
@@ -1571,7 +1830,7 @@
       controls.hidden = !localVoice.ready;
       state.textContent = localVoice.ready
         ? 'Supertonic 3 на телефоне: говорит без сети, бесплатно, на 31 языке. Десять голосов — выберите на слух.'
-        : 'Supertonic 3 (Supertone, 2026): говорит без сети и бесплатно, по-русски тоже. Пригодится, когда облачный голос не настроен или недоступен.';
+        : 'Supertonic 3 (Supertone, 2026): говорит без сети и бесплатно, по-русски тоже. Пригодится, когда голос провайдера недоступен.';
     };
     describe();
     const save = async () => {

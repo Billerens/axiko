@@ -1,0 +1,470 @@
+[
+  {
+    "id": "ml-kit-translate",
+    "title": "ML Kit Translate",
+    "kind": "translate",
+    "description": {
+      "en": "Offline translation for selected text, messages and notes. Supports English, Russian, Belarusian, Ukrainian and dozens of other languages.",
+      "ru": "Офлайн-перевод выделенного текста, сообщений и заметок. Поддерживает английский, русский, белорусский, украинский и десятки других языков."
+    },
+    "limits": {
+      "en": "About 30 MB per language model. A pair must be downloaded before use. Translation between two non-English languages goes through English. Intended for everyday text.",
+      "ru": "Около 30 МБ на языковую модель. Пару нужно скачать перед первым использованием. Между двумя неанглийскими языками перевод идёт через английский. Подходит для повседневных текстов."
+    },
+    "runtime": "ML Kit for Android",
+    "source": "https://developers.google.com/ml-kit/language/translation/android",
+    "setup": "https://developers.google.com/ml-kit/language/translation/translation-language-support",
+    "assets": [],
+    "local": "mlkit"
+  },
+  {
+    "id": "bergamot",
+    "title": "Mozilla Bergamot",
+    "kind": "translate",
+    "description": {
+      "en": "Compact offline translation with directional model packs. Firefox for Android already uses it, and a standalone Android implementation is available.",
+      "ru": "Компактный офлайн-перевод с отдельными пакетами для языковых направлений. Работает в Firefox для Android, есть и отдельная реализация для Android."
+    },
+    "limits": {
+      "en": "This built-in pack covers both Russian–English directions and uses about 72 MB after installation. For other directions choose a compatible provider.",
+      "ru": "Встроенный пакет поддерживает оба направления русский ↔ английский и занимает около 72 МБ после установки. Другие направления доступны через совместимый провайдер."
+    },
+    "runtime": "Native Bergamot / Translate Kit",
+    "source": "https://firefox-source-docs.mozilla.org/toolkit/components/translations/resources/03_bergamot.html",
+    "setup": "https://github.com/DavidVentura/offline-translator",
+    "assets": [
+      {
+        "name": "model.ruen.intgemm.alphas.bin",
+        "bytes": 31561787,
+        "sha256": "aa0efa194b3dbd2da129ba0b8db8ef139126cb0914e57072f62061294746f1e2",
+        "gzip": true,
+        "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ru-en/next26_RSpwfHrcSUC_rKTnhOEXzw/exported/model.ruen.intgemm.alphas.bin.gz"
+      },
+      {
+        "name": "vocab.ruen.spm",
+        "bytes": 952371,
+        "sha256": "de8af5f87e231ee4016cec4bb482e6b584cb1ca34dcb624fc7b8398f25bb35df",
+        "gzip": true,
+        "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ru-en/next26_RSpwfHrcSUC_rKTnhOEXzw/exported/vocab.ruen.spm.gz"
+      },
+      {
+        "name": "lex.50.50.ruen.s2t.bin",
+        "bytes": 4397908,
+        "sha256": "c944e753f298bbdf6506388de7257fb48cbd12c83e2807e2c284fc323771895b",
+        "gzip": true,
+        "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ru-en/next26_RSpwfHrcSUC_rKTnhOEXzw/exported/lex.50.50.ruen.s2t.bin.gz"
+      },
+      {
+        "name": "model.enru.intgemm.alphas.bin",
+        "bytes": 31561787,
+        "sha256": "184cb5cda528eeefc0f75f5d0035d787b71d74af135e3c5608d01ae02ecfb920",
+        "gzip": true,
+        "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/retrain_base-memory_KJ23-iDVTcymG1ZldWY17w/exported/model.enru.intgemm.alphas.bin.gz"
+      },
+      {
+        "name": "vocab.enru.spm",
+        "bytes": 904455,
+        "sha256": "56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258",
+        "gzip": true,
+        "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/retrain_base-memory_KJ23-iDVTcymG1ZldWY17w/exported/vocab.enru.spm.gz"
+      },
+      {
+        "name": "lex.50.50.enru.s2t.bin",
+        "bytes": 2774540,
+        "sha256": "4d91839726b960e70b6d05c53d0cffd16262832b1c0e1ea99d66f412dcc6a239",
+        "gzip": true,
+        "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/retrain_base-memory_KJ23-iDVTcymG1ZldWY17w/exported/lex.50.50.enru.s2t.bin.gz"
+      }
+    ],
+    "local": "bergamot"
+  },
+  {
+    "id": "opus-mt",
+    "title": "OPUS-MT",
+    "kind": "translate",
+    "description": {
+      "en": "Directional Marian translation models with a CTranslate2 INT8 implementation for Android. Includes direct English pairs for Russian, Belarusian and Ukrainian.",
+      "ru": "Модели Marian для отдельных направлений с реализацией CTranslate2 INT8 для Android. Есть прямые пары между английским и русским, белорусским и украинским."
+    },
+    "limits": {
+      "en": "Download a pack for each direction. Small Russian–English packs are around 70 MB per direction, while OPUS-MT Big packs are larger. Axiko needs a compatible provider for this model.",
+      "ru": "Для каждого направления нужен свой пакет. Малые русско-английские пакеты занимают около 70 МБ на направление, а OPUS-MT Big — больше. Для запуска из Axiko нужен совместимый провайдер."
+    },
+    "runtime": "CTranslate2 INT8 / Marian",
+    "source": "https://huggingface.co/Helsinki-NLP",
+    "setup": "https://github.com/etcusr/kat-translator#models-and-platform-differences",
+    "assets": []
+  },
+  {
+    "id": "madlad-400-3b",
+    "title": "MADLAD-400 3B",
+    "kind": "translate",
+    "description": {
+      "en": "One multilingual translation model covering more than 400 languages. An Android implementation is available in RTranslator.",
+      "ru": "Одна модель перевода для более чем 400 языков. Реализация для Android есть в RTranslator."
+    },
+    "limits": {
+      "en": "A community Q4 GGUF is about 1.9 GB. Runtime and precision determine the actual storage and memory use. Translation quality varies by language pair. Axiko needs a compatible provider.",
+      "ru": "Сторонний GGUF в Q4 занимает около 1,9 ГБ. Расход места и памяти зависит от рантайма и разрядности. Качество зависит от пары языков. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "RTranslator / MADLAD-400",
+    "source": "https://huggingface.co/google/madlad400-3b-mt",
+    "setup": "https://github.com/niedev/RTranslator/releases/tag/3.0.0-beta2",
+    "assets": []
+  },
+  {
+    "id": "index-translate-2b",
+    "title": "Index-Translate 2B",
+    "kind": "translate-context",
+    "description": {
+      "en": "Translation with instructions for terminology, tone and structure. Useful for dialogue, documentation and game localization.",
+      "ru": "Перевод с инструкциями по терминологии, тону и структуре. Подходит для диалогов, документации и локализации игр."
+    },
+    "limits": {
+      "en": "The Q4 GGUF file is about 1.31 GB. An Android Vulkan implementation exists. Fold5 speed and placeholder preservation need testing. On-device inference uses CPU. Large paragraphs may need splitting.",
+      "ru": "GGUF в Q4 занимает около 1,31 ГБ. Есть Android-реализация на Vulkan. Скорость на Fold5 и сохранение переменных нужно проверять. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+    },
+    "runtime": "llama.cpp / GGUF Q4_K_M",
+    "source": "https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF",
+    "setup": "https://github.com/etcusr/kat-translator/blob/main/docs/android/INSTALL.md",
+    "assets": [
+      {
+        "name": "Index-Translate-2B.Q4_K_M.gguf",
+        "bytes": 1312164352,
+        "sha256": "044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a",
+        "url": "https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF/resolve/3a0eca6ce931d88d00614d427ab3ed8ff0743902/Index-Translate-2B.Q4_K_M.gguf"
+      }
+    ],
+    "local": "gguf"
+  },
+  {
+    "id": "hy-mt3-1.8b",
+    "title": "Tencent Hy-MT3 1.8B",
+    "kind": "translate-context",
+    "description": {
+      "en": "Context-aware translation with terminology and style instructions. Supports Russian, English, Belarusian and Ukrainian.",
+      "ru": "Контекстный перевод с инструкциями по терминологии и стилю. Поддерживает русский, английский, белорусский и украинский."
+    },
+    "limits": {
+      "en": "The Q4 GGUF file is about 1.35 GB. Performance for this edition on Fold5 has yet to be measured. On-device inference uses CPU. Large paragraphs may need splitting.",
+      "ru": "GGUF в Q4 занимает около 1,35 ГБ. Скорость этой версии на Fold5 предстоит измерить. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+    },
+    "runtime": "llama.cpp / GGUF Q4_K_M",
+    "source": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF",
+    "setup": "https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md",
+    "assets": [
+      {
+        "name": "Hy-MT3-1.8B-Q4_K_M.gguf",
+        "bytes": 1348432160,
+        "sha256": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+        "url": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf"
+      }
+    ],
+    "local": "gguf"
+  },
+  {
+    "id": "hy-mt2-1.8b",
+    "title": "Tencent Hy-MT2 1.8B",
+    "kind": "translate-context",
+    "description": {
+      "en": "A lighter Hy-MT translation model that uses neighboring text and terminology instructions. Runs in the Android Screen Translator app.",
+      "ru": "Более лёгкая модель семейства Hy-MT. Учитывает соседний текст и инструкции по терминам. Работает в Android-приложении Screen Translator."
+    },
+    "limits": {
+      "en": "The Q4 GGUF file is about 1.13 GB. Includes English, Russian and Ukrainian. Use Hy-MT3 for Belarusian. On-device inference uses CPU. Large paragraphs may need splitting.",
+      "ru": "GGUF в Q4 занимает около 1,13 ГБ. Есть английский, русский и украинский. Для белорусского подойдёт Hy-MT3. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+    },
+    "runtime": "llama.cpp / GGUF Q4_K_M",
+    "source": "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF",
+    "setup": "https://github.com/ciddwd/overlay-translator/blob/main/README.en.md",
+    "assets": [
+      {
+        "name": "Hy-MT2-1.8B-Q4_K_M.gguf",
+        "bytes": 1133080448,
+        "sha256": "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699",
+        "url": "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/a0c709d9fac510f2c807aa3af52872340dc37a4a/Hy-MT2-1.8B-Q4_K_M.gguf"
+      }
+    ],
+    "local": "gguf"
+  },
+  {
+    "id": "hy-mt1.5-1.8b-stq",
+    "title": "Tencent Hy-MT1.5 1.8B STQ",
+    "kind": "translate-context",
+    "description": {
+      "en": "Low-bit translation variant for mobile CPUs. The authors tested their offline Android demo on Snapdragon 865 with 8 GB RAM.",
+      "ru": "Переводчик с низкой разрядностью для мобильных процессоров. Авторы показали офлайн-работу Android-демо на Snapdragon 865 с 8 ГБ RAM."
+    },
+    "limits": {
+      "en": "The 1.25-bit file is about 462 MB. It requires a build of llama.cpp with the STQ kernel. Quality on your language pair and Fold5 performance still need testing. Axiko needs a compatible provider.",
+      "ru": "Файл в 1,25 бит занимает около 462 МБ. Нужна сборка llama.cpp с ядром STQ. Качество на нужной паре и скорость на Fold5 нужно проверять. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "llama.cpp with STQ / GGUF",
+    "source": "https://huggingface.co/AngelSlim/Hy-MT1.5-1.8B-1.25bit-GGUF",
+    "setup": "https://github.com/ggml-org/llama.cpp/pull/22836",
+    "assets": []
+  },
+  {
+    "id": "translategemma-4b",
+    "title": "Google TranslateGemma 4B",
+    "kind": "translate-context",
+    "description": {
+      "en": "Specialized translation model for paragraphs and dialogue. The Android TLgemma app runs a local GGUF build.",
+      "ru": "Специализированная модель для перевода абзацев и диалогов. Android-приложение TLgemma запускает локальную сборку GGUF."
+    },
+    "limits": {
+      "en": "The Q4 GGUF file is about 2.5 GB. Its translation template is designed around a text segment and language pair. Check domain terminology and long passages. On-device inference uses CPU. Large paragraphs may need splitting.",
+      "ru": "GGUF в Q4 занимает около 2,5 ГБ. Шаблон рассчитан на фрагмент текста и языковую пару. Терминологию и длинные отрывки стоит проверять. На устройстве работает на CPU. Длинные абзацы может потребоваться разбить."
+    },
+    "runtime": "llama.cpp / GGUF Q4_K_M",
+    "source": "https://huggingface.co/google/translategemma-4b-it",
+    "setup": "https://github.com/woheller69/TLgemma",
+    "assets": [
+      {
+        "name": "translategemma-4b-it.Q4_K_M.gguf",
+        "bytes": 2489909216,
+        "sha256": "124d1710acd4ea6af87fac125d359291be03b64f69a9eff4e0db32a25a26fde8",
+        "url": "https://huggingface.co/Patrick35510/translategemma-4b-it-GGUF/resolve/6cb1911f09497110efe9285bb52157bdb3878643/translategemma-4b-it.Q4_K_M.gguf"
+      }
+    ],
+    "local": "gguf"
+  },
+  {
+    "id": "stable-audio-open-small",
+    "title": "Stable Audio Open Small",
+    "kind": "sound",
+    "description": {
+      "en": "Generates up to 11 seconds of stereo audio from a description. Suitable for effects, environments and short loops. Arm publishes an Android example.",
+      "ru": "Генерирует до 11 секунд стереозвука по описанию. Подходит для эффектов, окружения и коротких петель. У Arm есть пример запуска на Android."
+    },
+    "limits": {
+      "en": "The LiteRT text-to-audio files take about 1.1 GB. Expect several GB of working memory. Fold5 heat and speed have yet to be measured. The weights require acceptance of the publisher's terms. Axiko needs a compatible provider.",
+      "ru": "Файлы для генерации из текста через LiteRT занимают около 1,1 ГБ. На выполнение требуется несколько ГБ оперативной памяти. Нагрев и скорость на Fold5 ещё не измерены. Веса требуют принятия условий автора. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "LiteRT / ExecuTorch",
+    "source": "https://huggingface.co/stabilityai/stable-audio-open-small",
+    "setup": "https://learn.arm.com/learning-paths/mobile-graphics-and-gaming/run-stable-audio-open-small-with-lite-rt/5-creating-simple-program-for-android/",
+    "assets": []
+  },
+  {
+    "id": "tinyaudio-mf",
+    "title": "TinyAudio-MF",
+    "kind": "sound",
+    "description": {
+      "en": "Compact one-step text-to-audio model for sounds such as footsteps, impacts and atmosphere. The CPU ONNX package is about 356 MB.",
+      "ru": "Компактная одношаговая модель для генерации звуков по тексту, например шагов, ударов и атмосферы. Пакет CPU ONNX занимает около 356 МБ."
+    },
+    "limits": {
+      "en": "Generates a 10-second mono clip at 44.1 kHz and can trim it to the requested duration. English prompts are recommended. Published CPU benchmarks are for a server. Fold5 speed and memory use still need testing.",
+      "ru": "Генерирует 10 секунд моно на 44,1 кГц и может обрезать клип до нужной длительности. Рекомендуется описание на английском. Замеры опубликованы для серверного CPU. Скорость и расход памяти на Fold5 нужно проверить."
+    },
+    "runtime": "ONNX Runtime CPU",
+    "source": "https://huggingface.co/junxiliu/TinyAudio/tree/main/cpu/standard",
+    "setup": "https://github.com/junxi25liu/TinyAudio/tree/main/cpu",
+    "assets": [
+      {
+        "name": "pipeline.json",
+        "url": "https://huggingface.co/junxiliu/TinyAudio/resolve/28e4c990d18044131e77e8528d5d79c3e7714891/cpu/standard/pipeline.json",
+        "bytes": 670,
+        "sha256": "c01a8b8fbff62edcac4a3c2be02affa425a85444a4f1ebff6321cd3675cf4a39"
+      },
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/junxiliu/TinyAudio/resolve/28e4c990d18044131e77e8528d5d79c3e7714891/cpu/standard/tokenizer/tokenizer.json",
+        "bytes": 2132967,
+        "sha256": "9fd55248d51d33976b324fc11592e28071da7d41e0e9401dfb7082e30574b7b1"
+      },
+      {
+        "name": "text_encoder.onnx",
+        "url": "https://huggingface.co/junxiliu/TinyAudio/resolve/28e4c990d18044131e77e8528d5d79c3e7714891/cpu/standard/text_encoder.onnx",
+        "bytes": 127777800,
+        "sha256": "a02961c9e08e7a1091786be95ead5be443ca11dc2fccca376ee40d11c75d2323"
+      },
+      {
+        "name": "meanflow_step.onnx",
+        "url": "https://huggingface.co/junxiliu/TinyAudio/resolve/28e4c990d18044131e77e8528d5d79c3e7714891/cpu/standard/meanflow_step.onnx",
+        "bytes": 142610964,
+        "sha256": "2fff20b9ac9055da2734d2d9cb4ad1ab6b2775d6001cdc03e729c7bfacd1a847"
+      },
+      {
+        "name": "vae_decode.onnx",
+        "url": "https://huggingface.co/junxiliu/TinyAudio/resolve/28e4c990d18044131e77e8528d5d79c3e7714891/cpu/standard/vae_decode.onnx",
+        "bytes": 83011126,
+        "sha256": "1aff9ec512d2aca3e1b3dc0632e419497a7f9b62fab68b407e87268418229b92"
+      }
+    ],
+    "local": "tinyaudio"
+  },
+  {
+    "id": "stable-audio-3-small-sfx",
+    "title": "Stable Audio 3 Small SFX",
+    "kind": "sound",
+    "description": {
+      "en": "Generates sound effects and longer atmospheres from text. The community Android export includes 30, 60 and 90-second generation canvases.",
+      "ru": "Генерирует звуковые эффекты и длинные атмосферы из текста. В стороннем Android-экспорте есть окна генерации на 30, 60 и 90 секунд."
+    },
+    "limits": {
+      "en": "The Android ExecuTorch files take about 1 GB for a multi-duration configuration. Phone speed and memory are unverified. Follow the model's license. Axiko needs a compatible provider.",
+      "ru": "Файлы Android ExecuTorch занимают около 1 ГБ для конфигурации с несколькими длительностями. Скорость и расход памяти на телефоне нужно проверить. У модели отдельные условия использования. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "ExecuTorch / XNNPACK",
+    "source": "https://huggingface.co/stabilityai/stable-audio-3-small-sfx",
+    "setup": "https://huggingface.co/fernhoof/stable-audio-3-small-sfx",
+    "assets": []
+  },
+  {
+    "id": "moss-soundeffect-v2",
+    "title": "MOSS-SoundEffect v2",
+    "kind": "sound",
+    "description": {
+      "en": "Text-to-sound generation of up to 30 seconds of mono audio at 48 kHz. The QVAC native implementation has run on a Galaxy S25.",
+      "ru": "Генерация монофонических звуков по тексту длительностью до 30 секунд на 48 кГц. Нативная реализация QVAC запускалась на Galaxy S25."
+    },
+    "limits": {
+      "en": "The mixed-precision GGUF is about 2.8 GB. Standard high-quality renders took minutes on the S25 NPU. Fold5 is unverified. Axiko needs a compatible provider.",
+      "ru": "GGUF смешанной разрядности занимает около 2,8 ГБ. Стандартный рендер высокого качества занимал несколько минут даже на NPU S25. Fold5 не проверен. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "QVAC Fabric / GGUF",
+    "source": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+    "setup": "https://github.com/tetherto/qvac-fabric-speech.cpp/blob/master/engines/tts/docs/moss.md#hexagon-npu-generation",
+    "assets": []
+  },
+  {
+    "id": "musicvae",
+    "title": "Magenta MusicVAE",
+    "kind": "music",
+    "description": {
+      "en": "Composes a four-bar trio of melody, bass and drums. Export the editable score as MIDI or play it with game instruments.",
+      "ru": "Генерирует четыре такта мелодии, баса и ударных. Результат можно редактировать, экспортировать в MIDI или озвучить инструментами игры."
+    },
+    "limits": {
+      "en": "About 17.6 MB. Generates four bars of MIDI at 120 BPM. An optional seed makes variations reproducible. The local model does not interpret descriptions or render audio.",
+      "ru": "Около 17,6 МБ. Генерирует четыре такта MIDI при 120 BPM. Можно задать seed для повторяемости. Локальная модель не интерпретирует описание и не рендерит звук."
+    },
+    "runtime": "Magenta.js / TensorFlow.js",
+    "source": "https://github.com/magenta/magenta-js/blob/master/music/checkpoints/README.md",
+    "checkpoint": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar",
+    "assets": [
+      {
+        "name": "config.json",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/config.json",
+        "bytes": 357,
+        "sha256": "c998d3cc2c1978377725d5da18e4f76b7027663b167a1f6abdff8b1f74e001ea"
+      },
+      {
+        "name": "weights_manifest.json",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/weights_manifest.json",
+        "bytes": 9076,
+        "sha256": "faeece23306b89121c066426ad36953cc8c5ab5988b979142e36c3e09ea9d05a"
+      },
+      {
+        "name": "group1-shard1of5",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/group1-shard1of5",
+        "bytes": 4194304,
+        "sha256": "c0cd366839f4465b30a5256aec7ff4e089e46176a1cbea65477486b1104def97"
+      },
+      {
+        "name": "group1-shard2of5",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/group1-shard2of5",
+        "bytes": 4194304,
+        "sha256": "09efe4c9cccf135b5020599dfd7545dd1b79981eed644202775eaf2090b4f784"
+      },
+      {
+        "name": "group1-shard3of5",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/group1-shard3of5",
+        "bytes": 4194304,
+        "sha256": "3d66dd7d36a6e0f2cd93210d4e236ff4af40cc7eab9383d86821dcdb332e3736"
+      },
+      {
+        "name": "group1-shard4of5",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/group1-shard4of5",
+        "bytes": 4194304,
+        "sha256": "a554b99b3aa06807ffd2ea56cacf9622b91f09ef6ac65c3d9e10aa685cff5bfd"
+      },
+      {
+        "name": "group1-shard5of5",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/trio_4bar/group1-shard5of5",
+        "bytes": 859316,
+        "sha256": "b19d3aaf83e43617d90360675fca1ee43b843b349e970d34a8c5957c630dd171"
+      }
+    ],
+    "local": "magenta"
+  },
+  {
+    "id": "improv-rnn",
+    "title": "Magenta ImprovRNN",
+    "kind": "music",
+    "description": {
+      "en": "Continues a seed melody over supplied chords, making variations on a game theme. Exports editable notes.",
+      "ru": "Продолжает исходную мелодию по заданным аккордам, создавая вариации игровой темы. На выходе редактируемые ноты."
+    },
+    "limits": {
+      "en": "About 5.6 MB. Needs a monophonic seed melody (MIDI pitches 48–83) and chord labels. Returns the original melody and one more bar of MIDI at 120 BPM.",
+      "ru": "Около 5,6 МБ. Нужны одноголосная исходная мелодия (ноты MIDI 48–83) и аккорды. Возвращает исходную мелодию и ещё один такт MIDI при 120 BPM."
+    },
+    "runtime": "Magenta.js / TensorFlow.js",
+    "source": "https://github.com/magenta/magenta-js/blob/master/music/checkpoints/README.md",
+    "checkpoint": "https://storage.googleapis.com/magentadata/js/checkpoints/music_rnn/chord_pitches_improv",
+    "assets": [
+      {
+        "name": "config.json",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_rnn/chord_pitches_improv/config.json",
+        "bytes": 170,
+        "sha256": "d94dbaf436fddaea5648f79361fa8096b173444b76d1db12ee799b3be8806267"
+      },
+      {
+        "name": "weights_manifest.json",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_rnn/chord_pitches_improv/weights_manifest.json",
+        "bytes": 817,
+        "sha256": "c235ba9f70255d672cc2ce1b3f33196f40d7cb9ad52056a907712f5d6c6086c9"
+      },
+      {
+        "name": "group1-shard1of2",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_rnn/chord_pitches_improv/group1-shard1of2",
+        "bytes": 4194304,
+        "sha256": "c360ed7ddd966979509852b79530027bc8de1805644286f556f6a8e7a4edcc44"
+      },
+      {
+        "name": "group1-shard2of2",
+        "url": "https://storage.googleapis.com/magentadata/js/checkpoints/music_rnn/chord_pitches_improv/group1-shard2of2",
+        "bytes": 1407128,
+        "sha256": "0d92b23e3050a82521a8ed408ac6188d7a32d8ed61b095f80f5829a2d4872857"
+      }
+    ],
+    "local": "magenta"
+  },
+  {
+    "id": "musicgen-small",
+    "title": "Meta MusicGen Small",
+    "kind": "music",
+    "description": {
+      "en": "Generates short finished music clips from a description. An offline Android implementation is available in Edgi.",
+      "ru": "Генерирует короткие музыкальные аудиофрагменты по описанию. Офлайн-реализация для Android есть в Edgi."
+    },
+    "limits": {
+      "en": "The small model produces 32 kHz mono audio. An older Adreno 620 phone took about 34 seconds for a five-second clip. Fold5 is unmeasured. Model weights are CC BY-NC 4.0. Axiko needs a compatible provider.",
+      "ru": "Малая модель выдаёт моно на 32 кГц. На старом телефоне с Adreno 620 пять секунд звука генерировались примерно за 34 секунды. На Fold5 замеров нет. Веса распространяются по CC BY-NC 4.0. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "AudioCraft / Edgi OpenCL",
+    "source": "https://huggingface.co/facebook/musicgen-small",
+    "setup": "https://github.com/a8nova/adreno-llms",
+    "assets": []
+  },
+  {
+    "id": "ace-step-1.5-turbo",
+    "title": "ACE-Step 1.5 Turbo",
+    "kind": "music",
+    "description": {
+      "en": "Generates stereo tracks with instruments or vocals. Supports descriptions, lyrics, and musical controls. QVAC has a native Android runtime.",
+      "ru": "Генерирует стереотреки с инструментами или вокалом. Принимает описание, текст песни и музыкальные параметры. У QVAC есть нативный Android-рантайм."
+    },
+    "limits": {
+      "en": "A compact GGUF setup uses several GB of storage and significant RAM. A Galaxy S25 OpenCL benchmark took about 52 seconds for 30 seconds of music. Fold5 testing is pending. Axiko needs a compatible provider.",
+      "ru": "Компактный набор GGUF занимает несколько ГБ и требует существенного объёма оперативной памяти. На Galaxy S25 через OpenCL тридцать секунд музыки заняли около 52 секунд. Fold5 не проверен. Для Axiko нужен совместимый провайдер."
+    },
+    "runtime": "QVAC Fabric / ACE-Step API",
+    "source": "https://github.com/ACE-Step/ACE-Step-1.5",
+    "setup": "https://github.com/tetherto/qvac-fabric-speech.cpp/blob/master/engines/audiogen/README.md",
+    "assets": []
+  }
+]

@@ -1,5 +1,8 @@
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -29,8 +32,8 @@ android {
         // only for apps targeting it (typed foreground services, read-only dynamic code,
         // tighter background launches) stay off for a personal, sideloaded app.
         targetSdk = 33
-        versionCode = 16
-        versionName = "0.3.12"
+        versionCode = 17
+        versionName = "0.3.13"
         resValue("string", "update_signer_sha256", updateSignerSha256)
         // The phone needs arm64 only; x86_64 is for the emulator. `-Pphone` leaves it out (about 70 MB less).
         ndk { abiFilters += if (project.hasProperty("phone")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
@@ -115,6 +118,51 @@ kotlin {
     }
 }
 
+// sherpa-onnx and the TinyAudio Java bindings require different versioned ORT symbols.
+// Keep both libraries, giving the Java binding's dependency its own ELF SONAME.
+val tinyAudioOrt by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val isolatedOrtAar = layout.buildDirectory.file("dependencies/onnxruntime-tinyaudio.aar")
+val isolateTinyAudioOrt = tasks.register("isolateTinyAudioOrt") {
+    inputs.files(tinyAudioOrt)
+    outputs.file(isolatedOrtAar)
+    doLast {
+        val input = tinyAudioOrt.singleFile
+        val output = isolatedOrtAar.get().asFile
+        output.parentFile.mkdirs()
+        val oldName = "libonnxruntime.so"
+        val newName = "libaxiko_ort__.so"
+        val old = (oldName + '\u0000').toByteArray(Charsets.US_ASCII)
+        val replacement = (newName + '\u0000').toByteArray(Charsets.US_ASCII)
+        check(old.size == replacement.size)
+        ZipFile(input).use { archive ->
+            ZipOutputStream(output.outputStream().buffered()).use { zip ->
+                for (entry in archive.entries()) {
+                    val library = entry.name.startsWith("jni/") &&
+                        entry.name.substringAfterLast('/') in setOf(oldName, "libonnxruntime4j_jni.so")
+                    val name = if (library) entry.name.replace(oldName, newName) else entry.name
+                    zip.putNextEntry(ZipEntry(name).apply { time = 0L })
+                    archive.getInputStream(entry).use { stream ->
+                        if (library) {
+                            val data = stream.readBytes()
+                            val offsets = ArrayList<Int>(1)
+                            for (i in 0..data.size - old.size) {
+                                if (data[i] == old[0] && old.indices.all { data[i + it] == old[it] }) offsets.add(i)
+                            }
+                            check(offsets.size == 1) { "Unexpected ONNX Runtime native dependency in " + entry.name }
+                            replacement.copyInto(data, offsets.single())
+                            zip.write(data)
+                        } else stream.copyTo(zip)
+                    }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+}
+
 dependencies {
     implementation("org.mozilla:rhino:1.9.2")
     // Generates subclasses at runtime: scripts extend abstract Android classes (BroadcastReceiver…).
@@ -137,6 +185,11 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
     // Language models on the device itself (Google AI Edge, the LiteRT-LM runtime).
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
+    implementation("com.google.mlkit:translate:17.0.3")
+    tinyAudioOrt("com.microsoft.onnxruntime:onnxruntime-android:1.23.2@aar")
+    implementation(files(isolatedOrtAar).builtBy(isolateTinyAudioOrt))
+    implementation("net.ladenthin:llama-android:6.0.0")
+    implementation("com.duckduckgo.translatekit:translate-kit-android:0.5.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
