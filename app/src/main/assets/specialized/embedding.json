@@ -1,0 +1,95 @@
+[
+  {
+    "id": "multilingual-e5-small",
+    "title": "Multilingual E5 Small",
+    "kind": "embedding",
+    "description": {
+      "en": "Multilingual semantic retrieval for notes, passages and search queries. Supports Russian and English.",
+      "ru": "Многоязычный поиск по смыслу в заметках и фрагментах документов. Поддерживает русский и английский."
+    },
+    "limits": {
+      "en": "About 135 MB. Produces 384-dimensional vectors. Split long text into passages of up to 512 tokens.",
+      "ru": "Около 135 МБ. Создаёт векторы из 384 чисел. Длинные тексты разбивайте на фрагменты до 512 токенов."
+    },
+    "runtime": "ONNX Runtime INT8",
+    "source": "https://huggingface.co/intfloat/multilingual-e5-small",
+    "setup": "https://huggingface.co/Xenova/multilingual-e5-small",
+    "assets": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json",
+        "bytes": 17082730,
+        "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+      },
+      {
+        "name": "model_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_quantized.onnx",
+        "bytes": 118308185,
+        "sha256": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193"
+      }
+    ],
+    "local": "embedding-onnx"
+  },
+  {
+    "id": "paraphrase-multilingual-minilm",
+    "title": "Multilingual MiniLM L12",
+    "kind": "embedding",
+    "description": {
+      "en": "Compares short phrases and finds paraphrases across 50 languages, including Russian and English.",
+      "ru": "Сравнивает короткие фразы и находит перефразировки на 50 языках, включая русский и английский."
+    },
+    "limits": {
+      "en": "About 135 MB. Produces 384-dimensional vectors. Best suited to short passages of up to 128 tokens.",
+      "ru": "Около 135 МБ. Создаёт векторы из 384 чисел. Подходит для коротких фрагментов до 128 токенов."
+    },
+    "runtime": "ONNX Runtime INT8",
+    "source": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "setup": "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+    "assets": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/tokenizer.json",
+        "bytes": 17082913,
+        "sha256": "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"
+      },
+      {
+        "name": "model_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/onnx/model_quantized.onnx",
+        "bytes": 118308126,
+        "sha256": "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc"
+      }
+    ],
+    "local": "embedding-onnx"
+  },
+  {
+    "id": "bge-small-en-v1.5",
+    "title": "BGE Small English 1.5",
+    "kind": "embedding",
+    "description": {
+      "en": "Compact English model for matching search queries to relevant notes and document passages.",
+      "ru": "Компактная модель для поиска подходящих заметок и фрагментов документов на английском языке."
+    },
+    "limits": {
+      "en": "About 35 MB. Trained for English. Produces 384-dimensional vectors from passages of up to 512 tokens.",
+      "ru": "Около 35 МБ. Обучена для английского. Создаёт векторы из 384 чисел для фрагментов до 512 токенов."
+    },
+    "runtime": "ONNX Runtime INT8",
+    "source": "https://huggingface.co/BAAI/bge-small-en-v1.5",
+    "setup": "https://huggingface.co/Xenova/bge-small-en-v1.5",
+    "assets": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/tokenizer.json",
+        "bytes": 711396,
+        "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+      },
+      {
+        "name": "model_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/onnx/model_quantized.onnx",
+        "bytes": 34014426,
+        "sha256": "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4"
+      }
+    ],
+    "local": "embedding-onnx"
+  }
+]

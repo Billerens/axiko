@@ -6,22 +6,42 @@ var axiko = require('lib/axiko');
 
 var db = axiko.db('memory');
 db.exec('create virtual table if not exists notes using fts4(text, tags, agent, time, tokenize=unicode61)');
-db.exec('create table if not exists vectors (id integer primary key, vector text)');
+db.exec('create table if not exists vectors_by_model (model text, id integer, vector text, primary key (model, id))');
 
-function embed(texts) {
+function embeddingProfile() {
   try {
-    return native('models.embed', texts);
+    return native('models.embed.profile');
+  } catch (error) {
+    return null;
+  }
+}
+
+function embed(texts, purpose, profile) {
+  try {
+    return native('models.embed', texts, purpose, profile.key);
   } catch (error) {
     return null;   // no model for meaning: words alone
   }
 }
 
+function indexNotes(notes, profile) {
+  if (!notes.length) return;
+  var vectors = embed(notes.map(function (note) { return String(note.text).slice(0, 8000); }), 'document', profile);
+  if (!vectors) return;
+  notes.forEach(function (note, i) {
+    if (vectors[i]) db.exec('insert or replace into vectors_by_model (model, id, vector) select ?, ?, ? ' +
+      'where exists (select 1 from notes where rowid = ? and text = ?)',
+      [profile.key, note.id, JSON.stringify(vectors[i]), note.id, note.text]);
+  });
+}
+
 /** Remembers a fact; tags are free words that help to find it ("здоровье, врач"). Returns its id. */
 exports.save = function (text, tags, agent) {
-  db.exec('insert into notes (text, tags, agent, time) values (?, ?, ?, ?)', [String(text), tags || '', agent || '', Date.now()]);
+  text = String(text);
+  db.exec('insert into notes (text, tags, agent, time) values (?, ?, ?, ?)', [text, tags || '', agent || '', Date.now()]);
   var id = db.lastId();
-  var vectors = embed([String(text)]);
-  if (vectors && vectors[0]) db.exec('insert into vectors (id, vector) values (?, ?)', [id, JSON.stringify(vectors[0])]);
+  var profile = embeddingProfile();
+  if (profile && profile.key) indexNotes([{id: id, text: text}], profile);
   return id;
 };
 
@@ -43,11 +63,27 @@ function cosine(a, b) {
 }
 
 function byMeaning(query, limit) {
-  var stored = db.query('select id, vector from vectors');
-  if (!stored.length) return [];
-  var vectors = embed([String(query)]);
+  var profile = embeddingProfile();
+  if (!profile || !profile.key || !String(query).trim()) return [];
+  var stored = db.query('select id, vector from vectors_by_model where model = ?', [profile.key]);
+  if (!profile.local && !stored.length) return [];
+  var vectors = embed([String(query).slice(0, 8000)], 'query', profile);
   if (!vectors || !vectors[0]) return [];
-  var scored = stored.map(function (row) { return { id: row.id, score: cosine(vectors[0], JSON.parse(row.vector)) }; })
+  // Unlabelled vectors from older releases may belong to a different embedding space.
+  // Reindex historical notes in small batches only when using an on-device model.
+  if (profile.local) {
+    var missing = db.query('select rowid as id, text from notes ' +
+      'where length(trim(text)) > 0 and not exists (select 1 from vectors_by_model as v where v.model = ? and v.id = notes.rowid) ' +
+      'order by time desc limit 8', [profile.key]);
+    if (missing.length) {
+      indexNotes(missing, profile);
+      stored = db.query('select id, vector from vectors_by_model where model = ?', [profile.key]);
+    }
+  }
+  var scored = stored.map(function (row) {
+    var vector = JSON.parse(row.vector);
+    return { id: row.id, score: vector.length === vectors[0].length ? cosine(vectors[0], vector) : 0 };
+  })
     .sort(function (a, b) { return b.score - a.score; }).slice(0, limit)
     .filter(function (item) { return item.score > 0.3; });
   if (!scored.length) return [];
@@ -73,5 +109,8 @@ exports.recent = function (limit) {
 
 exports.remove = function (id) {
   db.exec('delete from notes where rowid = ?', [id]);
-  db.exec('delete from vectors where id = ?', [id]);
+  db.exec('delete from vectors_by_model where id = ?', [id]);
+  if (db.query("select name from sqlite_master where type = 'table' and name = 'vectors'").length) {
+    db.exec('delete from vectors where id = ?', [id]);
+  }
 };

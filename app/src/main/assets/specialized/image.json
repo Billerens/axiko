@@ -1,0 +1,83 @@
+[
+  {
+    "id": "sd-turbo-q4",
+    "kind": "image",
+    "title": "SD-Turbo Q4",
+    "description": {
+      "en": "Quick sketches, illustrations and image drafts from a text description. Powered by Stability AI.",
+      "ru": "Быстрые эскизы, иллюстрации и черновики изображений по описанию. Powered by Stability AI."
+    },
+    "limits": {
+      "en": "1.85 GB download. Generates offline at up to 512 × 512, with 1–4 steps. English prompts work best. Detailed faces and lettering can be unreliable. Stability AI Community License applies.",
+      "ru": "Загрузка 1,85 ГБ. Генерирует офлайн до 512 × 512 за 1–4 шага. Лучше всего понимает описания на английском. Лица и надписи могут получаться неточными. Действует Stability AI Community License."
+    },
+    "runtime": "stable-diffusion.cpp / GGUF Q4_0",
+    "source": "https://huggingface.co/samoudi/sd-turbo-gguf",
+    "local": "sd-gguf",
+    "assets": [
+      {
+        "name": "sd_turbo_q4_0.gguf",
+        "bytes": 1847909248,
+        "sha256": "d069ef2b2d3d5c2465662d706c242a1016db56163c109bd7e3008a94cdd00359",
+        "url": "https://huggingface.co/samoudi/sd-turbo-gguf/resolve/0b5ee51e9a43b33b2d32865781719a85a2248c12/sd_turbo_q4_0.gguf"
+      }
+    ]
+  },
+  {
+    "id": "bonsai-image-4b",
+    "kind": "image",
+    "title": "Bonsai Image 4B",
+    "description": {
+      "en": "A compact FLUX.2 Klein variant for more detailed illustrations and scenes with multiple objects. Runs on the device with a separate text encoder.",
+      "ru": "Компактный вариант FLUX.2 Klein для более детальных иллюстраций и сцен с несколькими объектами. Работает на устройстве с отдельным кодировщиком текста."
+    },
+    "limits": {
+      "en": "3.77 GB download across three files. Generates offline at up to 768 × 768, with four steps by default. Loads components in stages to reduce memory use. CPU generation can take several minutes.",
+      "ru": "Загрузка 3,77 ГБ в трёх файлах. Генерирует офлайн до 768 × 768, по умолчанию за четыре шага. Загружает компоненты по очереди, чтобы снизить расход памяти. Генерация на процессоре может занять несколько минут."
+    },
+    "runtime": "stable-diffusion.cpp / FLUX.2 Klein Q2_K",
+    "source": "https://huggingface.co/Aatricks/bonsai-image-ternary-4B-FLUX2-klein-GGUF",
+    "local": "sd-gguf",
+    "assets": [
+      {
+        "name": "bonsai-flux2-klein-ternary-q2_k.gguf",
+        "bytes": 1361094080,
+        "sha256": "409a9db80c65d2c5b24f62a2fe0f4b3afc0e47965de9a29a7fe4614713398500",
+        "url": "https://huggingface.co/Aatricks/bonsai-image-ternary-4B-FLUX2-klein-GGUF/resolve/8a0fb8cca1650395f0c77f9fd3a7aacd80f92bf2/bonsai-flux2-klein-ternary-q2_k.gguf"
+      },
+      {
+        "name": "Qwen_3_4b-Q3_K_M.gguf",
+        "bytes": 2075617504,
+        "sha256": "c42b4d78fc63e4e9c27bbb4734e14bbde9731372a5dd5de5888f53b87ed4a5d2",
+        "url": "https://huggingface.co/worstplayer/Z-Image_Qwen_3_4b_text_encoder_GGUF/resolve/be61e80900a2c05a7d6c43a2834c46821ec7325c/Qwen_3_4b-Q3_K_M.gguf"
+      },
+      {
+        "name": "flux2-vae.safetensors",
+        "bytes": 336211292,
+        "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+        "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors"
+      }
+    ]
+  },
+  {
+    "id": "local-dream-image",
+    "kind": "image",
+    "title": "Local Dream",
+    "description": {
+      "en": "Generate images offline with the model selected in the Local Dream Android app. Try DreamShaper 8 for illustration or AbsoluteReality for realistic scenes.",
+      "ru": "Генерация изображений офлайн с моделью, выбранной в Android-приложении Local Dream. Для иллюстраций подойдёт DreamShaper 8, для реалистичных сцен — AbsoluteReality."
+    },
+    "limits": {
+      "en": "Install Local Dream and load a compatible model before starting. Available resolutions and CPU, GPU or NPU acceleration depend on the chosen model and device. Use the resolution selected in Local Dream for NPU models.",
+      "ru": "Установите Local Dream и загрузите совместимую модель перед запуском. Доступные разрешения и ускорение на CPU, GPU или NPU зависят от модели и устройства. Для NPU-модели укажите разрешение, выбранное в Local Dream."
+    },
+    "runtime": "Local Dream for Android",
+    "source": "https://github.com/xororz/local-dream/releases/latest",
+    "local": "local-dream",
+    "companion": {
+      "name": "Local Dream",
+      "setup": "https://ld-guide.chino.icu/getting-started"
+    },
+    "assets": []
+  }
+]

@@ -186,7 +186,8 @@ object Models {
             // The models on the phone: those that are downloaded.
             val local = LocalLlm.status()
             return JSONArray((0 until local.length()).map { local.getJSONObject(it) }.filter { it.getBoolean("installed") }
-                .map { JSONObject().put("id", it.getString("id")) })
+                .map { JSONObject().put("id", it.getString("id")).put("embedding", it.optBoolean("embedding")) } +
+                SpecializedModels.installedEmbeddingPacks().map { JSONObject().put("id", it).put("embedding", true) })
         }
         val request = Request.Builder().url(provider.optString("baseUrl").trim().trimEnd('/') + "/models").apply {
             val key = keyOf(provider.optString("id"))

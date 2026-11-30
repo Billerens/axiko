@@ -115,6 +115,10 @@ object LocalLlm {
         },
     )
 
+    internal fun embeddingStatus(id: String): JSONObject? = catalog().firstOrNull { it.id == id && it.embedding }?.let {
+        JSONObject().put("installed", file(it).isFile).put("downloading", synchronized(downloading) { id in downloading })
+    }
+
     /** Adds a model by the address of its `.litertlm` file and starts downloading it. */
     fun add(url: String, embedding: Boolean): String {
         val address = url.trim().replace("/blob/", "/resolve/")
@@ -169,7 +173,7 @@ object LocalLlm {
                 }
             }
             if (!partial.renameTo(file(entry))) throw LlmError("Не удалось сохранить модель")
-            provide()
+            ensureProvider()
             emit(JSONObject().put("id", id).put("ready", true))
         } catch (error: Exception) {
             File(dir, entry.file + ".part").delete()
@@ -191,7 +195,8 @@ object LocalLlm {
     }
 
     /** Makes sure the provider "На устройстве" is in the list, so its models can be assigned. */
-    private fun provide() {
+    @Synchronized
+    internal fun ensureProvider() {
         val providers = Models.providers()
         for (i in 0 until providers.length()) if (providers.getJSONObject(i).optString("id") == PROVIDER) return
         providers.put(JSONObject().put("id", PROVIDER).put("name", "На устройстве").put("baseUrl", BASE))

@@ -32,8 +32,8 @@ android {
         // only for apps targeting it (typed foreground services, read-only dynamic code,
         // tighter background launches) stay off for a personal, sideloaded app.
         targetSdk = 33
-        versionCode = 18
-        versionName = "0.3.14"
+        versionCode = 19
+        versionName = "0.3.15"
         resValue("string", "update_signer_sha256", updateSignerSha256)
         // The phone needs arm64 only; x86_64 is for the emulator. `-Pphone` leaves it out (about 70 MB less).
         ndk { abiFilters += if (project.hasProperty("phone")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
@@ -69,6 +69,8 @@ android {
     packaging {
         // PRoot ships as native libraries and is run as a program: it must be unpacked on disk.
         jniLibs.useLegacyPackaging = true
+        // LLMEdge is used only for diffusion. Axiko has its own language and speech runtimes.
+        jniLibs.excludes += setOf("**/libbark_jni.so", "**/libsmollm*.so", "**/libwhisper_jni.so")
         resources.excludes += "META-INF/*.kotlin_module"
         resources.merges += setOf("META-INF/LICENSE*", "META-INF/NOTICE*")
     }
@@ -190,6 +192,12 @@ dependencies {
     implementation(files(isolatedOrtAar).builtBy(isolateTinyAudioOrt))
     implementation("net.ladenthin:llama-android:6.0.0")
     implementation("com.duckduckgo.translatekit:translate-kit-android:0.5.0")
+    implementation("io.github.aatricks:llmedge:0.4.7.2") {
+        exclude(group = "io.gitlab.shubham0204", module = "sentence-embeddings")
+        exclude(group = "com.tom-roush", module = "pdfbox-android")
+        exclude(group = "com.google.mlkit", module = "text-recognition")
+        exclude(group = "com.google.mlkit", module = "image-labeling")
+    }
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

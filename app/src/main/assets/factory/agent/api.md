@@ -286,16 +286,17 @@ s.get([1, 2, 3]); s.draw([4, 5]); s.ahead(рекорд, { ahead: 6 }); s.status(
 
 | Инструмент | Аргументы и результат |
 |---|---|
-| `specialized_models` | `{kind?, readyOnly?, id?, includeServer?}`. Каталог для запуска на устройстве. `kind`: `translate`, `translate-context`, `sound` или `music`. `id` возвращает возможности и ограничения одной модели. Для сетевого запроса установите `includeServer: true`. |
-| `specialized_run` | `{id, execution?, ...параметры}`. Запускает одну задачу и возвращает `jobId`. Для перевода передайте `text`, `from`, `to`, при необходимости `context` и `glossary: {термин: перевод}`. Для звука и музыки передайте `prompt`, по поддержке модели — `seconds`, `seed` и `style`. Для ImprovRNN добавьте `notes: [{pitch, quantizedStartStep, quantizedEndStep}]` и `chords: ['Cm','Ab','Bb','Gm']`. |
-| `specialized_job` | `{jobId, waitMs?, cancel?}`. Статус задачи этого разговора, ожидание до 15 секунд или отмена. Готовый перевод возвращается в `text`, а файл — в `file` с `mime`. Покажите файл инструментом `chat_present` с `type: 'files'` и `files: [{path: file}]`. |
+| `specialized_models` | `{kind?, readyOnly?, id?, includeServer?}`. Каталог для запуска на устройстве. `kind`: `translate`, `translate-context`, `embedding`, `image`, `sound` или `music`. `id` возвращает возможности и ограничения одной модели. Для сетевого запроса установите `includeServer: true`. |
+| `specialized_run` | `{id, execution?, ...параметры}`. Запускает одну задачу и возвращает `jobId`. Для перевода передайте `text`, `from`, `to`, при необходимости `context` и `glossary: {термин: перевод}`. Для эмбеддингов передайте `texts` и при необходимости `query` для ранжирования или `purpose` для векторов. Для изображения передайте `prompt` и поддерживаемые моделью `negativePrompt`, `width`, `height`, `steps`, `seed`. Для звука и музыки передайте `prompt`, по поддержке модели — `seconds`, `seed` и `style`. Для ImprovRNN добавьте `notes: [{pitch, quantizedStartStep, quantizedEndStep}]` и `chords: ['Cm','Ab','Bb','Gm']`. |
+| `specialized_job` | `{jobId, waitMs?, cancel?}`. Статус задачи этого разговора, ожидание до 15 секунд или отмена. Готовый перевод доступен в `text`, ранжирование в `matches: [{index, score}]`, файл в `file` с `mime`. Индексы `matches` начинаются с нуля. Покажите изображение инструментом `chat_present` с `type: 'files'` и `files: [{path: file}]`. |
 
 По умолчанию `execution: 'local'` запускает модель на устройстве. `execution: 'provider'`
 запускает её на выбранном сервере. Явный `execution: 'auto'` выбирает готовую локальную модель
 или настроенный владельцем сервер. Длинный запуск остаётся задачей с `jobId`. Проверяйте статус перед
 повторным запуском. Для модулей `models.specialized` в `shell.features` обозначает операции
 `specialized.list`, `specialized.run(id, options)`, `specialized.status(jobId)` и
-`specialized.cancel(jobId)` через обычный мост `native`.
+`specialized.cancel(jobId)` через обычный мост `native`. Для Local Dream владелец открывает
+модель в отдельном приложении. `specialized.probe(id)` проверяет готовность на устройстве.
 
 Локальные MusicVAE и ImprovRNN создают MIDI. Для MusicVAE можно зафиксировать `seed`.
 Для ImprovRNN задайте одноголосную мелодию из MIDI-нот 48–83 и аккорды. Темп по умолчанию

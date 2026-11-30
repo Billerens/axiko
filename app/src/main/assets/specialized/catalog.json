@@ -1,5 +1,23 @@
 [
   {
+    "id": "embeddinggemma-2",
+    "title": "EmbeddingGemma 2",
+    "kind": "embedding",
+    "description": {
+      "en": "Multilingual search by meaning for text and code. Finds related passages even when they use different words.",
+      "ru": "Многоязычный поиск по смыслу в текстах и коде. Находит связанные фрагменты, даже если в них использованы другие слова."
+    },
+    "limits": {
+      "en": "The text and code pack is approximately 165 MB. It produces 768-dimensional vectors on the device CPU.",
+      "ru": "Пакет для текста и кода занимает около 165 МБ. Создаёт векторы из 768 чисел на CPU устройства."
+    },
+    "runtime": "Google LiteRT-LM",
+    "source": "https://developers.googleblog.com/embeddinggemma-2-the-developer-guide/",
+    "setup": "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm",
+    "assets": [],
+    "local": "litert-embed"
+  },
+  {
     "id": "ml-kit-translate",
     "title": "ML Kit Translate",
     "kind": "translate",

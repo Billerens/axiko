@@ -242,6 +242,7 @@ object Native {
             true
         }
         "specialized.list" -> SpecializedModels.list()
+        "specialized.probe" -> JSONObject().put("ready", SpecializedModels.probe(args.getString(0)))
         "specialized.install" -> SpecializedModels.install(args.getString(0), args.optJSONObject(1) ?: JSONObject())
         "specialized.remove" -> SpecializedModels.remove(args.getString(0))
         "specialized.config" -> SpecializedModels.config(args.getString(0), args.getJSONObject(1))
@@ -521,7 +522,16 @@ object Native {
         // (name, title, hint) — asks the owner to type it; true when saved.
         "secret.ask" -> Vault.ask(args.getString(0), args.optString(1, "Введите значение"), args.optString(2))
         // (texts) — vectors of meaning from the model of the "embed" role.
-        "models.embed" -> Llm.embed(Models.resolve("embed", inherit = false), args.getJSONArray(0))
+        "models.embed.profile" -> Llm.embeddingProfile(Models.resolve("embed", inherit = false))
+        "models.embed" -> Models.resolve("embed", inherit = false).let { target ->
+            val purpose = args.optString(1, "document")
+            require(purpose in setOf("query", "document")) { "Неизвестное назначение эмбеддингов." }
+            val expected = args.optString(2)
+            check(expected.isEmpty() || Llm.embeddingProfile(target).getString("key") == expected) {
+                "Модель поиска по смыслу изменилась. Повторите запрос."
+            }
+            Llm.embed(target, args.getJSONArray(0), purpose)
+        }
 
         // What a turn changed, file by file, against the snapshot taken before it.
         "snap.changes" -> Workspace.changes(args.getString(0))

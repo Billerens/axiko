@@ -26,3 +26,5 @@ The APK bundles the components below. Each directory contains the upstream terms
 | ONNX Runtime Android 1.23.2 | [Maven Android package](https://central.sonatype.com/artifact/com.microsoft.onnxruntime/onnxruntime-android/1.23.2), [Microsoft source](https://github.com/microsoft/onnxruntime), [license](onnxruntime-1.23.2/LICENSE), [third-party notices](onnxruntime-1.23.2/ThirdPartyNotices.txt). The Axiko build gives its native library a separate SONAME so it can coexist with the version used by sherpa-onnx. |
 | Magenta.js and TensorFlow.js | [Pinned browser packages and license files](specialized-music.md) |
 | OPUS-MT | [On-device model sources and attribution](specialized-opus.md) |
+| LLMEdge 0.4.7.2 | [Source, native runtime licenses, and model attribution](llmedge-0.4.7.2/README.md) |
+| E5, MiniLM, and BGE | [On-device semantic model sources and attribution](specialized-embeddings.md) |

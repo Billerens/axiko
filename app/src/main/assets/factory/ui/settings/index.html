@@ -341,7 +341,7 @@
 
     <section class="section" id="specialized-models">
       <h2>Специализированные модели</h2>
-      <p class="muted small">Скачайте модели для перевода, звуков и музыки. После установки они работают на устройстве.</p>
+      <p class="muted small">Выберите модели для запуска на устройстве и скачайте нужные файлы.</p>
       <nav class="chips specialized-tabs" id="specialized-tabs" aria-label="Задачи моделей"></nav>
       <div id="specialized-status" class="value" role="status" hidden></div>
       <div class="specialized-catalog" id="specialized-catalog"></div>
@@ -763,6 +763,7 @@
   const specializedKinds = new Map([
     ['translate', 'Перевод'], ['translate-context', 'Перевод с контекстом'],
     ['sound', 'Звуки'], ['music', 'Музыка'], ['image', 'Изображения'], ['ocr', 'Распознавание текста'],
+    ['embedding', 'Поиск по смыслу'],
   ]);
   let specializedModels = [];
   let specializedKind = 'translate';
@@ -794,9 +795,19 @@
       const next = await axiko.native('specialized.list');
       if (request !== specializedRefresh) return;
       if (!Array.isArray(next)) throw new Error(ui.t('Не удалось загрузить список моделей'));
+      const needsDeviceProvider = next.some(model => model.local && model.kind === 'embedding' && model.installed)
+        && !providers.some(provider => provider.baseUrl === 'local:');
+      const nextProviders = needsDeviceProvider ? await axiko.native('models.providers') : null;
+      if (request !== specializedRefresh) return;
       specializedModels = next;
       setSpecializedStatus(next.some(model => model.local) ? '' : ui.t('Нет доступных моделей для этого устройства'));
-      renderSpecializedCatalog();
+      if (nextProviders?.some(provider => provider.baseUrl === 'local:')) {
+        providers = nextProviders;
+        render();
+      } else {
+        renderSpecializedCatalog();
+      }
+      renderLocalRows();
     } catch (error) {
       if (request === specializedRefresh) setSpecializedStatus(error.message || ui.t('Не удалось загрузить список моделей'));
     }
@@ -816,22 +827,29 @@
     }));
     if (focused) specializedTabs.querySelector('.on')?.focus({ preventScroll: true });
     specializedCatalog.replaceChildren(...localModels.filter(model => model.kind === specializedKind).map(specializedCard));
-    specializedServer.hidden = !specializedModels.length;
+    specializedServer.hidden = !specializedModels.some(model => model.kind !== 'embedding');
     if (specializedServer.open) renderSpecializedServer();
   }
 
   function specializedCard(model) {
+    const companion = model.companion;
+    const memoryRole = assigned('embed');
+    const localProvider = model.kind === 'embedding' && providers.find(provider => provider.baseUrl === 'local:');
+    const usedForMemory = localProvider && memoryRole?.provider === localProvider.id && memoryRole.model === model.id;
     const pending = model.downloading || specializedPending.has(model.id);
     const percent = specializedProgress.get(model.id);
     const languages = (model.languages || []).map(code => catalogText((model.supportedLanguages || [])
       .find(language => language.code === code)?.name) || code);
-    const localInstall = !model.installed || model.supportedLanguages?.length;
+    const localInstall = !companion && (!model.installed || model.supportedLanguages?.length);
 
     return h('article', { class: 'card specialized-model' },
       h('div', { class: 'chips' }, h('h3', {}, ui.raw(model.title)),
-        model.installed && h('span', { class: 'badge specialized-ready' }, 'Установлена')),
+        (companion ? companion.ready : model.installed) && h('span', { class: 'badge specialized-ready' },
+          companion ? 'Готова к запуску' : 'Установлена'),
+        usedForMemory && h('span', { class: 'badge' }, 'Используется для памяти')),
       h('p', { class: 'value' }, ui.raw(catalogText(model.description))),
       h('p', { class: 'value' }, ui.raw(catalogText(model.limits))),
+      companion && h('p', { class: 'value' }, ui.raw(ui.t('Запуск через приложение {} на устройстве.', companion.name))),
       languages.length ? h('p', { class: 'value' }, ui.raw(ui.t('Загруженные языки · {}', languages.join(', ')))) : null,
       pending && h('div', { class: 'value', role: 'status', 'data-specialized-progress': model.id },
         ui.raw(Number.isFinite(percent) ? ui.t('Скачивание · {}%', percent) : ui.t('Скачивание…'))),
@@ -839,18 +857,41 @@
         localInstall && h('button', {
           class: 'btn small primary', type: 'button', disabled: pending, onclick: () => installSpecialized(model),
         }, model.supportedLanguages?.length ? 'Выбрать языки' : 'Скачать'),
-        model.installed && h('button', {
+        localProvider && model.installed && !usedForMemory && h('button', {
+          class: 'btn small primary', type: 'button', disabled: pending,
+          onclick: () => editRole('embed', 'Поиск по смыслу в памяти', localProvider.id, true, model.id),
+        }, 'Использовать для памяти'),
+        !companion && model.installed && h('button', {
           class: 'btn small', type: 'button', disabled: pending, onclick: () => removeSpecialized(model),
         }, 'Удалить'),
+        companion && specializedLink(companion.setup || model.setup, 'Инструкция по запуску'),
+        companion && h('button', {
+          class: 'btn small', type: 'button', onclick: event => probeSpecialized(model, event.currentTarget),
+        }, 'Проверить готовность'),
         h('button', { class: 'btn small', type: 'button', onclick: () => specializedDetails(model) }, 'Подробнее')));
   }
 
+  async function probeSpecialized(model, button) {
+    button.disabled = true;
+    try {
+      await axiko.native('specialized.probe', model.id);
+      await refreshSpecialized();
+      const ready = specializedModels.find(entry => entry.id === model.id)?.companion?.ready;
+      ui.toast(ready ? 'Модель готова к запуску' : ui.t('Откройте {} и выберите модель.', model.companion.name));
+    } catch (error) {
+      ui.toast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function renderSpecializedServer() {
-    const selected = specializedServerModel.value || specializedModels.find(model => model.provider)?.id
-      || specializedModels.find(model => !model.local)?.id;
-    specializedServerModel.replaceChildren(...specializedModels.map(model =>
+    const models = specializedModels.filter(model => model.kind !== 'embedding');
+    const selected = specializedServerModel.value || models.find(model => model.provider)?.id
+      || models.find(model => !model.local)?.id;
+    specializedServerModel.replaceChildren(...models.map(model =>
       h('option', { value: model.id }, ui.raw(model.title))));
-    if (specializedModels.some(model => model.id === selected)) specializedServerModel.value = selected;
+    if (models.some(model => model.id === selected)) specializedServerModel.value = selected;
     renderSpecializedServerSelection();
   }
 
@@ -978,6 +1019,15 @@
     ]);
   }
 
+  function updateSpecializedProgress(id, progress) {
+    if (!Number.isFinite(progress)) return;
+    const percent = Math.max(0, Math.min(100, Math.round(progress)));
+    specializedProgress.set(id, percent);
+    const note = [...specializedCatalog.querySelectorAll('[data-specialized-progress]')]
+      .find(node => node.dataset.specializedProgress === id);
+    if (note) note.replaceChildren(ui.raw(ui.t('Скачивание · {}%', percent)));
+  }
+
   axiko.on('specialized.download', event => {
     if (event.error || event.installed || event.ready) {
       specializedPending.delete(event.id);
@@ -986,12 +1036,7 @@
       refreshSpecialized();
       return;
     }
-    if (!Number.isFinite(event.percent)) return;
-    const percent = Math.max(0, Math.min(100, Math.round(event.percent)));
-    specializedProgress.set(event.id, percent);
-    const note = [...specializedCatalog.querySelectorAll('[data-specialized-progress]')]
-      .find(node => node.dataset.specializedProgress === event.id);
-    if (note) note.replaceChildren(ui.raw(ui.t('Скачивание · {}%', percent)));
+    updateSpecializedProgress(event.id, event.percent);
   });
 
   // ---- what is left to set up ---------------------------------------------------------------
@@ -1090,7 +1135,7 @@
   // ---- which model serves a role -----------------------------------------------------------
 
   /** The provider and model fields with the provider's own list to choose from. */
-  function modelFields(own, preferProvider, onPick) {
+  function modelFields(own, preferProvider, onPick, embedding = false) {
     const provider = h('select', { class: 'input' }, providers.map(item => h('option', { value: item.id }, item.name)));
     provider.value = preferProvider || (own && own.provider) || (roles.main && roles.main.provider) || providers[0].id;
     const model = h('input', { class: 'input mono', value: own ? own.model : '', placeholder: 'Название модели', autocapitalize: 'off', autocomplete: 'off' });
@@ -1110,7 +1155,8 @@
       browse.disabled = true;
       browse.textContent = 'Загружаю…';
       try {
-        all = await axiko.native('models.list', provider.value);
+        const models = await axiko.native('models.list', provider.value);
+        all = models.filter(item => typeof item.embedding !== 'boolean' || item.embedding === embedding);
         if (!all.length) ui.toast('Провайдер не вернул ни одной модели');
         show();
       } catch (error) {
@@ -1125,11 +1171,11 @@
   }
 
   /** [standalone] roles (embeddings) have no fallback to the main model and no chat options. */
-  function editRole(role, title, preferProvider, standalone) {
+  function editRole(role, title, preferProvider, standalone, initialModel) {
     if (!providers.length) { ui.toast('Сначала добавьте провайдера'); return; }
     const own = assigned(role);
     const isMain = role === 'main';
-    const inherit = h('input', { type: 'checkbox', class: 'switch', checked: !own && !isMain });
+    const inherit = h('input', { type: 'checkbox', class: 'switch', checked: !initialModel && !own && !isMain });
     const vision = h('input', { type: 'checkbox', class: 'switch', checked: !own || own.vision !== false });
     const effort = h('select', { class: 'input' }, EFFORTS.map(([value, label]) => h('option', { value }, label)));
     effort.value = (own && own.effort) || '';
@@ -1138,7 +1184,8 @@
     const fields = modelFields(own, preferProvider, picked => {
       if (picked.vision !== undefined) vision.checked = picked.vision;
       describeContext();
-    });
+    }, role === 'embed');
+    if (initialModel) fields.model.value = initialModel;
     // What the window is when the field is left empty: a model on the phone says it itself.
     const describeContext = () => {
       const local = (providers.find(item => item.id === fields.provider.value) || {}).baseUrl === 'local:';
@@ -1168,8 +1215,10 @@
       } else {
         if (!fields.model.value.trim()) { ui.toast('Укажите модель'); return; }
         roles[role] = Object.assign({}, roles[role], {
-          provider: fields.provider.value, model: fields.model.value.trim(), vision: vision.checked, effort: effort.value,
-          context: Math.max(0, parseInt(context.value, 10) || 0),
+          provider: fields.provider.value, model: fields.model.value.trim(),
+          ...(!standalone ? {
+            vision: vision.checked, effort: effort.value, context: Math.max(0, parseInt(context.value, 10) || 0),
+          } : {}),
         });
       }
       await axiko.native('models.setRoles', roles);
@@ -1220,12 +1269,22 @@
 
   // ---- models on the device ---------------------------------------------------------------------
 
+  let localModels = [];
+  const localModelNotes = new Map();
+
   async function renderLocal() {
-    const models = await axiko.native('local.status');
+    localModels = await axiko.native('local.status');
+    renderLocalRows();
+  }
+
+  function renderLocalRows() {
+    const embeddings = new Set(specializedModels.filter(model => model.local && model.kind === 'embedding').map(model => model.id));
+    const models = localModels.filter(model => !model.embedding || !embeddings.has(model.id));
     const size = megabytes => (megabytes >= 1000 ? (megabytes / 1024).toFixed(1) + ' ГБ' : megabytes + ' МБ');
-    const notes = {};
+    localModelNotes.clear();
     document.getElementById('local').replaceChildren(...models.map(model => {
-      const note = notes[model.id] = h('div', { class: 'value' }, model.about);
+      const note = h('div', { class: 'value' }, model.about);
+      localModelNotes.set(model.id, note);
       const action = model.installed
         ? h('button', { class: 'btn small', onclick: async () => {
           if (!(await ui.confirm('Удалить модель «' + model.title + '» с телефона?', 'Удалить', true))) return;
@@ -1245,15 +1304,24 @@
           note),
         action);
     }));
-    if (renderLocal.listening) return;
-    renderLocal.listening = true;
-    axiko.on('local.download', event => {
-      if (event.ready) { ui.toast('Модель скачана. Назначьте её в разделе «Кто на какой модели»'); load(); renderLocal(); return; }
-      if (event.error) { ui.toast(event.error); renderLocal(); return; }
-      const note = notes[event.id];
-      if (note && event.total > 0) note.textContent = `Скачиваю: ${(event.done / 1048576).toFixed(0)} из ${(event.total / 1048576).toFixed(0)} МБ`;
-    });
   }
+
+  axiko.on('local.download', event => {
+    const moved = specializedModels.some(model => model.local && model.kind === 'embedding' && model.id === event.id);
+    if (moved) {
+      if (event.ready || event.error) {
+        specializedProgress.delete(event.id);
+        refreshSpecialized();
+      } else if (event.total > 0) {
+        updateSpecializedProgress(event.id, 100 * event.done / event.total);
+      }
+      return;
+    }
+    if (event.ready) { ui.toast('Модель скачана. Назначьте её в разделе «Кто на какой модели»'); load(); renderLocal(); return; }
+    if (event.error) { ui.toast(event.error); renderLocal(); return; }
+    const note = localModelNotes.get(event.id);
+    if (note && event.total > 0) note.textContent = `Скачиваю: ${(event.done / 1048576).toFixed(0)} из ${(event.total / 1048576).toFixed(0)} МБ`;
+  });
 
   document.getElementById('add-local').onclick = () => {
     const url = h('input', { class: 'input mono', placeholder: 'https://huggingface.co/…/model.litertlm', inputMode: 'url', autocapitalize: 'off' });

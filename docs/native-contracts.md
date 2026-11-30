@@ -129,26 +129,40 @@ re-registering sensors and jobs to work around missing access.
 
 ## Specialized models
 
-The `models.specialized` shell feature adds translation, contextual translation, sound and music
-models to Settings → Models. The owner downloads the available on-device models from this list.
+The `models.specialized` shell feature adds translation, contextual translation, text embeddings,
+image, sound and music models to Settings → Models. The owner downloads the available on-device
+models from this list. A companion app such as Local Dream uses its own downloaded weights and
+listens on the device's loopback address.
 Server execution is optional. The server section accepts both self-hosted and managed APIs using
 a provider profile with a base URL and credentials.
 
 | Method | Contract |
 | --- | --- |
 | `specialized.list()` | Catalog with model IDs, capabilities, limits and readiness. |
+| `specialized.probe(id)` | Checks whether a companion app is ready and returns `{ready}`. |
 | `specialized.run(id, options)` | Starts a job and returns `{jobId,id,kind,state}`. `execution` defaults to `local`. Choose `provider` for a configured server, or explicitly choose `auto` to use a ready local model with the configured server as an alternative. |
-| `specialized.status(jobId)` | Returns state, execution route, `queuedMs` and, after execution starts, `elapsedMs`. Results include `text`, `file` and `mime`, or `error`. Audio and MIDI paths are suitable for chat file cards. |
+| `specialized.status(jobId)` | Returns state, execution route, `queuedMs` and, after execution starts, `elapsedMs`. Results include `text`, `matches`, or `file` with `mime`. Failed jobs contain `error`. Images, audio and MIDI can be shown in chat file cards. |
 | `specialized.cancel(jobId)` | Requests cancellation and returns the job state. |
 
 Translation options include `text`, `from`, `to`, optional `context` and `glossary`
 (an object mapping source terms to translations). Audio options include `prompt` and, as the
 model supports them, `seconds`, `seed` and `style`. ImprovRNN takes `notes` with `pitch`,
 `quantizedStartStep` and `quantizedEndStep`, plus `chords` as an array of chord names.
+For an image, send `prompt` and optionally `negativePrompt`, `width`, `height`, `steps`
+and `seed` according to the selected card. For embeddings, send `texts` or a single `text`,
+optionally with `purpose: 'query' | 'document'`. Vectors are returned in a JSON file. With
+`query`, the result contains `matches: [{index, score}]` ranked by cosine similarity, with
+zero-based indexes into the input. Score ranges depend on the model.
+
+`models.embed(texts, purpose?, expectedProfileKey?)` uses the model assigned to the embedding
+role. Its default purpose is `document`. `models.embed.profile()` returns `{key, local}`.
+Store vectors by key and pass the key to `models.embed` when indexing or searching to detect
+a model switch. The factory memory library indexes older notes in small batches on the device.
 
 The Axiko provider protocol uses `POST {baseUrl}/specialized/run` with JSON containing `kind`,
-the configured `model` and the input fields. The service returns `{text}` for translation and
-either an audio response or `{audioBase64,mime}` for sound and music. Settings also offers an
+the configured `model` and the input fields. The service returns `{text}` for translation,
+an image response or `{imageBase64,mime}` for images, and an audio response or
+`{audioBase64,mime}` for sound and music. Settings also offers an
 OpenAI-compatible chat adapter for translation and a Soundbox adapter for audio. The shell uses
 the saved provider credentials. The chat tools `specialized_models`, `specialized_run` and
 `specialized_job` keep their job handles scoped to the conversation.

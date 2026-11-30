@@ -316,9 +316,19 @@ object Llm {
         }
     }
 
+    internal fun embeddingProfile(target: Models.Target): JSONObject {
+        val identity = listOf(target.provider, target.baseUrl, target.model).joinToString("\u0000")
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
+        return JSONObject().put("key", hash.joinToString("") { "%02x".format(it) }).put("local", target.onPhone)
+    }
+
     /** Vectors of meaning for the texts (`POST /embeddings`), one per text. */
-    fun embed(target: Models.Target, texts: JSONArray): JSONArray {
-        if (target.baseUrl.startsWith(LocalLlm.BASE)) return LocalLlm.embed(target.model, texts)
+    fun embed(target: Models.Target, texts: JSONArray, purpose: String = "document"): JSONArray {
+        if (target.onPhone) {
+            return if (SpecializedModels.isEmbeddingPack(target.model)) {
+                SpecializedModels.embedPack(target.model, texts, purpose)
+            } else LocalLlm.embed(target.model, texts)
+        }
         val body = JSONObject().put("model", target.model).put("input", texts)
         try {
             client.newCall(post(target, "/embeddings", body)).execute().use { response ->

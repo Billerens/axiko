@@ -300,24 +300,32 @@ object Tools {
             Param("id", "string", "Идентификатор карточки из chat_present. Если нет, берётся последний опрос.", required = false)),
         tool(SPECIALIZED_LIST, "Найти специализированные модели для запуска на устройстве. " +
             "Укажите id для полного описания. Владелец скачивает модели в Настройки → Модели.",
-            Param("kind", "string", "translate, translate-context, sound или music", required = false),
+            Param("kind", "string", "translate, translate-context, embedding, image, sound или music", required = false),
             Param("readyOnly", "boolean", "Показать только готовые к запуску модели", required = false),
             Param("includeServer", "boolean", "Включить варианты для сервера по просьбе пользователя", required = false),
             Param("id", "string", "Подробности одной модели", required = false)),
         function(SPECIALIZED_RUN,
             "Запустить задачу выбранной модели и получить jobId. Сначала уточните ID и возможности через specialized_models. " +
-                "Для перевода передайте text, from и to; для звука или музыки — prompt. " +
+                "Для перевода передайте text, from и to. Для поиска по смыслу передайте texts и при необходимости query. " +
+                "Для изображения, звука или музыки передайте prompt. " +
                 "Проверяйте результат через specialized_job. По умолчанию модель запускается на устройстве.",
             JSONObject(
                 """{"type":"object","properties":{
                   "id":{"type":"string","description":"ID модели из specialized_models"},
                   "execution":{"type":"string","enum":["local","provider","auto"],"description":"local по умолчанию — на устройстве. Для согласованного сетевого запуска используйте provider. auto выбирает готовую локальную модель или уже настроенный сервер"},
-                  "text":{"type":"string","description":"Исходный текст перевода"},
+                  "text":{"type":"string","description":"Текст для перевода или одного эмбеддинга"},
+                  "texts":{"type":"array","items":{"type":"string"},"description":"Тексты для поиска по смыслу или построения эмбеддингов"},
+                  "query":{"type":"string","description":"Поисковый запрос для ранжирования texts по сходству"},
+                  "purpose":{"type":"string","enum":["query","document"],"description":"Назначение эмбеддингов, когда query не передан"},
                   "from":{"type":"string","description":"Язык исходника, например ru"},
                   "to":{"type":"string","description":"Язык перевода, например en"},
                   "context":{"type":"string","description":"Контекст для контекстного перевода"},
                   "glossary":{"type":"object","description":"Соответствия исходных и переведённых терминов","additionalProperties":{"type":"string"}},
-                  "prompt":{"type":"string","description":"Описание нужного звука или музыки"},
+                  "prompt":{"type":"string","description":"Описание изображения, звука или музыки"},
+                  "negativePrompt":{"type":"string","description":"Что исключить из изображения, если модель поддерживает"},
+                  "width":{"type":"integer","description":"Ширина изображения в пикселях"},
+                  "height":{"type":"integer","description":"Высота изображения в пикселях"},
+                  "steps":{"type":"integer","description":"Число шагов генерации изображения"},
                   "seconds":{"type":"number","description":"Длительность аудио, если модель её поддерживает"},
                   "seed":{"type":"integer","description":"Зерно для повторяемости, если модель его поддерживает"},
                   "style":{"type":"string","description":"Дополнительный стиль музыки для моделей, которые его поддерживают"},
@@ -329,7 +337,8 @@ object Tools {
             ),
         ),
         tool(SPECIALIZED_JOB, "Проверить результат или отменить задачу специализированной модели в текущем чате. " +
-            "Перевод возвращается в text. Готовый звук или музыка возвращаются в file с типом mime. " +
+            "Перевод возвращается в text. Поиск возвращает matches с индексами от нуля и оценками сходства. " +
+            "Векторы, изображения и аудио возвращаются в file с типом mime. " +
             "Покажите готовый файл через chat_present с type=files. Укажите источник, если результат содержит credit. " +
             "Для долгой задачи воспользуйтесь waitMs.",
             Param("jobId", "string", "ID задачи из specialized_run"),

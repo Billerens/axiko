@@ -2,6 +2,7 @@ package app.axiko.agent
 
 import android.util.Base64
 import android.os.SystemClock
+import android.graphics.BitmapFactory
 import app.axiko.App
 import app.axiko.core.Pages
 import app.axiko.core.Workspace
@@ -30,26 +31,30 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import kotlin.math.sqrt
 
 /** Catalogue, owner-controlled installation and provider selection, and scoped inference jobs. */
 object SpecializedModels {
     private const val PREF = "models.specialized.bindings"
     private const val OUTPUTS = "data/specialized-models/outputs"
-    private const val MAX_AUDIO = 32L * 1024 * 1024
+    private const val MAX_OUTPUT = 32L * 1024 * 1024
     private const val MAX_JOB_COUNT = 32
     private val localQueue = Executors.newSingleThreadExecutor()
     private val networkQueue = Executors.newFixedThreadPool(2)
     private val jobs = ConcurrentHashMap<String, Job>()
     private val downloads = ConcurrentHashMap.newKeySet<String>()
     private val stateLock = Any()
-    private val fileHandlers = setOf("magenta", "gguf", "bergamot", "tinyaudio", "opus")
+    private val fileHandlers = setOf("magenta", "gguf", "bergamot", "tinyaudio", "opus", "embedding-onnx", "sd-gguf")
+    @Volatile private var localDreamReady = false
     private val network = Llm.client.newBuilder().readTimeout(12, TimeUnit.MINUTES)
         .callTimeout(15, TimeUnit.MINUTES).retryOnConnectionFailure(false)
         .followRedirects(false).followSslRedirects(false).build()
     private val catalogue by lazy {
-        val json = App.instance.assets.open("specialized/catalog.json").bufferedReader().use { it.readText() }
-        val entries = JSONArray(json)
-        (0 until entries.length()).map(entries::getJSONObject).associateBy { it.getString("id") }
+        listOf("catalog", "embedding", "image").flatMap { name ->
+            val json = App.instance.assets.open("specialized/$name.json").bufferedReader().use { it.readText() }
+            val entries = JSONArray(json)
+            (0 until entries.length()).map(entries::getJSONObject)
+        }.associateBy { it.getString("id") }
     }
     private val root: File get() = File(App.instance.filesDir, "models/specialized")
     private val languages by lazy {
@@ -131,6 +136,21 @@ object SpecializedModels {
     private fun modelDir(id: String) = File(root, id)
     private fun hasFiles(id: String) = File(modelDir(id), ".installed").isFile
 
+    internal fun isEmbeddingPack(id: String): Boolean = catalogue[id]?.optString("local") == "embedding-onnx"
+
+    internal fun installedEmbeddingPacks(): List<String> = catalogue.keys.filter { isEmbeddingPack(it) && hasFiles(it) }
+
+    internal fun embedPack(id: String, texts: JSONArray, purpose: String): JSONArray {
+        check(isEmbeddingPack(id) && hasFiles(id)) { "Скачайте эту модель в разделе «Настройки → Модели»." }
+        val args = JSONObject().put("texts", texts).put("purpose", purpose)
+        return SpecializedEmbedding.embed(id, modelDir(id), args) { false }.getJSONArray("vectors")
+    }
+
+    fun probe(id: String): Boolean {
+        require(entry(id).optString("local") == "local-dream") { "Эта модель запускается из Axiko." }
+        return SpecializedLocalDream.probe().also { localDreamReady = it }
+    }
+
     private fun downloadedLanguages(): Set<String> = runCatching {
         GoogleTasks.await(RemoteModelManager.getInstance().getDownloadedModels(TranslateRemoteModel::class.java),
             5, TimeUnit.SECONDS).map { it.language }.toSet()
@@ -151,16 +171,22 @@ object SpecializedModels {
         return JSONArray(catalogue.values.mapNotNull { spec ->
             if (kind != null && spec.optString("kind") != kind) return@mapNotNull null
             val id = spec.getString("id")
-            val installed = when (spec.optString("local")) {
+            val handler = spec.optString("local")
+            val legacy = if (handler == "litert-embed") LocalLlm.embeddingStatus(id) else null
+            val installed = when (handler) {
                 "mlkit" -> downloaded.any { it != TranslateLanguage.ENGLISH }
-                else -> spec.optString("local") in fileHandlers && hasFiles(id)
+                "litert-embed" -> legacy?.optBoolean("installed") == true
+                "local-dream" -> localDreamReady
+                else -> handler in fileHandlers && hasFiles(id)
             }
             val binding = configured.optJSONObject(id)
             val providerReady = binding != null && binding.optString("id") in ids
-            JSONObject(spec.toString()).put("installed", installed).put("downloading", id in downloads)
+            JSONObject(spec.toString()).put("installed", installed)
+                .put("downloading", id in downloads || legacy?.optBoolean("downloading") == true)
                 .put("providerReady", providerReady).apply {
                     binding?.let { put("provider", it) }
-                    if (spec.optString("local") == "mlkit") {
+                    optJSONObject("companion")?.put("ready", installed)
+                    if (handler == "mlkit") {
                         put("languages", JSONArray(downloaded.sorted()))
                         put("supportedLanguages", languages)
                     }
@@ -175,10 +201,12 @@ object SpecializedModels {
         if (provider.isEmpty()) {
             all.remove(id)
         } else {
+            require(kind != "embedding") { "Сетевой поиск по смыслу настраивается отдельно в ролях моделей." }
             val model = options.optString("model").trim()
             val protocol = options.optString("protocol")
             require(model.isNotEmpty() && model.length <= 300) { "Укажите модель провайдера." }
-            require(protocol == "axiko" || protocol == if (translating(kind)) "openai" else "soundbox") {
+            require(protocol == "axiko" || translating(kind) && protocol == "openai" ||
+                kind in setOf("sound", "music") && protocol == "soundbox") {
                 "Выберите подходящий протокол."
             }
             require(Models.toolTarget(provider, model).baseUrl.toHttpUrlOrNull() != null) { "Укажите HTTP-адрес провайдера." }
@@ -196,7 +224,7 @@ object SpecializedModels {
     fun install(id: String, options: JSONObject): Boolean {
         val spec = entry(id)
         val handler = spec.optString("local")
-        require(handler == "mlkit" || handler in fileHandlers) {
+        require(handler == "mlkit" || handler == "litert-embed" || handler in fileHandlers) {
             "Установка этой модели на устройство пока недоступна."
         }
         check(downloads.add(id)) { "Загрузка уже выполняется." }
@@ -211,9 +239,12 @@ object SpecializedModels {
                     GoogleTasks.await(model.downloadModelIfNeeded(DownloadConditions.Builder().build()),
                         10, TimeUnit.MINUTES)
                 }
+            } else if (handler == "litert-embed") {
+                LocalLlm.download(id)
             } else if (!hasFiles(id)) {
                 installFiles(id, spec.getJSONArray("assets"))
             }
+            if (handler == "embedding-onnx" || handler == "litert-embed") LocalLlm.ensureProvider()
             return true
         } catch (error: Exception) {
             failure = error.message ?: "Не удалось скачать модель."
@@ -305,6 +336,7 @@ object SpecializedModels {
                                 30, TimeUnit.SECONDS)
                         }
                     }
+                    "litert-embed" -> LocalLlm.remove(id)
                     in fileHandlers -> check(modelDir(id).deleteRecursively()) { "Не удалось удалить модель." }
                     else -> throw LlmError("Для этой модели нет файлов на устройстве.")
                 }
@@ -318,7 +350,18 @@ object SpecializedModels {
     private fun validateInput(kind: String, args: JSONObject): JSONObject {
         val payload = JSONObject(args.toString()).apply { remove("execution") }
         require(payload.toString().length <= 64_000) { "Входные данные задачи слишком большие." }
-        if (translating(kind)) {
+        if (kind == "embedding") {
+            val texts = payload.optJSONArray("texts") ?: JSONArray().put(payload.optString("text"))
+            require(texts.length() in 1..32 && (0 until texts.length()).all { i ->
+                (texts.opt(i) as? String)?.let { it.isNotBlank() && it.length <= 8_192 } == true
+            }) { "Передайте от 1 до 32 текстов длиной до 8192 символов." }
+            require(!payload.has("query") || payload.optString("query").let { it.isNotBlank() && it.length <= 8_192 }) {
+                "Передайте поисковый запрос длиной до 8192 символов."
+            }
+            val purpose = payload.optString("purpose", "document")
+            require(purpose in setOf("document", "query")) { "Неизвестное назначение эмбеддингов." }
+            payload.put("texts", texts).put("purpose", purpose)
+        } else if (translating(kind)) {
             val text = payload.optString("text")
             require(text.isNotBlank() && text.length <= 24_000) { "Укажите текст длиной до 24000 символов." }
             for (key in listOf("from", "to")) {
@@ -329,7 +372,17 @@ object SpecializedModels {
         } else {
             val prompt = payload.optString("prompt")
             require(prompt.isNotBlank() && prompt.length <= 4000) { "Укажите описание длиной до 4000 символов." }
-            require(!payload.has("seconds") || payload.optDouble("seconds") in 0.25..300.0) { "Недопустимая длительность." }
+            if (kind == "image") {
+                for (dimension in listOf("width", "height")) {
+                    require(!payload.has(dimension) || payload.optInt(dimension).let { it in 128..1024 && it % 64 == 0 }) {
+                        "Размер изображения должен быть от 128 до 1024 пикселей с шагом 64."
+                    }
+                }
+                require(!payload.has("steps") || payload.optInt("steps") in 1..50) { "Укажите от 1 до 50 шагов." }
+                require(payload.optString("negativePrompt").length <= 4000) { "Отрицательный промпт слишком длинный." }
+            } else {
+                require(!payload.has("seconds") || payload.optDouble("seconds") in 0.25..300.0) { "Недопустимая длительность." }
+            }
         }
         return payload
     }
@@ -353,6 +406,8 @@ object SpecializedModels {
         val installed = when (handler) {
             "mlkit" -> supported &&
                 downloadedLanguages().containsAll(pair.filterNotNull().filterNot { it == TranslateLanguage.ENGLISH })
+            "litert-embed" -> LocalLlm.embeddingStatus(id)?.optBoolean("installed") == true
+            "local-dream" -> requested != "provider" && probe(id)
             else -> supported && handler in fileHandlers && hasFiles(id)
         }
         val execution = if (requested == "local" || requested == "auto" && installed) "local" else "provider"
@@ -360,9 +415,11 @@ object SpecializedModels {
         if (execution == "local") {
             check(handler.isNotEmpty()) { "У этой модели пока нет встроенного движка для запуска на устройстве." }
             check(supported) { "Эта модель на устройстве не поддерживает выбранную пару языков." }
+            if (handler == "local-dream") check(installed) { "Откройте Local Dream и загрузите там модель." }
             check(installed) { "Скачайте модель или нужную пару языков в разделе «Настройки → Модели»." }
         }
         val target = if (execution == "provider") {
+            require(kind != "embedding") { "Сетевой поиск по смыслу настраивается в ролях моделей." }
             check(binding != null) { "Сначала выберите сервер для этой модели в разделе «Через сервер»." }
             Models.toolTarget(binding.getString("id"), binding.getString("model"))
         } else null
@@ -389,6 +446,12 @@ object SpecializedModels {
                     handler == "opus" -> SpecializedOpus.translate(modelDir(id), payload, job::cancelled)
                     handler == "tinyaudio" -> save(job, "audio/wav",
                         SpecializedTinyAudio.generate(modelDir(id), payload, job::cancelled))
+                    handler == "litert-embed" || handler == "embedding-onnx" ->
+                        embeddingResult(job, id, handler, payload)
+                    handler == "sd-gguf" -> save(job, "image/png",
+                        SpecializedImage.generate(id, modelDir(id), payload, job::cancelled))
+                    handler == "local-dream" -> save(job, "image/png",
+                        SpecializedLocalDream.generate(payload, job::attach, job::cancelled))
                     else -> throw LlmError("Рантайм модели недоступен.")
                 }
                 job.finish("succeeded", result)
@@ -422,6 +485,50 @@ object SpecializedModels {
         return JSONObject().put("text", translated).put("credit", "Translations by Google")
     }
 
+    private fun embeddingResult(job: Job, id: String, handler: String, args: JSONObject): JSONObject {
+        fun encode(texts: JSONArray, purpose: String): JSONObject {
+            check(!job.cancelled()) { "Задание остановлено." }
+            return if (handler == "litert-embed") JSONObject().put("vectors", LocalLlm.embed(id, texts)) else {
+                SpecializedEmbedding.embed(id, modelDir(id), JSONObject().put("texts", texts)
+                    .put("purpose", purpose), job::cancelled)
+            }
+        }
+        val query = args.optString("query")
+        val encoded = encode(args.getJSONArray("texts"), if (query.isEmpty()) args.getString("purpose") else "document")
+        val documents = encoded.getJSONArray("vectors")
+        val info = JSONObject().put("model", id).put("count", documents.length())
+            .put("dimensions", documents.getJSONArray(0).length()).putOpt("truncated", encoded.optJSONArray("truncated"))
+        if (query.isEmpty()) {
+            val bytes = JSONObject(info.toString()).put("vectors", documents).toString().encodeToByteArray()
+            return save(job, "application/json", bytes).put("embedding", info)
+        }
+        val encodedQuery = encode(JSONArray().put(query), "query")
+        val queryVector = encodedQuery.getJSONArray("vectors").getJSONArray(0)
+        info.putOpt("queryTruncated", encodedQuery.optJSONArray("truncated")?.opt(0))
+        val matches = (0 until documents.length()).map { index ->
+            index to similarity(queryVector, documents.getJSONArray(index))
+        }.sortedByDescending { it.second }.map { (index, score) ->
+            JSONObject().put("index", index).put("score", score)
+        }
+        return info.put("matches", JSONArray(matches))
+    }
+
+    private fun similarity(a: JSONArray, b: JSONArray): Double {
+        require(a.length() == b.length()) { "Размеры эмбеддингов различаются." }
+        var dot = 0.0
+        var left = 0.0
+        var right = 0.0
+        for (i in 0 until a.length()) {
+            val x = a.getDouble(i)
+            val y = b.getDouble(i)
+            dot += x * y
+            left += x * x
+            right += y * y
+        }
+        val magnitude = sqrt(left) * sqrt(right)
+        return if (magnitude > 0) (dot / magnitude).coerceIn(-1.0, 1.0) else 0.0
+    }
+
     private fun viaProvider(job: Job, target: Models.Target, protocol: String, payload: JSONObject): JSONObject {
         val call = network.newCall(if (protocol == "soundbox") SpecializedSoundbox.request(target, payload)
             else providerRequest(job, target, protocol, payload))
@@ -431,8 +538,11 @@ object SpecializedModels {
             val reply = response.body ?: throw LlmError("Провайдер вернул пустой результат.")
             val mime = reply.contentType()?.let { it.type + "/" + it.subtype }.orEmpty().lowercase(Locale.ROOT)
             val translation = translating(job.kind)
-            if (!translation && mime.startsWith("audio/")) return save(job, mime, bounded(reply.source(), MAX_AUDIO))
-            val limit = if (translation) 256_000L else MAX_AUDIO * 4 / 3 + 65_536
+            val image = job.kind == "image"
+            if (!translation && mime.startsWith(if (image) "image/" else "audio/")) {
+                return save(job, mime, bounded(reply.source(), MAX_OUTPUT))
+            }
+            val limit = if (translation) 256_000L else MAX_OUTPUT * 4 / 3 + 65_536
             val json = runCatching { JSONObject(bounded(reply.source(), limit).decodeToString()) }.getOrNull()
                 ?: throw LlmError("Провайдер вернул неизвестный формат.")
             if (translation) {
@@ -441,9 +551,9 @@ object SpecializedModels {
                 require(!text.isNullOrBlank()) { "Провайдер не вернул перевод." }
                 return JSONObject().put("text", text)
             }
-            val audio = json.optString("audioBase64")
-            require(audio.isNotEmpty()) { "Провайдер не вернул аудиофайл." }
-            return save(job, json.optString("mime"), Base64.decode(audio, Base64.DEFAULT))
+            val encoded = json.optString(if (image) "imageBase64" else "audioBase64")
+            require(encoded.isNotEmpty()) { "Провайдер не вернул файл результата." }
+            return save(job, json.optString("mime"), Base64.decode(encoded, Base64.DEFAULT))
         }
     }
 
@@ -470,7 +580,17 @@ object SpecializedModels {
     }
 
     private fun save(job: Job, mime: String, bytes: ByteArray): JSONObject {
+        require(when (job.kind) {
+            "image" -> mime.startsWith("image/")
+            "embedding" -> mime == "application/json"
+            else -> mime.startsWith("audio/")
+        }) { "Формат результата не соответствует задаче." }
+        require(bytes.isNotEmpty() && bytes.size <= MAX_OUTPUT) { "Недопустимый размер файла." }
         val extension = when (mime) {
+            "application/json" -> "json"
+            "image/png" -> "png"
+            "image/jpeg" -> "jpg"
+            "image/webp" -> "webp"
             "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
             "audio/midi", "audio/x-midi" -> "mid"
             "audio/mpeg", "audio/mp3" -> "mp3"
@@ -478,9 +598,15 @@ object SpecializedModels {
             "audio/flac", "audio/x-flac" -> "flac"
             "audio/mp4" -> "m4a"
             "audio/aac" -> "aac"
-            else -> throw LlmError("Неподдерживаемый формат аудио.")
+            else -> throw LlmError("Неподдерживаемый формат файла.")
         }
-        require(bytes.isNotEmpty() && bytes.size <= MAX_AUDIO) { "Недопустимый размер аудиофайла." }
+        val image = if (mime.startsWith("image/")) BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, this)
+            require(outMimeType == mime && outWidth in 1..4096 && outHeight in 1..4096) {
+                "Повреждённое изображение или размер превышает 4096 пикселей."
+            }
+        } else null
         val relative = "$OUTPUTS/" + job.id + ".$extension"
         val file = Workspace.resolve(relative)
         file.parentFile?.mkdirs()
@@ -490,6 +616,8 @@ object SpecializedModels {
             file.delete()
             throw error
         }
-        return JSONObject().put("file", relative).put("mime", mime)
+        return JSONObject().put("file", relative).put("mime", mime).apply {
+            image?.let { put("width", it.outWidth).put("height", it.outHeight) }
+        }
     }
 }

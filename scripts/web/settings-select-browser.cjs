@@ -24,10 +24,11 @@ async function openSettings(browser, width) {
     return file.startsWith(factory + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()
       ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
   });
-  await page.addInitScript(platform => {
+  await page.addInitScript(({ platform, withExistingDevice }) => {
     window.__lang = 'ru';
     window.axikoProbe = true;
     window.modelSettingsCalls = [];
+    const device = { id: 'device', name: 'На устройстве', baseUrl: 'local:' };
     const response = {
       'sys.info': { version: '0.3.2', device: 'Test phone', android: '16' },
       'lang.status': { language: 'ru', setting: 'auto', languages: [{ code: 'ru', name: 'Русский' }] },
@@ -42,18 +43,35 @@ async function openSettings(browser, width) {
       'models.providers': [
         { id: 'cloud', name: 'OpenRouter — личные облачные модели', baseUrl: 'https://openrouter.ai/api/v1', hasKey: true },
         { id: 'local', name: 'Локальный сервер для тестов', baseUrl: 'http://localhost/v1' },
+        ...(withExistingDevice ? [device] : []),
       ],
       'models.roles': {
         main: { provider: 'cloud', model: 'google/gemini-flash' },
         tts: { provider: 'cloud', model: 'google/gemini-flash-tts', voice: 'Kore' },
+        ...(withExistingDevice ? { embed: { provider: 'device', model: 'custom-embedding', context: 256 } } : {}),
       },
+      'models.list': [
+        { id: 'local-chat', embedding: false },
+        { id: 'embeddinggemma-2', embedding: true },
+        ...(withExistingDevice ? [{ id: 'custom-embedding', embedding: true }] : []),
+      ],
       'backup.status': { auto: { mode: 'off' } },
       'webcache.info': { files: 0 },
       'update.state': { status: 'current', installedVersion: '0.3.2' },
       'usage.summary': { days: [] },
-      'local.status': [], 'modules.list': [],
+      'local.status': [
+        { id: 'local-chat', title: 'Local chat', installed: withExistingDevice },
+        { id: 'embeddinggemma-2', title: 'EmbeddingGemma 2', embedding: true },
+        ...(withExistingDevice ? [{ id: 'custom-embedding', title: 'Custom embedding', embedding: true, installed: true }] : []),
+      ],
+      'modules.list': [],
       'specialized.list': [
         { id: 'bergamot', kind: 'translate', title: 'Bergamot', local: 'bergamot', installed: false },
+        { id: 'embeddinggemma-2', kind: 'embedding', title: 'EmbeddingGemma 2', local: 'litert-embed', installed: false },
+        { id: 'local-dream-image', kind: 'image', title: 'Local Dream', local: 'local-dream', installed: false,
+          companion: { name: 'Local Dream', ready: false, setup: 'https://example.org/image-setup' } },
+        { id: 'sd-turbo-q4', kind: 'image', title: 'SD-Turbo Q4', local: 'sd-gguf', installed: false },
+        { id: 'bonsai-image-4b', kind: 'image', title: 'Bonsai Image 4B', local: 'sd-gguf', installed: false },
         { id: 'music', kind: 'music', title: 'Music through a server',
           provider: { id: 'local', model: 'audio-endpoint', protocol: 'soundbox' } },
       ],
@@ -65,10 +83,24 @@ async function openSettings(browser, width) {
       back() {},
       eval: async () => true,
       async native(name, ...args) {
-        if (name === 'specialized.install' || name === 'specialized.config') {
+        if (name === 'models.setRoles') {
+          window.modelSettingsCalls.push([name, ...args]);
+          response['models.roles'] = args[0];
+          return true;
+        }
+        if (name === 'specialized.install' || name === 'specialized.config' || name === 'specialized.probe') {
           window.modelSettingsCalls.push([name, ...args]);
           const model = response['specialized.list'].find(entry => entry.id === args[0]);
-          if (name === 'specialized.install') model.installed = true;
+          if (name === 'specialized.install') {
+            model.installed = true;
+            if (model.kind === 'embedding' && !response['models.providers'].includes(device)) {
+              response['models.providers'] = response['models.providers'].concat(device);
+            }
+          }
+          else if (name === 'specialized.probe') {
+            model.installed = model.companion.ready = window.modelSettingsCalls.filter(([method]) => method === name).length > 1;
+            return { ready: model.companion.ready };
+          }
           else model.provider = args[1];
           return true;
         }
@@ -78,7 +110,7 @@ async function openSettings(browser, width) {
         return response[name] ?? {};
       },
     };
-  }, width < 500 ? 'android' : 'web');
+  }, { platform: width < 500 ? 'android' : 'web', withExistingDevice: width < 1000 });
   await page.goto(origin + '/ui/settings/index.html?tab=assistant');
   return page;
 }
@@ -159,7 +191,7 @@ async function checkCompactPicker(page, width) {
   }
 }
 
-async function checkSpecializedModels(page) {
+async function checkSpecializedModels(page, withExistingDevice) {
   await page.locator('#tabs [data-id="models"]').click();
   const catalogue = page.locator('#specialized-catalog');
   const server = page.locator('#specialized-server');
@@ -172,17 +204,73 @@ async function checkSpecializedModels(page) {
 
   await catalogue.getByRole('button', { name: 'Скачать' }).click();
   await catalogue.getByRole('button', { name: 'Удалить' }).waitFor();
+
+  const local = page.locator('#local');
+  await local.getByText(/Local chat/).waitFor();
+  assert.equal(await local.getByText(/Custom embedding/).count(), withExistingDevice ? 1 : 0);
+  assert.equal(await local.getByText(/EmbeddingGemma 2/).count(), 0);
+  assert.equal(await local.getByText(/Local chat/).count(), 1);
+  await page.locator('#specialized-tabs [data-specialized-kind="embedding"]').click();
+  await catalogue.getByRole('heading', { name: 'EmbeddingGemma 2' }).waitFor();
+  await catalogue.getByRole('button', { name: 'Скачать' }).click();
+  await catalogue.getByRole('button', { name: 'Удалить' }).waitFor();
+  assert.equal(await local.getByText(/EmbeddingGemma 2/).count(), 0);
+
+  const sheet = page.locator('.sheet');
+  const modelInput = sheet.locator('input.mono').first();
+  await catalogue.getByRole('button', { name: 'Использовать для памяти' }).click();
+  assert.equal(await sheet.locator('select').first().inputValue(), 'device');
+  assert.equal(await modelInput.inputValue(), 'embeddinggemma-2');
+  await modelInput.fill('');
+  await sheet.getByRole('button', { name: 'Показать модели провайдера' }).click();
+  await sheet.getByRole('button', { name: 'embeddinggemma-2' }).waitFor();
+  assert.equal(await sheet.getByRole('button', { name: 'custom-embedding' }).count(), withExistingDevice ? 1 : 0);
+  assert.equal(await sheet.getByRole('button', { name: 'local-chat' }).count(), 0);
+  await sheet.getByRole('button', { name: 'embeddinggemma-2' }).click();
+  await sheet.getByRole('button', { name: 'Сохранить' }).click();
+  await sheet.waitFor({ state: 'hidden' });
+  await catalogue.getByText('Используется для памяти', { exact: true }).waitFor();
+  assert.equal(await catalogue.getByRole('button', { name: 'Использовать для памяти' }).count(), 0);
+
+  await page.locator('#specialized-tabs [data-specialized-kind="image"]').click();
+  const localImage = catalogue.locator('article').filter({ has: page.getByRole('heading', { name: 'SD-Turbo Q4' }) });
+  const companionImage = catalogue.locator('article').filter({ has: page.getByRole('heading', { name: 'Local Dream' }) });
+  await catalogue.getByRole('heading', { name: 'Bonsai Image 4B' }).waitFor();
+  await localImage.getByRole('button', { name: 'Скачать' }).click();
+  await localImage.getByRole('button', { name: 'Удалить' }).waitFor();
+  assert.equal(await companionImage.getByRole('button', { name: 'Скачать' }).count(), 0);
+  assert.equal(await companionImage.getByText('Готова к запуску', { exact: true }).count(), 0);
+  assert.equal(await companionImage.getByRole('link', { name: 'Инструкция по запуску' }).getAttribute('href'), 'https://example.org/image-setup');
+  await companionImage.getByRole('button', { name: 'Проверить готовность' }).click();
+  await page.getByText('Откройте Local Dream и выберите модель.', { exact: true }).waitFor();
+  assert.equal(await companionImage.getByText('Готова к запуску', { exact: true }).count(), 0);
+  await companionImage.getByRole('button', { name: 'Проверить готовность' }).click();
+  await companionImage.getByText('Готова к запуску', { exact: true }).waitFor();
+  assert.equal(await companionImage.getByRole('button', { name: 'Удалить' }).count(), 0);
+
   await server.getByText('Через сервер', { exact: true }).click();
   await server.getByText('Локальный сервер для тестов · audio-endpoint', { exact: true }).waitFor();
+  assert.equal(await server.locator('option[value="embeddinggemma-2"]').count(), 0);
   assert.equal(await server.getByRole('button', { name: 'Скачать' }).count(), 0);
   await server.getByRole('button', { name: 'Настроить подключение' }).click();
-  const sheet = page.locator('.sheet');
   assert.equal(await sheet.locator('select').first().inputValue(), 'local');
   assert.equal(await sheet.locator('select').last().inputValue(), 'soundbox');
   await sheet.getByRole('button', { name: 'Сохранить' }).click();
   await sheet.waitFor({ state: 'hidden' });
+  await server.locator('#specialized-server-model').selectOption('local-dream-image');
+  await server.getByRole('button', { name: 'Настроить подключение' }).click();
+  assert.deepEqual(await sheet.locator('select').last().locator('option').evaluateAll(options => options.map(option => option.value)), ['axiko']);
   assert.deepEqual(await page.evaluate(() => window.modelSettingsCalls), [
     ['specialized.install', 'bergamot', {}],
+    ['specialized.install', 'embeddinggemma-2', {}],
+    ['models.setRoles', {
+      main: { provider: 'cloud', model: 'google/gemini-flash' },
+      tts: { provider: 'cloud', model: 'google/gemini-flash-tts', voice: 'Kore' },
+      embed: { provider: 'device', model: 'embeddinggemma-2', ...(withExistingDevice ? { context: 256 } : {}) },
+    }],
+    ['specialized.install', 'sd-turbo-q4', {}],
+    ['specialized.probe', 'local-dream-image'],
+    ['specialized.probe', 'local-dream-image'],
     ['specialized.config', 'music', { id: 'local', model: 'audio-endpoint', protocol: 'soundbox' }],
   ]);
 }
@@ -224,7 +312,7 @@ async function main() {
       if (width === 320 || width === 1280) {
         await page.locator('.sheet-back').click({ position: { x: 2, y: 2 } });
         await page.locator('.sheet').waitFor({ state: 'hidden' });
-        await checkSpecializedModels(page);
+        await checkSpecializedModels(page, width < 1000);
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       console.log(JSON.stringify({ viewport: width, settingsFields: fields.length, minimumControlWidth: Math.round(Math.min(...fields.map(field => field.width))) }));
