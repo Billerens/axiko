@@ -87,7 +87,8 @@ class MainActivity : Activity() {
     private var screenNoticeDialog: AlertDialog? = null
 
     /** The address of the screen that was given the whole display, or null. */
-    private var staged: String? = null
+    @Volatile private var staged: String? = null
+    private val chatVisible: Boolean get() = chatOpen && staged == null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,11 +161,11 @@ class MainActivity : Activity() {
     }
 
     fun displaysChat(agent: String, thread: String): Boolean {
-        if (!visible || !chatOpen || !::chat.isInitialized || Threads.current(agent) != thread) return false
+        if (!visible || !chatVisible || !::chat.isInitialized || Threads.current(agent) != thread) return false
         val selected = runCatching {
             org.json.JSONTokener(chat.eval("localStorage.getItem('chat.agent') || 'axiko'").orEmpty()).nextValue()
         }.getOrNull()
-        return visible && chatOpen && selected == agent && Threads.current(agent) == thread
+        return visible && chatVisible && selected == agent && Threads.current(agent) == thread
     }
 
     fun navigateChat(agent: String, thread: String?) = runOnUiThread {
@@ -335,7 +336,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
-            chatOpen && !wide -> showChat(false)
+            chatVisible && !wide -> showChat(false)
             staged != null -> {
                 setStage(false)
                 if (page.web.canGoBack()) page.web.goBack()
@@ -520,6 +521,9 @@ class MainActivity : Activity() {
         val fabParams = fab.layoutParams as FrameLayout.LayoutParams
         val faceParams = face.web.layoutParams as FrameLayout.LayoutParams
         val radius = dp(22).toFloat()
+        panel.animate().cancel()
+        scrim.animate().cancel()
+        fab.animate().cancel()
         val rail = menu && wide && staged == null
         val bar = barShown
         nav.web.visibility = if (rail || bar) View.VISIBLE else View.GONE
@@ -553,7 +557,7 @@ class MainActivity : Activity() {
             panelParams.width = dockWidth()
             panelParams.topMargin = 0
             panelParams.gravity = Gravity.END
-            pageParams.rightMargin = if (chatOpen) dockWidth() else 0
+            pageParams.rightMargin = if (chatVisible) dockWidth() else 0
             // A hairline on the left tells the panel from the screen.
             panel.background = GradientDrawable().apply { setColor(tone("line", R.color.line)) }
             panel.setPadding(dp(1), 0, 0, 0)
@@ -571,12 +575,11 @@ class MainActivity : Activity() {
             panel.setPadding(0, 0, 0, 0)
             panel.clipToOutline = true
             scrim.alpha = 1f
-            scrim.visibility = if (chatOpen) View.VISIBLE else View.GONE
+            scrim.visibility = if (chatVisible) View.VISIBLE else View.GONE
         }
-        panel.animate().cancel()
         panel.translationX = 0f
         panel.translationY = 0f
-        panel.visibility = if (chatOpen) View.VISIBLE else View.GONE
+        panel.visibility = if (chatVisible) View.VISIBLE else View.GONE
         panel.layoutParams = panelParams
         page.web.layoutParams = pageParams
         fab.scaleX = 1f
@@ -591,6 +594,7 @@ class MainActivity : Activity() {
      */
     fun setStage(on: Boolean) = runOnUiThread {
         if (on == (staged != null)) return@runOnUiThread
+        val wasChatVisible = chatVisible
         staged = if (on) page.location else null
         window.insetsController?.let { bars ->
             if (on) {
@@ -600,7 +604,12 @@ class MainActivity : Activity() {
                 bars.show(android.view.WindowInsets.Type.systemBars())
             }
         }
+        if (on && wasChatVisible) {
+            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(panel.windowToken, 0)
+            page.web.requestFocus()
+        }
         arrange()
+        if (wasChatVisible != chatVisible) Pages.broadcast("chat.visible", chatVisible.toString())
     }
 
     /** The screen changed: one that had the whole display has it no more. */
@@ -617,10 +626,12 @@ class MainActivity : Activity() {
     }
 
     fun showChat(open: Boolean) = runOnUiThread {
+        if (open && staged != null) setStage(false)
         if (open == chatOpen) return@runOnUiThread
         chatOpen = open
+        if (wide) App.prefs.edit().putBoolean(CHAT_DOCKED, open).apply()
+        if (staged != null) return@runOnUiThread
         if (wide) {
-            App.prefs.edit().putBoolean(CHAT_DOCKED, open).apply()
             if (!open) getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(panel.windowToken, 0)
             arrange()
             if (open) {
@@ -645,7 +656,7 @@ class MainActivity : Activity() {
             scrim.animate().alpha(0f).setDuration(160).withEndAction { scrim.visibility = View.GONE }.start()
             panel.animate().translationY(distance).setDuration(200)
                 .withEndAction { panel.visibility = View.GONE }.start()
-            fab.visibility = if (staged != null) View.GONE else View.VISIBLE
+            fab.visibility = View.VISIBLE
             fab.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
             page.web.requestFocus()
         }
