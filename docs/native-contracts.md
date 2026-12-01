@@ -89,7 +89,16 @@ connections with these texts.
 
 `connections.key(name, url, basic?)` opens the system dialog for the key of `mcp.<id>` or
 `api.<id>`; its title names the host of `url`, and the key is bound to that origin.
-`connections.forgetKey(name)` removes it. The page never holds the value.
+`connections.forgetKey(name)` removes it. The page never holds the value. `mcp.setServers`
+takes no keys.
+
+`connections.list()` returns every connection of both kinds with `type` and `key`, without
+asking the servers. `connections.add(item)` adds one connection and leaves the others:
+`{type: 'api'|'mcp', id?, name?, about?, url?, auth?, spec?, docs?}`. With `spec` (an address or
+the text of an OpenAPI description) the fields not given come from the description. A taken
+`id` is refused, so an agent adds connections at the owner's request but cannot change or
+remove them. No key comes with it: `connections.askKey(id)` opens the system dialog for the
+connection's key, with the address and key kind of that connection.
 
 An API connection is `{id, name, about, url, auth: {kind, name?}, spec, docs, note}`, where
 `kind` is `none`, `bearer` (`Authorization: Bearer`), `header` (`name` is the header), `query`
@@ -99,7 +108,8 @@ and removes the keys and descriptions of connections no longer in it.
 
 `api.spec.import(id, source)` reads an OpenAPI 3.x or Swagger 2.0 description in JSON or YAML,
 from its address or its text, keeps it in `state/openapi/<id>.json` and returns
-`{title, about, url, auth, operations}`; the connection itself is not changed.
+`{title, about, url, auth, operations}`. A kept API records an address it was read from in
+`spec`; its address, key and other fields are not changed.
 `api.operations(id, query?)` lists `{id, method, path, summary}`, and `api.operation(id, op)`
 describes one operation with its references put in place.
 

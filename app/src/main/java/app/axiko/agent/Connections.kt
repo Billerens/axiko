@@ -184,12 +184,27 @@ object Connections {
         val file = File(specDir(), "$id.json")
         file.writeText(spec.toString())
         synchronized(specs) { specs.remove(id) }
+        if (isUrl) recordSpec(id, from)
         val info = spec.optJSONObject("info")
         return JSONObject().put("title", info?.optString("title").orEmpty())
             .put("about", info?.optString("description").orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim())
             .put("url", OpenApi.baseUrl(spec, if (isUrl) from else null) ?: JSONObject.NULL)
             .put("auth", OpenApi.auth(spec) ?: JSONObject.NULL)
             .put("operations", OpenApi.operations(spec).size)
+    }
+
+    /** A kept API remembers where its description came from, to read it again later. */
+    @Synchronized
+    private fun recordSpec(id: String, source: String) {
+        val all = apis()
+        for (i in 0 until all.length()) {
+            val item = all.getJSONObject(i)
+            if (item.getString("id") != id) continue
+            if (item.optString("spec") == source) return
+            item.put("spec", source)
+            App.prefs.edit().putString(PREF, all.toString()).apply()
+            return
+        }
     }
 
     fun dropSpec(id: String) {
@@ -418,6 +433,105 @@ object Connections {
             answer.optLong("size") > 0 -> append("Ответ не текстовый (").append(answer.getLong("size")).append(" байт): сохраните его в файл через save.")
         }
     }.trim()
+
+    // ---- added by an agent ---------------------------------------------------------------------
+
+    private fun slug(text: String) = text.lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-').take(32).trim('-')
+
+    private fun ids(): Set<String> {
+        val out = HashSet<String>()
+        val apis = apis()
+        for (i in 0 until apis.length()) out.add(apis.getJSONObject(i).getString("id"))
+        val servers = Mcp.servers()
+        for (i in 0 until servers.length()) out.add(servers.getJSONObject(i).getString("id"))
+        return out
+    }
+
+    /**
+     * Adds one connection and leaves the others as they are:
+     * `{type: 'api'|'mcp', id?, name?, about?, url?, auth?, spec?, docs?}`. An API given `spec` (the
+     * address or the text of an OpenAPI description) takes from it what was not given. No key comes
+     * with it: the owner types it in the system dialog ([askKey]) or later in the settings. An agent
+     * adds, only the owner changes and removes: an id that is taken is refused.
+     */
+    @Synchronized
+    fun add(item: JSONObject): JSONObject {
+        val type = item.optString("type").trim().lowercase()
+        require(type == "api" || type == "mcp") { "Укажите type: api или mcp" }
+        val url = item.optString("url").trim()
+        val taken = ids()
+        val given = item.optString("id").trim()
+        val id = if (given.isNotEmpty()) {
+            require(valid(given)) { "Неверный идентификатор подключения «$given»: латиница, цифры, - и _" }
+            require(given !in taken) { "Подключение «$given» уже есть. Менять и удалять подключения может только владелец, в Настройках → Подключения." }
+            given
+        } else {
+            // The site's own name: "example" of api.example.com; an address made of numbers gives none.
+            val host = url.toHttpUrlOrNull()?.host.orEmpty().split('.').let { parts -> parts.getOrNull(parts.size - 2).orEmpty() }
+                .takeIf { label -> label.any { it.isLetter() } }.orEmpty()
+            val base = slug(item.optString("name")).ifBlank { slug(host) }.ifBlank { type }
+            generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in taken }
+        }
+        val name = item.optString("name").trim()
+        val about = item.optString("about").trim()
+        if (type == "mcp") {
+            val address = url.toHttpUrlOrNull() ?: throw IllegalArgumentException("Укажите адрес сервера MCP")
+            val servers = Mcp.servers()
+            servers.put(JSONObject().put("id", id).put("name", name.ifBlank { address.host }).put("url", url).put("about", about))
+            Mcp.setServers(servers)
+            return JSONObject().put("type", "mcp").put("id", id).put("name", name.ifBlank { address.host }).put("url", url)
+                .put("about", about).put("key", keyState("mcp.$id", url))
+        }
+        val entry = JSONObject().put("id", id).put("name", name).put("about", about).put("url", url).put("docs", item.optString("docs").trim())
+        item.optJSONObject("auth")?.let { entry.put("auth", it) }
+        val source = item.optString("spec").trim()
+        if (source.isNotEmpty()) {
+            val found = importSpec(id, source)
+            if (name.isEmpty()) entry.put("name", found.optString("title"))
+            if (about.isEmpty()) entry.put("about", found.optString("about"))
+            if (url.isEmpty()) (found.opt("url") as? String)?.let { entry.put("url", it) }
+            if (!entry.has("auth")) found.optJSONObject("auth")?.let { entry.put("auth", it) }
+            if (source.startsWith("https://") || source.startsWith("http://")) entry.put("spec", source)
+        }
+        val all = apis()
+        all.put(entry)
+        try {
+            setApis(all)
+        } catch (error: Exception) {
+            dropSpec(id)
+            throw error
+        }
+        val listed = list()
+        for (i in 0 until listed.length()) if (listed.getJSONObject(i).getString("id") == id) return listed.getJSONObject(i)
+        return entry
+    }
+
+    /** Asks the owner for the key of the connection [id] in the system dialog; true when saved. */
+    fun askKey(id: String): Boolean {
+        val api = runCatching { api(id) }.getOrNull()
+        if (api != null) {
+            val kind = api.optJSONObject("auth")?.optString("kind") ?: "none"
+            require(kind != "none") { "Подключению «$id» ключ не нужен: способ передачи ключа не указан" }
+            return askKey("api.$id", api.optString("url"), kind == "basic")
+        }
+        val servers = Mcp.servers()
+        for (i in 0 until servers.length()) {
+            val server = servers.getJSONObject(i)
+            if (server.getString("id") == id) return askKey("mcp.$id", server.optString("url"))
+        }
+        throw IllegalArgumentException("Нет подключения «$id»")
+    }
+
+    /** Every connection, APIs and MCP servers, with the state of its key; nothing is asked of the servers. */
+    fun all(): JSONArray {
+        val out = list()
+        val servers = Mcp.servers()
+        for (i in 0 until servers.length()) {
+            val server = JSONObject(servers.getJSONObject(i).toString())
+            out.put(server.put("type", "mcp").put("key", keyState("mcp." + server.getString("id"), server.optString("url"))))
+        }
+        return out
+    }
 
     // ---- what the agents are told --------------------------------------------------------------
 

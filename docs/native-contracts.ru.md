@@ -85,7 +85,16 @@ tag и group могут быть `null`. Пустой `messages` означае�
 
 `connections.key(name, url, basic?)` открывает системное окно для ключа `mcp.<id>` или
 `api.<id>`; заголовок окна называет хост `url`, и ключ привязывается к этому источнику.
-`connections.forgetKey(name)` удаляет ключ. Страница значения не получает.
+`connections.forgetKey(name)` удаляет ключ. Страница значения не получает. `mcp.setServers`
+ключей не принимает.
+
+`connections.list()` возвращает все подключения обоих видов с `type` и `key`, не обращаясь к
+серверам. `connections.add(item)` добавляет одно подключение и не трогает остальные:
+`{type: 'api'|'mcp', id?, name?, about?, url?, auth?, spec?, docs?}`. С `spec` (адресом или
+текстом описания OpenAPI) неуказанные поля берутся из описания. Занятый `id` отклоняется: агент
+добавляет подключения по просьбе владельца, но не меняет и не удаляет их. Ключ с подключением не
+передаётся: `connections.askKey(id)` открывает системное окно для ключа подключения с его
+адресом и способом передачи ключа.
 
 Подключение API — `{id, name, about, url, auth: {kind, name?}, spec, docs, note}`, где `kind`
 — `none`, `bearer` (`Authorization: Bearer`), `header` (`name` — заголовок), `query` (`name` —
@@ -95,7 +104,8 @@ tag и group могут быть `null`. Пустой `messages` означае�
 
 `api.spec.import(id, source)` читает описание OpenAPI 3.x или Swagger 2.0 в JSON или YAML —
 по адресу или из текста, — хранит его в `state/openapi/<id>.json` и возвращает
-`{title, about, url, auth, operations}`; само подключение не меняется. `api.operations(id,
+`{title, about, url, auth, operations}`. Сохранённое API запоминает в `spec` адрес, с
+которого описание прочитано; адрес API, ключ и остальные поля не меняются. `api.operations(id,
 query?)` перечисляет `{id, method, path, summary}`, `api.operation(id, op)` описывает одну
 операцию с подставленными ссылками.
 

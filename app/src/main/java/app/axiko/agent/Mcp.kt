@@ -34,8 +34,8 @@ object Mcp {
     fun servers(): JSONArray = runCatching { JSONArray(App.prefs.getString(PREF, "[]")) }.getOrElse { JSONArray() }
 
     /**
-     * Saves the list; a `token` given with a server goes to the vault, bound to the server's
-     * address (see [Connections]), not to the settings. A server given without `note` keeps its memo.
+     * Saves the list. Keys are not taken here: the owner types them in the system dialog
+     * ([Connections.askKey]). A server given without `note` keeps its memo.
      */
     @Synchronized
     fun setServers(list: JSONArray) {
@@ -47,7 +47,6 @@ object Mcp {
             val id = server.getString("id")
             kept.add(id)
             val url = server.optString("url").trim()
-            if (server.has("token")) Connections.setKey("mcp.$id", server.optString("token"), url)
             val stored = (0 until before.length()).map { before.getJSONObject(it) }.firstOrNull { it.getString("id") == id }
             val note = if (server.has("note")) server.optString("note").trim() else stored?.optString("note").orEmpty()
             require(note.length <= Connections.NOTE_MAX) { "Памятка длиннее ${Connections.NOTE_MAX} знаков" }

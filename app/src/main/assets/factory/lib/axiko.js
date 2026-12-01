@@ -560,10 +560,32 @@ exports.api = {
   operations: function (id, query) { return native('api.operations', id, query || ''); },
   /** What one operation takes and returns. */
   operation: function (id, operation) { return native('api.operation', id, operation); },
-  /** Reads a description (its address or its text) for the connection: {title, about, url, auth, operations}. */
+  /**
+   * Reads an OpenAPI description (its address or its text) and keeps it for the connection, an
+   * existing one too: {title, about, url, auth, operations}. The connection's address and key stay.
+   */
   importSpec: function (id, source) { return native('api.spec.import', id, source); },
   /** The agents' memo about a connection (an API or an MCP server). */
   note: function (id, text) { native('connections.note', id, text || ''); }
+};
+
+// ---- connections of either kind; an agent adds them at the owner's request ----------------------
+
+exports.connections = {
+  /** APIs and MCP servers: [{type: 'api'|'mcp', id, name, about, url, note, key: 'set'|'none'|'moved', …}] */
+  list: function () { return native('connections.list'); },
+  /**
+   * Adds one connection, the others stay:
+   *   axiko.connections.add({ type: 'api', spec: 'https://…/openapi.json', about: 'Погода по городам' })
+   *   axiko.connections.add({ type: 'api', name: 'Погода', url: 'https://api…/v1', auth: { kind: 'header', name: 'X-API-Key' } })
+   *   axiko.connections.add({ type: 'mcp', name: 'Задачи', url: 'https://…/mcp', about: '…' })
+   * With spec the name, purpose, address and the way of the key come from the description unless given.
+   * auth.kind: none, bearer, header, query (with name), basic. No key here: see askKey.
+   * An id that is taken is refused: only the owner changes and removes connections.
+   */
+  add: function (item) { return native('connections.add', item); },
+  /** Opens the system dialog where the owner types the connection's key; true when saved. */
+  askKey: function (id) { return native('connections.askKey', id); }
 };
 
 // ---- the Linux environment (Ubuntu under PRoot; the owner installs it in Settings) ------------

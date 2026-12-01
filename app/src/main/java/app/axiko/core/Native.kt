@@ -550,6 +550,10 @@ object Native {
             true
         }
         "connections.key" -> Connections.askKey(args.getString(0), args.getString(1), args.optBoolean(2))
+        // Every connection with its key state; one more added beside them (no key: the owner types it); the key asked for by the connection's id.
+        "connections.list" -> Connections.all()
+        "connections.add" -> Connections.add(args.getJSONObject(0))
+        "connections.askKey" -> Connections.askKey(args.getString(0))
         "connections.forgetKey" -> {
             require(args.getString(0).let { it.startsWith("api.") || it.startsWith("mcp.") }) { "Это не ключ подключения" }
             Connections.forgetKey(args.getString(0))
