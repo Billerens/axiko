@@ -401,6 +401,17 @@ exports.screen = {
   scroll: function (index, forward) { return native('screen.scroll', index, forward !== false); },
   tap: function (x, y) { return native('screen.tap', x, y); },
   swipe: function (x, y, x2, y2, ms) { return native('screen.swipe', x, y, x2, y2, ms || 300); },
+  /**
+   * Plays back a touch traced elsewhere: [[x, y, ms from its start], …]. One point is a tap, or a
+   * long press when its time is long; a trace keeps its pauses and its speed.
+   */
+  stroke: function (points) { return native('screen.stroke', points); },
+  /** Types into the focused field at its caret, in place of what is selected there. */
+  input: function (text) { return native('screen.input', String(text)); },
+  /** A key for the focused field: 'enter', 'backspace', 'delete', 'left', 'right', 'start', 'end'. */
+  key: function (name) { return native('screen.key', name); },
+  /** Turns the phone's screen on; true when it is on afterwards. */
+  wake: function () { return native('screen.wake'); },
   back: function () { return native('screen.global', 'back'); },
   home: function () { return native('screen.global', 'home'); },
   /** Starts an app by its name or package. */

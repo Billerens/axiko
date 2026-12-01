@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import app.axiko.App
 import app.axiko.core.Engine
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
@@ -172,16 +173,44 @@ object Screen {
 
     fun tap(x: Float, y: Float): Boolean = gesture(Path().apply { moveTo(x, y) }, 60)
 
+    /**
+     * Plays back a touch traced elsewhere: `[[x, y, ms from its start], …]`. A point that stays is
+     * a tap, or a long press when it stays long; a trace keeps its pauses and its speed (see
+     * [Strokes]). One touch at a time: a second one waits for the first to be over.
+     */
+    @Synchronized
+    fun stroke(trace: JSONArray): Boolean {
+        val points = (0 until trace.length()).map {
+            val point = trace.getJSONArray(it)
+            Strokes.Point(point.getDouble(0).toFloat().coerceAtLeast(0f), point.getDouble(1).toFloat().coerceAtLeast(0f), point.optLong(2, 0))
+        }
+        val segments = Strokes.plan(points)
+        var before: GestureDescription.StrokeDescription? = null
+        for ((index, segment) in segments.withIndex()) {
+            val path = Path().apply {
+                moveTo(segment.points[0].x, segment.points[0].y)
+                segment.points.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            val more = index < segments.size - 1
+            val piece = before?.continueStroke(path, 0, segment.ms, more)
+                ?: GestureDescription.StrokeDescription(path, 0, segment.ms, more)
+            if (!dispatch(piece, segment.ms)) return false
+            before = piece
+        }
+        return segments.isNotEmpty()
+    }
+
     fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long = 300): Boolean =
         gesture(Path().apply { moveTo(fromX, fromY); lineTo(toX, toY) }, ms)
 
-    private fun gesture(path: Path, ms: Long): Boolean {
+    private fun gesture(path: Path, ms: Long): Boolean =
+        dispatch(GestureDescription.StrokeDescription(path, 0, ms.coerceAtLeast(1)), ms)
+
+    private fun dispatch(stroke: GestureDescription.StrokeDescription, ms: Long): Boolean {
         val done = CountDownLatch(1)
         var ok = false
-        val description = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, ms.coerceAtLeast(1))).build()
         val sent = service().dispatchGesture(
-            description,
+            GestureDescription.Builder().addStroke(stroke).build(),
             object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
                     ok = true
@@ -195,6 +224,91 @@ object Screen {
         if (!sent) return false
         done.await(ms + 3000, TimeUnit.MILLISECONDS)
         return ok
+    }
+
+    // ---- typing from a keyboard that is not the phone's ------------------------------------
+
+    /** A password field does not say what is in it: what was typed there is remembered while it stays in focus. */
+    private var secretField: AccessibilityNodeInfo? = null
+    private var secretText = ""
+
+    private fun focused(): AccessibilityNodeInfo = service().findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        ?: error("Нет поля ввода в фокусе: нажмите на поле или укажите его номер")
+
+    private fun textOf(field: AccessibilityNodeInfo): String {
+        if (field.isPassword) {
+            if (field != secretField) {
+                secretField = field
+                secretText = ""
+            }
+            return secretText
+        }
+        return if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
+    }
+
+    /** Where the caret is: the ends of the selection, in order. A password field has it at its end. */
+    private fun caret(field: AccessibilityNodeInfo, text: String): Pair<Int, Int> {
+        if (field.isPassword) return text.length to text.length
+        val start = field.textSelectionStart.takeIf { it >= 0 } ?: text.length
+        val end = field.textSelectionEnd.takeIf { it >= 0 } ?: start
+        return minOf(start, end).coerceIn(0, text.length) to maxOf(start, end).coerceIn(0, text.length)
+    }
+
+    private fun put(field: AccessibilityNodeInfo, text: String, at: Int): Boolean {
+        val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) return false
+        if (field.isPassword) secretText = text
+        field.performAction(
+            AccessibilityNodeInfo.ACTION_SET_SELECTION,
+            Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, at)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, at)
+            },
+        )
+        return true
+    }
+
+    /** Types into the focused field at its caret, in place of what is selected there. */
+    @Synchronized
+    fun input(text: String): Boolean {
+        val field = focused()
+        val old = textOf(field)
+        val (start, end) = caret(field, old)
+        return put(field, old.substring(0, start) + text + old.substring(end), start + text.length)
+    }
+
+    /** A key of a keyboard for the focused field: enter, backspace, delete, left, right, start, end. */
+    @Synchronized
+    fun key(name: String): Boolean {
+        val field = focused()
+        val text = textOf(field)
+        val (start, end) = caret(field, text)
+        fun move(to: Int): Boolean = field.performAction(
+            AccessibilityNodeInfo.ACTION_SET_SELECTION,
+            Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, to.coerceIn(0, text.length))
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, to.coerceIn(0, text.length))
+            },
+        )
+        return when (name) {
+            "enter" -> field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) ||
+                (field.isMultiLine && put(field, text.substring(0, start) + "\n" + text.substring(end), start + 1))
+            "backspace" -> when {
+                start != end -> put(field, text.removeRange(start, end), start)
+                start > 0 -> text.offsetByCodePoints(start, -1).let { put(field, text.removeRange(it, start), it) }
+                else -> true
+            }
+            "delete" -> when {
+                start != end -> put(field, text.removeRange(start, end), start)
+                start < text.length -> put(field, text.removeRange(start, text.offsetByCodePoints(start, 1)), start)
+                else -> true
+            }
+            "left" -> move(if (start != end) start else if (start > 0) text.offsetByCodePoints(start, -1) else 0)
+            "right" -> move(if (start != end) end else if (end < text.length) text.offsetByCodePoints(end, 1) else text.length)
+            "start" -> move(0)
+            "end" -> move(text.length)
+            else -> error("Нет клавиши $name")
+        }
     }
 
     /** back, home, recents, notifications, quick_settings, lock. */
@@ -229,8 +343,25 @@ object Screen {
 
     /** The whole screen as a JPEG in base64, whatever app is on it. */
     fun shot(maxWidth: Int = 720): String {
+        val bitmap = picture()
+        val scale = minOf(1f, maxWidth.toFloat() / bitmap.width)
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+        } else {
+            bitmap
+        }
+        val bytes = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
+        return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+    }
+
+    /** The system takes a picture for the service no more often than this. */
+    const val PICTURE_GAP = 350L
+
+    /** The whole screen as the system pictures it for the service, in its full size. */
+    fun picture(): Bitmap {
         val done = CountDownLatch(1)
-        var encoded: String? = null
+        var taken: Bitmap? = null
         var failure: String? = null
         service().takeScreenshot(
             Display.DEFAULT_DISPLAY,
@@ -241,19 +372,7 @@ object Screen {
                         val hardware = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
                         val bitmap = hardware?.copy(Bitmap.Config.ARGB_8888, false)
                         result.hardwareBuffer.close()
-                        if (bitmap == null) {
-                            failure = "Система не отдала снимок"
-                        } else {
-                            val scale = minOf(1f, maxWidth.toFloat() / bitmap.width)
-                            val scaled = if (scale < 1f) {
-                                Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
-                            } else {
-                                bitmap
-                            }
-                            val bytes = ByteArrayOutputStream()
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
-                            encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-                        }
+                        if (bitmap == null) failure = "Система не отдала снимок" else taken = bitmap
                     } catch (error: Exception) {
                         failure = error.message
                     } finally {
@@ -272,6 +391,6 @@ object Screen {
             },
         )
         done.await(6, TimeUnit.SECONDS)
-        return encoded ?: error(failure ?: "Не удалось снять экран")
+        return taken ?: error(failure ?: "Не удалось снять экран")
     }
 }

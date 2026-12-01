@@ -655,7 +655,13 @@
     gauge: '<path d="M4 18a9 9 0 1 1 16 0M12 13l4-5"/><circle cx="12" cy="13" r="1.5"/>',
     torch: '<path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7zM8 7h8M12 13v2"/>',
     swap: '<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
-    grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>'
+    grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
+    cast: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    square: '<rect x="5" y="5" width="14" height="14" rx="3"/>',
+    shade: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M5 9h14M10 14l2 2 2-2"/>',
+    power: '<path d="M12 3v9M7 6.3a8 8 0 1 0 10 0"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    touch: '<path d="M9 13V5.5a1.5 1.5 0 0 1 3 0V11l5.2 1.3a2 2 0 0 1 1.5 2.3l-.7 3.9A3 3 0 0 1 15 21h-3a3 3 0 0 1-2.4-1.2l-3.4-4.5a1.4 1.4 0 0 1 2.1-1.8z"/>'
   };
 
   function icon(name) {

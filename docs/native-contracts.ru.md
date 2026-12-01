@@ -129,6 +129,7 @@ query?)` перечисляет `{id, method, path, summary}`, `api.operation(id
 | `app.visible` | Страницы и движок получают `{on}` при показе/скрытии Axiko. Пока приложение не видно, WebView и их таймеры приостановлены. |
 | `dnd` | `dnd.get` возвращает `{filter: 'all'\|'priority'\|'alarms'\|'none',access}`; `dnd.set(filter)` возвращает `true` или ошибку; `dnd.request` открывает настройки доступа. |
 | `notice.actions` | Уведомления содержат `actions: [{title,reply}]` — собственные кнопки уведомления по порядку. `notices.act(key,index)` нажимает кнопку без поля ввода и возвращает, отправлено ли её намерение; `notices.icon(package)` возвращает значок приложения как PNG data URL или `null`. |
+| `screen.cast` | Экран телефона для браузера хаба. `screen.cast.status` возвращает `{source: 'projection'\|'shots'\|null, projection: 'on'\|'asking'\|'off', control, shut, viewers, fps, screen: {width,height,on,locked}, frame: {width,height}?, settings: {size,quality,fps,hold,awake}}`; страницы получают то же событием `screen.cast`. `screen.cast.ask` просит у владельца на телефоне системный захват экрана, `screen.cast.stop` завершает его, `screen.cast.open` просит показать экран снова после остановки на телефоне, `screen.cast.setup(values)` меняет настройки. Вместе с этим добавлены `screen.stroke([[x,y,мс],…])`, `screen.input(text)`, `screen.key(name)` (`enter`, `backspace`, `delete`, `left`, `right`, `start`, `end`) и `screen.wake`. |
 | `phone` | `phone.status` возвращает `{time,battery,network,storage,memory,sound,screen,device,torch,ringing,notices}`. `phone.volume(stream,value)` принимает `media`, `ring`, `notification`, `alarm` или `call` и возвращает `sound`; `phone.torch(on)` возвращает `{has,on}`; `phone.ring(on,seconds?)` звонит в потоке будильника на полной громкости, пока звонок не остановят, не нажмут уведомление на телефоне или не выйдет время (60 с, не больше 600); `phone.send(text)` показывает текст или ссылку (`http`, `https`, `tel`, `mailto`, `geo`) уведомлением с кнопками «открыть» и «скопировать» и возвращает `{link}`; `phone.clip.set(text)` и `phone.clip.get` → `{text}`. |
 
 `phone.watch({seconds,sensors})` — так экран смотрит на телефон: ответ содержит состояние,
@@ -141,6 +142,15 @@ query?)` перечисляет `{id, method, path, summary}`, `api.operation(id
 `accelerometer`, `gyroscope`, `magnet`. Чтение буфера обмена требует разблокированного телефона и
 либо Axiko на его экране, либо права показа поверх других приложений: Android показывает буфер
 только приложению на переднем плане, поэтому невидимая активность на мгновение берёт фокус.
+
+Кадры `screen.cast` — не RPC: сервер хаба отвечает на `GET /__axiko/screen` потоком
+`multipart/x-mixed-replace`, один JPEG за другим, пока браузер читает. Картинку даёт системный
+захват экрана, когда владелец его разрешил (`source: 'projection'`), иначе — собственные снимки
+службы экрана, несколько в секунду (`'shots'`); без обоих ответ сразу заканчивается. Кадры
+готовятся, только пока кто-то читает; разрешённый захват держится `hold` минут без читателя.
+`screen.stroke` принимает настоящие точки экрана `screen.width × height` и время от начала
+касания: точка на месте — нажатие или долгое нажатие, а след проигрывается кусками по времени,
+поэтому пауза перед перетаскиванием и скорость броска сохраняются.
 
 Разовая функция снимается до вызова и может назначить следующую. Выполненный срок запоминается:
 повторная регистрация того же ключа и срока не запускает действие заново. В `job.list` его нет;

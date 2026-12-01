@@ -1,0 +1,208 @@
+/* The phone's screen in a browser: the picture, what is said over it, and the phone's keys under it. */
+
+.cast-page {
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: 20px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cast-rate {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#smooth[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---- the picture ---- */
+
+.cast-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  outline: none;
+}
+
+.cast-stage:focus-within {
+  border-color: var(--accent);
+}
+
+/* What is typed on the computer lands here unseen and goes on to the phone. */
+.cast-sink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+
+.cast-view {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cast-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 12px;
+  background: #000;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.cast-stage.controlled .cast-picture {
+  cursor: pointer;
+}
+
+.cast-touch {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.cast-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+
+.cast-state.over {
+  background: rgba(0, 0, 0, 0.72);
+  color: #EDEDED;
+}
+
+.cast-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.cast-state p {
+  max-width: 420px;
+  color: var(--ink-2);
+}
+
+.cast-state .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ---- the phone's keys ---- */
+
+.cast-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.cast-bar[hidden] {
+  display: none;
+}
+
+.cast-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cast-type {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  gap: 8px;
+}
+
+.cast-type .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cast-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.cast-bar.view-only .cast-keys,
+.cast-bar.view-only .cast-type,
+.cast-bar.view-only .cast-control {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .cast-page {
+    padding: 12px 10px 10px;
+  }
+
+  .cast-rate {
+    display: none;
+  }
+
+  #smooth span + span {
+    display: none;
+  }
+
+  .cast-keys {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .cast-keys .btn {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .cast-keys .btn span + span {
+    display: none;
+  }
+}
+
+/* ---- settings of the cast ---- */
+
+.cast-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}

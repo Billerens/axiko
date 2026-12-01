@@ -133,6 +133,7 @@ least one API is connected; agents reached over the LAN are not offered them.
 | `app.visible` | Pages and the engine receive `{on}` when Axiko becomes visible/hidden. WebViews and their timers are paused while the app is unseen. |
 | `dnd` | `dnd.get` returns `{filter: 'all'\|'priority'\|'alarms'\|'none',access}`; `dnd.set(filter)` returns `true` or fails; `dnd.request` opens the access settings. |
 | `notice.actions` | Notifications carry `actions: [{title,reply}]`, the notification's own buttons in their order. `notices.act(key,index)` presses one without a text field and returns whether its intent was sent; `notices.icon(package)` returns the app's icon as a PNG data URL or `null`. |
+| `screen.cast` | The phone's screen for a browser of the hub. `screen.cast.status` returns `{source: 'projection'\|'shots'\|null, projection: 'on'\|'asking'\|'off', control, shut, viewers, fps, screen: {width,height,on,locked}, frame: {width,height}?, settings: {size,quality,fps,hold,awake}}`; pages receive the same as the `screen.cast` event. `screen.cast.ask` asks the owner on the phone for the system's screen capture, `screen.cast.stop` ends it, `screen.cast.open` asks to see the screen again after the owner stopped it on the phone, `screen.cast.setup(values)` changes the settings. The same feature adds `screen.stroke([[x,y,ms],…])`, `screen.input(text)`, `screen.key(name)` (`enter`, `backspace`, `delete`, `left`, `right`, `start`, `end`) and `screen.wake`. |
 | `phone` | `phone.status` returns `{time,battery,network,storage,memory,sound,screen,device,torch,ringing,notices}`. `phone.volume(stream,value)` takes `media`, `ring`, `notification`, `alarm` or `call` and returns `sound`; `phone.torch(on)` returns `{has,on}`; `phone.ring(on,seconds?)` rings on the alarm stream at full volume until stopped, by the phone's notification or by the time (60 s, at most 600); `phone.send(text)` posts a text or a link (`http`, `https`, `tel`, `mailto`, `geo`) as a notification with "open" and "copy" and returns `{link}`; `phone.clip.set(text)` and `phone.clip.get` → `{text}`. |
 
 `phone.watch({seconds,sensors})` is how a page looks at the phone: it returns the status with
@@ -145,6 +146,15 @@ listeners are released. Sensor ids: `light`, `pressure`, `proximity`, `temperatu
 the clipboard needs an unlocked phone and either Axiko on its screen or the right to draw over
 other apps: Android shows the clipboard only to the app in front, so an unseen activity takes the
 focus for an instant.
+
+The frames of `screen.cast` are not an RPC: the hub's server answers `GET /__axiko/screen` with
+`multipart/x-mixed-replace`, one JPEG after another, for as long as the browser reads. The picture
+comes from the system's screen capture when the owner allowed it (`source: 'projection'`), and
+otherwise from the screen service's own pictures, a few a second (`'shots'`); with neither, the
+answer ends at once. Frames are made only while somebody reads; an allowed capture is kept for
+`hold` minutes without a reader. `screen.stroke` takes real pixels of `screen.width × height` and
+times from the start of the touch: a point that stays is a tap or a long press, and a trace is
+played back in pieces of time, so a pause before a drag and the speed of a fling survive.
 
 The one-shot callback is removed before invocation, so it can schedule its successor. A fired
 deadline is remembered: registering the same key and deadline again does not execute it twice.

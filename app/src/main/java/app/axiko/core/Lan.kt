@@ -35,6 +35,7 @@ object Lan {
     private const val COOKIE = "axiko"
     private const val FACTORY_COOKIE = "axiko_factory"
     private const val AUDIO_PATH = "/__axiko/audio"
+    private const val SCREEN_PATH = "/__axiko/screen"
     private const val SIGNIN_PATH = "/__axiko/signin"
     private const val SIGNOUT_PATH = "/__axiko/signout"
     private const val PAIR_PATH = "/__axiko/pair"
@@ -533,6 +534,11 @@ object Lan {
 
             when {
                 request.path == AUDIO_PATH -> serveAudio(out, request)
+                // The phone's screen, frame after frame, for as long as the browser looks (see Cast).
+                request.path == SCREEN_PATH && request.method == "GET" -> {
+                    socket.soTimeout = 0
+                    app.axiko.sense.Cast.stream(out)
+                }
                 request.path == "/__axiko/events" -> {
                     out.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n".toByteArray())
                     out.flush()

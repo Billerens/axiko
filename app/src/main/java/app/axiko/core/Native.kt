@@ -63,7 +63,7 @@ object Native {
         "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
         "models.specialized", "widget.faces", "widget.live", "widget.zones", "widget.pin", "widget.notes", "artifacts.live", "share.in", "outside.calls", "emit.scripts",
         "artifacts", "location", "places", "ble", "nfc", "calendar", "triggers.battery", "triggers.bluetooth",
-        "phone", "notice.actions",
+        "phone", "notice.actions", "screen.cast",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -339,6 +339,18 @@ object Native {
             args.getDouble(3).toFloat(), args.optLong(4, 300),
         )
         "screen.global" -> Screen.global(args.getString(0))
+        // ([[x, y, ms from the start], …]) — a touch traced elsewhere, played back with its pauses and speed.
+        "screen.stroke" -> Screen.stroke(args.getJSONArray(0))
+        // Typing into the focused field at its caret; (name) — enter, backspace, delete, left, right, start, end.
+        "screen.input" -> Screen.input(args.getString(0))
+        "screen.key" -> Screen.key(args.getString(0))
+        "screen.wake" -> app.axiko.sense.Cast.wake()
+        // The screen for a browser of the hub: its state, the owner's settings, asking for the smooth capture.
+        "screen.cast.status" -> app.axiko.sense.Cast.status()
+        "screen.cast.setup" -> app.axiko.sense.Cast.setup(args.optJSONObject(0) ?: JSONObject())
+        "screen.cast.ask" -> app.axiko.sense.Cast.ask()
+        "screen.cast.stop" -> app.axiko.sense.Cast.stop()
+        "screen.cast.open" -> app.axiko.sense.Cast.open()
         "screen.openApp" -> Screen.openApp(args.getString(0))
         // Notifications of all apps (needs notification access).
         "notices.recent" -> Notices.recent(args.optInt(0, 30))

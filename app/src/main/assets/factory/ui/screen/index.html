@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Экран</title>
+<link rel="stylesheet" href="/ui/kit/kit.css">
+<link rel="stylesheet" href="/ui/screen/screen.css">
+<body>
+<main class="cast-page">
+  <header class="topbar">
+    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1>Экран</h1>
+    <span class="cast-rate" id="rate"></span>
+    <button class="btn small" id="smooth" aria-pressed="false" hidden><span data-icon="bolt"></span><span id="smooth-label">Плавная картинка</span></button>
+    <button class="icon-btn" id="full" aria-label="На весь экран" title="На весь экран" data-icon="expand"></button>
+    <button class="icon-btn" id="options" aria-label="Настройки показа" title="Настройки показа" data-icon="settings"></button>
+  </header>
+  <section class="cast-stage" id="stage" aria-label="Экран телефона">
+    <textarea class="cast-sink" id="sink" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Клавиатура телефона"></textarea>
+    <div class="cast-view" id="view"></div>
+    <div class="cast-touch" id="touch" hidden></div>
+    <div class="cast-state" id="state" role="status" hidden></div>
+  </section>
+  <footer class="cast-bar" id="bar" hidden>
+    <div class="cast-keys" id="keys">
+      <button class="btn small" data-global="back"><span data-icon="back"></span><span>Назад</span></button>
+      <button class="btn small" data-global="home"><span data-icon="home"></span><span>Домой</span></button>
+      <button class="btn small" data-global="recents"><span data-icon="square"></span><span>Недавние</span></button>
+      <button class="btn small" data-global="notifications"><span data-icon="shade"></span><span>Шторка</span></button>
+      <button class="btn small" id="power"><span data-icon="power"></span><span id="power-label">Заблокировать</span></button>
+    </div>
+    <form class="cast-type" id="type">
+      <input class="input" id="text" type="text" autocomplete="off" placeholder="Текст для телефона" aria-label="Текст для телефона">
+      <button class="btn small primary" type="submit" aria-label="Ввести текст" title="Ввести текст" data-icon="send"></button>
+    </form>
+    <label class="cast-control" id="control-row"><span>Управление</span><input type="checkbox" class="switch" id="control"></label>
+    <button class="btn small" id="allow" hidden><span data-icon="touch"></span><span>Включить управление</span></button>
+  </footer>
+</main>
+<script src="/ui/kit/kit.js"></script>
+<script src="/ui/screen/screen.js"></script>
+</body>
+</html>

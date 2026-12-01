@@ -33,7 +33,10 @@
   let routeApplied = false;
   const subscribers = new Set();
   // Screens the hub offers by itself: the phone as it is seen from a computer.
-  const HUB_SCREENS = [{ title: 'Телефон', icon: 'phone', open: 'ui/phone/index.html' }];
+  const HUB_SCREENS = [
+    { title: 'Телефон', icon: 'phone', open: 'ui/phone/index.html' },
+    { title: 'Экран', icon: 'cast', open: 'ui/screen/index.html' }
+  ];
 
   function fanout(event) {
     [...subscribers].forEach(callback => {

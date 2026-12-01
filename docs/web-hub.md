@@ -86,6 +86,22 @@ apps left out of the feed are one setting on the phone (`phone.panel`), the same
 The computer's own clipboard needs a secure page, which the hub is not yet: a text from the phone
 lands in the field, and is copied where the browser allows it.
 
+## The phone's screen
+
+`ui/screen/` shows the phone's screen and acts on it; like the panel, it is a section of the hub
+only. The picture is an `<img>` reading `/__axiko/screen` (see `screen.cast` in
+[native contracts](native-contracts.md)). With the screen service on, the picture needs no asking
+and comes a few times a second; "Smooth picture" asks the owner on the phone for the system's
+capture, and that question can be answered through the slow picture. Without the service the
+capture is the only source, and the section shows the screen without acting on it.
+
+A click is a tap, a held button a long press, a drag is played back as it was traced, the wheel
+scrolls, the right button is "back"; the keyboard types into the field in focus on the phone.
+The page stops reading the stream when it is out of sight. While a browser sees the screen, a
+notification on the phone says so; its "stop" shuts the screen until a browser asks again.
+Android asks about the capture every time it starts, shows protected windows (banking apps,
+passwords) as black, and may end the capture when the phone is locked.
+
 ## Transport and embedded pages
 
 One `AxikoTransport` serves the hub and its frames. Nested widgets find `axikoDesk` through

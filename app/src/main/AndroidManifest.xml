@@ -315,6 +315,20 @@
             android:exported="false" />
         <!-- The phone's panel in the browser: the buttons of its two notifications, and the screen
              nobody sees that reads the clipboard (Android shows it only to the app in front). -->
+        <!-- The screen for a browser of the hub: the capture's service, the system's question, "stop". -->
+        <service
+            android:name=".sense.Cast$Holder"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <activity
+            android:name=".sense.Cast$Ask"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver
+            android:name=".sense.Cast$Receiver"
+            android:exported="false" />
         <receiver
             android:name=".sense.Phone$Receiver"
             android:exported="false" />
