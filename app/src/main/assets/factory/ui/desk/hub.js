@@ -817,10 +817,66 @@
     else if (event.type === 'user' || event.type === 'thought') show('thinking');
   }
 
+  // ---- the phone's notifications shown by the computer --------------------------------------------
+  // Turned on per browser in the phone's panel; the key is shared with it (see ui/phone/phone.js).
+  const NOTICES_HERE = 'axiko.notices.here';
+  const noticeApps = { at: 0, muted: [], icons: new Map() };
+
+  function unwrap(value) {
+    for (let i = 0; i < 3 && typeof value === 'string'; i++) {
+      // A string that is not JSON is the value itself (an icon's data address).
+      try { value = JSON.parse(value); } catch (error) { return value; }
+    }
+    return value;
+  }
+
+  // The apps the owner hid in the panel's feed are not shown here either.
+  async function mutedApps() {
+    if (Date.now() - noticeApps.at > 60000) {
+      noticeApps.at = Date.now();
+      try {
+        const prefs = unwrap(await T.rpc({ op: 'native', method: 'pref.get', args: JSON.stringify(['phone.panel']) }));
+        noticeApps.muted = prefs && Array.isArray(prefs.muted) ? prefs.muted : [];
+      } catch (error) { /* the last list stays */ }
+    }
+    return noticeApps.muted;
+  }
+
+  function appIcon(packageName) {
+    if (!noticeApps.icons.has(packageName)) {
+      noticeApps.icons.set(packageName, T.rpc({ op: 'native', method: 'notices.icon', args: JSON.stringify([packageName]) })
+        .then(unwrap).catch(() => null));
+    }
+    return noticeApps.icons.get(packageName);
+  }
+
+  async function showNotice(item) {
+    if (!item || !item.key || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (localStorage.getItem(NOTICES_HERE) !== 'on') return;
+    // While the owner looks at the hub, its own feed is enough.
+    if (!document.hidden && document.hasFocus()) return;
+    if ((await mutedApps()).includes(item.package)) return;
+    const icon = await appIcon(item.package);
+    try {
+      const shown = new Notification(item.title || item.app || 'Axiko', {
+        body: item.title ? item.text : '',
+        // Every tab of the hub hears the same event: one tag keeps one notification.
+        tag: 'axiko-' + item.key,
+        icon: typeof icon === 'string' ? icon : undefined
+      });
+      shown.onclick = () => {
+        window.focus();
+        openScreen('ui/phone/index.html');
+        shown.close();
+      };
+    } catch (error) { /* a browser that shows notifications only from a service worker */ }
+  }
+
   T.onStatus(onStatus);
   T.subscribe(event => {
     if (!event || !event.event) return;
     fanout(event);
+    if (event.event === 'notice') showNotice(event.data);
     if (['nav', 'modules', 'workspace.changed', 'desk.reconnected'].includes(event.event)) scheduleRefresh();
     if (event.event === 'tasks') refreshDataSource('tasks');
     if (event.event === 'agent' && event.data?.type === 'changes') scheduleRefresh();

@@ -2343,5 +2343,20 @@
   "Выпустить": "Issue",
   "Сертификат выпущен заново": "A new certificate is issued",
   "Выпустить новый сертификат": "Issue a new certificate",
-  "Защищённое соединение — off, on или only": "The secure connection is off, on or only"
+  "Защищённое соединение — off, on или only": "The secure connection is off, on or only",
+  "Откройте хаб по https": "Open the hub by https",
+  "Уведомления запрещены в настройках браузера": "Notifications are blocked in the browser’s settings",
+  "Когда хаб не на виду": "When the hub is out of sight",
+  "Показывать на этом компьютере": "Show on this computer",
+  "Из буфера компьютера": "From the computer’s clipboard",
+  "Браузер не дал прочитать буфер обмена": "The browser did not let the clipboard be read",
+  "Буфер компьютера пуст": "The computer’s clipboard is empty",
+  "У компьютера нет микрофона": "The computer has no microphone",
+  "Браузер не дал доступа к микрофону": "The browser gave no access to the microphone",
+  "Телефон не распознал речь": "The phone did not recognize the speech",
+  "Для распознавания нужен запрос POST": "Recognition needs a POST request",
+  "Для распознавания нужен звук 16 кГц": "Recognition needs sound at 16 kHz",
+  "Запись длиннее минуты": "The recording is longer than a minute",
+  "Нечего распознавать": "Nothing to recognize",
+  "Телефон уже распознаёт речь. Попробуйте ещё раз чуть позже.": "The phone is already recognizing speech. Try again a little later."
 }

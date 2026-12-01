@@ -27,6 +27,7 @@ class NoticeService : NotificationListenerService() {
         val item = Notices.describe(notification) ?: return
         Notices.remember(item, notification.notification.contentIntent)
         Notices.changed()
+        Notices.announce(item)
         // Scripts may react at once: on('notification', ...). Every update of a notification comes again.
         Engine.fire("notification", item)
     }
@@ -77,6 +78,27 @@ object Notices {
             telling = false
             app.axiko.core.Pages.broadcast("notices", "{}")
         }, 400)
+    }
+
+    /** What browsers were last told of each notification: an update that changes nothing is not told again. */
+    private val told = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > KEEP
+    }
+
+    /**
+     * A notification that is new or says something new, for the browsers of the hub: they may show
+     * it on the computer (the `notice` event). Ongoing ones — a download, music — are not told.
+     */
+    fun announce(item: JSONObject) {
+        if (item.optBoolean("ongoing") || !app.axiko.core.Lan.serving) return
+        val key = item.optString("key")
+        val said = (item.optString("title") + "\n" + item.optString("text")).hashCode()
+        synchronized(told) { if (told.put(key, said) == said) return }
+        app.axiko.core.Pages.broadcast(
+            "notice",
+            JSONObject().put("key", key).put("package", item.optString("package")).put("app", item.optString("app"))
+                .put("title", item.optString("title")).put("text", item.optString("text")).toString(),
+        )
     }
 
     /** Whether the notification is worth telling about: not the app's own, not a group's summary. */

@@ -61,6 +61,21 @@ until}`; with `only`, `addresses` are the HTTPS ones. A page opened by HTTPS fro
 certificate is a secure context: the browser gives it the microphone, the clipboard and
 notifications.
 
+What the hub does with them:
+
+- **Notifications.** A notification that is new on the phone, or says something new, reaches the
+  browsers as the `notice` event `{key, package, app, title, text}`; ongoing ones are not sent.
+  The phone's panel has a switch, kept in the browser, to show them as the computer's own while
+  the hub is out of sight. The apps hidden in the panel's feed are left out, one tag per
+  notification keeps one copy across tabs, and a click opens the panel.
+- **Clipboard.** The panel's "from the phone's clipboard" writes straight into the computer's,
+  and "from the computer's clipboard" reads it and puts it into the phone's.
+- **Voice.** The chat's microphone records on the computer until a pause after the speech, a
+  second tap or 45 seconds, and `POST /__axiko/listen` (`audio/L16; rate=16000`, one channel, up
+  to a minute) answers `{text}` from the phone's own recognizer. A plain-HTTP page that is not on
+  `localhost` still uses the phone's microphone. Pages of modules may post there too; their
+  frame allows the microphone.
+
 ## Editable files and recovery
 
 The single factory source lives in `app/src/main/assets/factory/ui/desk/`:

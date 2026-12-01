@@ -102,6 +102,31 @@
   function button(icon, text, run, kind) {
     return h('button', { class: 'btn small ' + (kind || ''), onclick: run }, ui.icon(icon), h('span', {}, text));
   }
+  // The phone's notifications shown by this computer: a choice of this browser, kept in it.
+  const NOTICES_HERE = 'axiko.notices.here';
+
+  function hereRow() {
+    const able = 'Notification' in window && window.isSecureContext;
+    const now = able && Notification.permission === 'granted' && localStorage.getItem(NOTICES_HERE) === 'on';
+    const value = h('div', { class: 'value' });
+    const toggle = h('input', { type: 'checkbox', class: 'switch', checked: now, disabled: !able });
+    const say = () => {
+      value.textContent = ui.t(!able ? 'Откройте хаб по https' :
+        Notification.permission === 'denied' ? 'Уведомления запрещены в настройках браузера' : 'Когда хаб не на виду');
+    };
+    toggle.onchange = async () => {
+      if (toggle.checked && Notification.permission !== 'granted') {
+        let answer = 'denied';
+        try { answer = await Notification.requestPermission(); } catch (error) { answer = 'denied'; }
+        if (answer !== 'granted') toggle.checked = false;
+      }
+      try { localStorage.setItem(NOTICES_HERE, toggle.checked ? 'on' : 'off'); } catch (error) { toggle.checked = false; }
+      say();
+    };
+    say();
+    return h('label', {}, h('span', { class: 'grow' }, 'Показывать на этом компьютере', value), toggle);
+  }
+
   function switchRow(title, on, change) {
     return h('label', {}, h('span', { class: 'grow' }, title),
       h('input', { type: 'checkbox', class: 'switch', checked: !!on, onchange: event => change(event.target.checked) }));
@@ -249,11 +274,30 @@
           const clip = await axiko.native('phone.clip.get');
           if (!clip.text) { ui.toast('Буфер телефона пуст'); return; }
           area.value = clip.text;
-          area.focus();
-          area.select();
           let copied = false;
-          try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
+          if (navigator.clipboard && window.isSecureContext) {
+            try { await navigator.clipboard.writeText(clip.text); copied = true; } catch (error) { copied = false; }
+          }
+          if (!copied) {
+            area.focus();
+            area.select();
+            try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
+          }
           ui.toast(copied ? 'Скопировано из буфера телефона' : 'Текст из буфера телефона в поле');
+        } catch (error) { report(error); }
+      }),
+      // A secure page may read the computer's clipboard: what was copied there goes to the phone's.
+      navigator.clipboard && navigator.clipboard.readText && window.isSecureContext && button('clip', 'Из буфера компьютера', async () => {
+        let value = '';
+        try { value = await navigator.clipboard.readText(); } catch (error) {
+          ui.toast('Браузер не дал прочитать буфер обмена');
+          return;
+        }
+        if (!value) { ui.toast('Буфер компьютера пуст'); return; }
+        area.value = value;
+        try {
+          await axiko.native('phone.clip.set', value);
+          ui.toast('Скопировано в буфер телефона');
         } catch (error) { report(error); }
       })));
   }
@@ -578,7 +622,7 @@
           prefs.ongoing = on;
           savePrefs();
           renderFeed();
-        })),
+        }), hereRow()),
         mutedTitle, muted),
       h('div', { class: 'section' }, h('h3', {}, 'Поиск телефона'),
         h('label', { class: 'field' }, h('span', {}, 'Звонить при поиске'), ring)),

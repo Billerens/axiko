@@ -52,6 +52,13 @@ object Lan {
     private const val SIGNOUT_PATH = "/__axiko/signout"
     private const val PAIR_PATH = "/__axiko/pair"
     private const val AUDIO_BODY_LIMIT = 32 * 1024
+
+    /** Speech recorded in a browser, for the phone to recognize: 16-bit samples, 16 kHz, one channel. */
+    private const val LISTEN_PATH = "/__axiko/listen"
+    private const val LISTEN_RATE = 16_000
+    private const val LISTEN_SECONDS = 60
+    private const val LISTEN_BODY_LIMIT = LISTEN_RATE * 2 * LISTEN_SECONDS
+    private val listenRequests = Semaphore(1)
     private val workers = Executors.newCachedThreadPool { task -> Thread(task, "axiko-lan").apply { isDaemon = true } }
     private val streams = EventStreams { workers.execute(it) }
     private val audioRequests = Semaphore(2)
@@ -71,6 +78,9 @@ object Lan {
     private var server: ServerSocket? = null
 
     val wanted: Boolean get() = App.prefs.getString("lan.on", "off") == "on"
+
+    /** Whether browsers can reach the phone now. */
+    val serving: Boolean get() = server != null
     val port: Int get() = App.prefs.getString("lan.port", null)?.toIntOrNull() ?: 8765
 
     /** The phone's name on the network, without ".local". */
@@ -285,7 +295,12 @@ object Lan {
         val target = first[1]
         val path = URLDecoder.decode(target.substringBefore('?'), "UTF-8")
         val length = headers["content-length"]?.toIntOrNull() ?: 0
-        val bodyTooLarge = path == AUDIO_PATH && length > AUDIO_BODY_LIMIT
+        val limit = when (path) {
+            AUDIO_PATH -> AUDIO_BODY_LIMIT
+            LISTEN_PATH -> LISTEN_BODY_LIMIT
+            else -> null
+        }
+        val bodyTooLarge = limit != null && length > limit
         if (length < 0 || !bodyTooLarge && length > 64 * 1024 * 1024) return null
         val body = ByteArray(if (bodyTooLarge) 0 else length)
         var got = 0
@@ -350,6 +365,47 @@ object Lan {
             send(out, "200 OK", audio.type, audio.bytes, "X-Content-Type-Options: nosniff\r\n")
         } finally {
             audioRequests.release()
+        }
+    }
+
+    /** Speech from the computer's microphone, recognized on the phone: `{text}`. */
+    private fun serveListen(out: OutputStream, request: Request) {
+        if (request.method != "POST") {
+            audioError(out, "405 Method Not Allowed", "Для распознавания нужен запрос POST", "Allow: POST\r\n")
+            return
+        }
+        val type = request.headers["content-type"].orEmpty().lowercase()
+        if (type.substringBefore(';').trim() != "audio/l16" || !type.replace(" ", "").contains("rate=$LISTEN_RATE")) {
+            audioError(out, "415 Unsupported Media Type", "Для распознавания нужен звук 16 кГц")
+            return
+        }
+        if (request.bodyTooLarge) {
+            audioError(out, "413 Content Too Large", "Запись длиннее минуты")
+            return
+        }
+        if (request.body.size < LISTEN_RATE / 5) {
+            audioError(out, "400 Bad Request", "Нечего распознавать")
+            return
+        }
+        if (!listenRequests.tryAcquire()) {
+            audioError(out, "429 Too Many Requests", "Телефон уже распознаёт речь. Попробуйте ещё раз чуть позже.")
+            return
+        }
+        try {
+            val body = request.body
+            val samples = FloatArray(body.size / 2) { i ->
+                ((body[2 * i].toInt() and 0xff) or (body[2 * i + 1].toInt() shl 8)).toShort() / 32768f
+            }
+            val text = try {
+                app.axiko.voice.Stt.transcribe(samples)
+            } catch (error: Exception) {
+                // The shell's own words, without the class name before them.
+                audioError(out, "503 Service Unavailable", (error.message ?: Engine.describe(error)).take(1_000))
+                return
+            }
+            json(out, "200 OK", JSONObject().put("text", text.trim()))
+        } finally {
+            listenRequests.release()
         }
     }
 
@@ -480,7 +536,7 @@ object Lan {
             return
         }
         when {
-            request.path == AUDIO_PATH -> audioError(out, "401 Unauthorized", "Нужно войти снова.")
+            request.path == AUDIO_PATH || request.path == LISTEN_PATH -> audioError(out, "401 Unauthorized", "Нужно войти снова.")
             request.path == PAIR_PATH && request.method == "POST" && request.query.containsKey("id") -> {
                 // The browser gave up waiting.
                 access.cancel(request.query["id"].orEmpty())
@@ -603,6 +659,10 @@ object Lan {
 
             when {
                 request.path == AUDIO_PATH -> serveAudio(out, request)
+                request.path == LISTEN_PATH -> {
+                    socket.soTimeout = 0
+                    serveListen(out, request)
+                }
                 // The phone's screen, frame after frame, for as long as the browser looks (see Cast).
                 request.path == SCREEN_PATH && request.method == "GET" -> {
                     socket.soTimeout = 0

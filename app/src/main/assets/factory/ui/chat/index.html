@@ -1057,6 +1057,8 @@
   let dictation = null;
   const browserVoice = axiko.platform === 'web'
     ? 'web-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) : null;
+  // In a browser on a secure page the computer's own microphone hears the owner; the phone recognizes.
+  const hereMic = axiko.platform === 'web' && window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   let speaking = false;
   let retry = {};
   let retryRevision = 0;
@@ -2885,7 +2887,8 @@
     // The old recording belongs to the conversation it started in.
     if (dictation && !dictation.cancelled) {
       dictation.cancelled = true;
-      axiko.native('speech.stopListening').catch(() => {});
+      if (dictation.abort) dictation.abort();
+      else axiko.native('speech.stopListening').catch(() => {});
     }
   }
 
@@ -2896,7 +2899,11 @@
 
   async function listen() {
     if (dialog) { axiko.native('live.stop'); return; }
-    if (dictation) { axiko.native('speech.stopListening'); return; }
+    if (dictation) {
+      if (dictation.stop) dictation.stop();
+      else axiko.native('speech.stopListening');
+      return;
+    }
     const request = { id: 'chat-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2), agent: agentId, thread: threadId };
     dictation = request;
     mic.classList.add('live');
@@ -2904,7 +2911,7 @@
     const face = log.querySelector('.blank .mascot');
     if (face) ui.mascot.pose(face, 'listening');
     try {
-      const text = await axiko.native('speech.listen', 45, { id: request.id });
+      const text = hereMic ? await hear(request) : await axiko.native('speech.listen', 45, { id: request.id });
       if (!currentDictation(request)) return;
       showSpeechPreview('');
       if (!text) { ui.toast('Ничего не расслышал'); return; }
@@ -2925,6 +2932,105 @@
       mic.classList.remove('live', 'wait');
       mic.style.removeProperty('--level');
     }
+  }
+
+  // ---- the computer's microphone ----
+  // Recorded here until a pause after the speech, a tap on the microphone or 45 seconds; the
+  // phone's own recognizer makes the text of it (POST /__axiko/listen, 16-bit samples at 16 kHz).
+  const HEAR = { rate: 16000, longest: 45000, pause: 1300, wait: 8000 };
+  const HEAR_WORKLET = 'registerProcessor("axiko-hear", class extends AudioWorkletProcessor {' +
+    'constructor() { super(); this.buffer = new Float32Array(2048); this.filled = 0; }' +
+    'process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) { let at = 0;' +
+    'while (at < input.length) { const take = Math.min(input.length - at, this.buffer.length - this.filled);' +
+    'this.buffer.set(input.subarray(at, at + take), this.filled); this.filled += take; at += take;' +
+    'if (this.filled === this.buffer.length) { this.port.postMessage(this.buffer.slice()); this.filled = 0; } } }' +
+    'return true; } });';
+
+  function toSixteen(chunks, rate) {
+    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const step = Math.max(1, rate / HEAR.rate);
+    const out = new Int16Array(Math.ceil(total / step));
+    let index = 0, seen = 0, sum = 0, count = 0, next = step;
+    for (const chunk of chunks) {
+      for (let i = 0; i < chunk.length; i++) {
+        sum += chunk[i];
+        count++;
+        seen++;
+        if (seen >= next) {
+          out[index++] = Math.max(-32768, Math.min(32767, Math.round(sum / count * 32767)));
+          sum = 0;
+          count = 0;
+          next += step;
+        }
+      }
+    }
+    return out.subarray(0, index);
+  }
+
+  async function hear(request) {
+    stopBrowserSpeech();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (error) {
+      throw new Error(ui.t(error && error.name === 'NotFoundError' ? 'У компьютера нет микрофона' : 'Браузер не дал доступа к микрофону'));
+    }
+    const context = new AudioContext();
+    const chunks = [];
+    const began = performance.now();
+    // Pauses are counted in the sound's own time, the longest recording in the clock's.
+    let floor = 0.004, spoke = false, heardAt = 0, length = 0, finish = null;
+    const done = new Promise(resolve => { finish = resolve; });
+    request.stop = () => finish();
+    request.abort = () => { request.cancelled = true; finish(); };
+    const take = samples => {
+      chunks.push(samples);
+      length += samples.length;
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+      const level = Math.sqrt(sum / samples.length);
+      const now = length / context.sampleRate * 1000;
+      if (level > Math.max(0.015, floor * 3)) {
+        spoke = true;
+        heardAt = now;
+      } else floor = floor * 0.9 + level * 0.1;
+      mic.style.setProperty('--level', Math.min(1, level * 6));
+      if ((spoke && now - heardAt > HEAR.pause) || (!spoke && now > HEAR.wait) || performance.now() - began > HEAR.longest) finish();
+    };
+    const source = context.createMediaStreamSource(stream);
+    let node;
+    try {
+      const url = URL.createObjectURL(new Blob([HEAR_WORKLET], { type: 'text/javascript' }));
+      try { await context.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+      node = new AudioWorkletNode(context, 'axiko-hear');
+      node.port.onmessage = event => take(event.data);
+    } catch (error) {
+      node = context.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = event => take(new Float32Array(event.inputBuffer.getChannelData(0)));
+    }
+    source.connect(node);
+    // Silent: the node only listens, but a node out of the graph is not run by every browser.
+    node.connect(context.destination);
+    try {
+      await done;
+    } finally {
+      stream.getTracks().forEach(track => track.stop());
+      try { source.disconnect(); node.disconnect(); } catch (error) { /* already apart */ }
+      context.close().catch(() => {});
+      mic.style.removeProperty('--level');
+    }
+    if (request.cancelled || !spoke) return '';
+    mic.classList.remove('live');
+    mic.classList.add('wait');
+    const answer = await fetch('/__axiko/listen', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'audio/L16; rate=16000' },
+      body: toSixteen(chunks, context.sampleRate)
+    });
+    const body = await answer.json().catch(() => ({}));
+    if (!answer.ok) throw new Error(body.error || ui.t('Телефон не распознал речь'));
+    return body.text || '';
   }
 
   axiko.on('speech.partial', event => {
