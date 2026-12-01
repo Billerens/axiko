@@ -132,6 +132,19 @@ least one API is connected; agents reached over the LAN are not offered them.
 | `vibrate.pattern` | `axiko.vibrate([pause,duration,pause,...])` plays a non-repeating pattern. A number still means one vibration in milliseconds. |
 | `app.visible` | Pages and the engine receive `{on}` when Axiko becomes visible/hidden. WebViews and their timers are paused while the app is unseen. |
 | `dnd` | `dnd.get` returns `{filter: 'all'\|'priority'\|'alarms'\|'none',access}`; `dnd.set(filter)` returns `true` or fails; `dnd.request` opens the access settings. |
+| `notice.actions` | Notifications carry `actions: [{title,reply}]`, the notification's own buttons in their order. `notices.act(key,index)` presses one without a text field and returns whether its intent was sent; `notices.icon(package)` returns the app's icon as a PNG data URL or `null`. |
+| `phone` | `phone.status` returns `{time,battery,network,storage,memory,sound,screen,device,torch,ringing,notices}`. `phone.volume(stream,value)` takes `media`, `ring`, `notification`, `alarm` or `call` and returns `sound`; `phone.torch(on)` returns `{has,on}`; `phone.ring(on,seconds?)` rings on the alarm stream at full volume until stopped, by the phone's notification or by the time (60 s, at most 600); `phone.send(text)` posts a text or a link (`http`, `https`, `tel`, `mailto`, `geo`) as a notification with "open" and "copy" and returns `{link}`; `phone.clip.set(text)` and `phone.clip.get` → `{text}`. |
+
+`phone.watch({seconds,sensors})` is how a page looks at the phone: it returns the status with
+`sensors: [{id,name,locked?}]` (what the phone has; `locked` needs a permission) and
+`values: {id: [numbers]}`, and for `seconds` (5–120, 20 by default) pages receive `phone` (the
+status, on a change and every 10 s), `phone.sensors` (the readings, once a second) and `notices`
+(the shade changed). A page asks again while it is in sight; when nobody asks, receivers and sensor
+listeners are released. Sensor ids: `light`, `pressure`, `proximity`, `temperature`, `humidity`,
+`hinge`, `steps`, `compass` (degrees from north), `accelerometer`, `gyroscope`, `magnet`. Reading
+the clipboard needs an unlocked phone and either Axiko on its screen or the right to draw over
+other apps: Android shows the clipboard only to the app in front, so an unseen activity takes the
+focus for an instant.
 
 The one-shot callback is removed before invocation, so it can schedule its successor. A fired
 deadline is remembered: registering the same key and deadline again does not execute it twice.

@@ -32,6 +32,8 @@
   let noticeKind = '';
   let routeApplied = false;
   const subscribers = new Set();
+  // Screens the hub offers by itself: the phone as it is seen from a computer.
+  const HUB_SCREENS = [{ title: 'Телефон', icon: 'phone', open: 'ui/phone/index.html' }];
 
   function fanout(event) {
     [...subscribers].forEach(callback => {
@@ -79,7 +81,7 @@
   function plainPath(path) { return String(path || '').replace(/^~[a-z0-9]+\//, '').split(/[?#]/)[0]; }
   function titleOf(path) {
     const plain = plainPath(path);
-    const nav = state.nav.find(item => plainPath(item.open) === plain);
+    const nav = state.nav.concat(HUB_SCREENS).find(item => plainPath(item.open) === plain);
     if (nav) return nav.title;
     const module = state.modules.find(item => plainPath(item.entry) === plain || plain.startsWith('modules/' + item.id + '/'));
     if (module) return module.title;
@@ -88,7 +90,7 @@
   function iconOf(path) {
     const plain = plainPath(path);
     return state.modules.find(item => plain.startsWith('modules/' + item.id + '/')) ||
-      state.nav.find(item => plainPath(item.open) === plain) || { icon: 'file' };
+      state.nav.concat(HUB_SCREENS).find(item => plainPath(item.open) === plain) || { icon: 'file' };
   }
   function mark(item) {
     try { return ui.mark(item || { icon: 'box' }); } catch (error) { return ui.icon('box'); }
@@ -426,6 +428,9 @@
     if (!items.some(item => plainPath(item.open) === 'ui/store/index.html')) {
       items.splice(2, 0, { title: 'Магазин', icon: 'box', open: 'ui/store/index.html' });
     }
+    HUB_SCREENS.forEach((screen, index) => {
+      if (!items.some(item => plainPath(item.open) === screen.open)) items.splice(3 + index, 0, screen);
+    });
     items.forEach(item => {
       let route;
       try { route = validPath(item.open); } catch (error) { return; }
@@ -626,7 +631,8 @@
       { title: 'Студия: файлы и код', icon: 'code', kind: 'Действие', run: () => studio('code') },
       { title: 'Студия: журнал', icon: 'list', kind: 'Действие', run: () => studio('journal') },
       { title: 'Поговорить с агентом', icon: 'message', kind: 'Действие', run: () => setChat(true) }
-    ].concat(state.nav.map(item => ({ title: item.title, icon: item.icon || 'box', kind: 'Раздел', run: () => openScreen(item.open) })),
+    ].concat(HUB_SCREENS.filter(screen => !state.nav.some(item => plainPath(item.open) === screen.open)).concat(state.nav)
+      .map(item => ({ title: item.title, icon: item.icon || 'box', kind: 'Раздел', run: () => openScreen(item.open) })),
       state.modules.map(item => ({ title: item.title, icon: item.icon || 'box', kind: 'Модуль', run: () => openScreen(item.entry) })));
   }
   function renderCommands() {

@@ -446,7 +446,30 @@ exports.notifications = {
   /** Opens what a tap on it would open (a messenger's chat), also after it is gone; true when it did. */
   open: function (key) { return native('notices.open', key); },
   /** Answers through the notification's own "Reply" action (items with canReply). */
-  reply: function (key, text) { return native('notices.reply', key, String(text)); }
+  reply: function (key, text) { return native('notices.reply', key, String(text)); },
+  /** Presses the notification's own button, by its place in item.actions ([{ title, reply }]). */
+  act: function (key, index) { return native('notices.act', key, index); }
+};
+
+// ---- the phone itself: what its panel in the browser shows, for a module or an agent as well ----
+
+exports.phone = {
+  /**
+   * { battery: { level, state, plug, temperature, voltage, fullIn, saver },
+   *   network: { online, kind, vpn, metered, airplane, addresses, wifi: { on, connected, name, rssi, level, levels, speed, frequency },
+   *              cell: { sim, operator, level, levels, type, roaming, data } },
+   *   storage: { total, free }, memory: { total, free, low },
+   *   sound: { streams: { media|ring|notification|alarm|call: { value, min, max } }, ringer, playing, dnd },
+   *   screen: { on, locked }, device: { maker, model, android, sdk, uptime }, torch: { has, on }, ringing, notices }
+   */
+  status: function () { return native('phone.status'); },
+  /** One of the volumes: 'media', 'ring', 'notification', 'alarm', 'call'; returns the sound as it is now. */
+  volume: function (stream, value) { return native('phone.volume', stream, value); },
+  torch: function (on) { return native('phone.torch', on !== false); },
+  /** Rings at full volume to be found, for `seconds` (60 by default); ring(false) silences it. */
+  ring: function (on, seconds) { return native('phone.ring', on !== false, seconds || 60); },
+  /** A text or a link shown on the phone as a notification the owner can open or copy. */
+  send: function (text) { return native('phone.send', String(text)); }
 };
 
 // ---- home-screen widgets ----------------------------------------------------------------------

@@ -1,0 +1,434 @@
+/* The phone as seen from a computer: cards the owner arranges, and the notifications beside them. */
+
+.phone-page {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 20px 16px 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.phone-switch {
+  display: none;
+}
+
+.phone-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: 20px;
+  align-items: start;
+}
+
+.phone-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.phone-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 899px) {
+  .phone-switch {
+    display: flex;
+  }
+
+  .phone-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone-layout[data-view="panel"] .phone-feed {
+    display: none;
+  }
+
+  .phone-layout[data-view="feed"] .phone-panel {
+    display: none;
+  }
+
+  .feed-head h2 {
+    display: none;
+  }
+}
+
+/* ---- a card ---- */
+
+.pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.pcard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--ink-2);
+}
+
+.pcard-head h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pcard-tools {
+  display: none;
+  gap: 2px;
+  margin: -6px -8px -6px 0;
+}
+
+.arranging .pcard-tools {
+  display: flex;
+}
+
+.arranging .pcard {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.pcard.dragging {
+  opacity: .55;
+}
+
+.pcard-grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.pcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.headline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.headline .big {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.headline .big.word {
+  font-size: 24px;
+}
+
+.headline .muted {
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.meter {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.meter.low > span {
+  background: var(--danger);
+}
+
+.meter.ok > span {
+  background: var(--ok);
+}
+
+.gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.gauge-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.bars i {
+  width: 4px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.bars i:nth-child(1) {
+  height: 5px;
+}
+
+.bars i:nth-child(2) {
+  height: 8px;
+}
+
+.bars i:nth-child(3) {
+  height: 11px;
+}
+
+.bars i:nth-child(4) {
+  height: 14px;
+}
+
+.bars[data-level="1"] i:nth-child(-n+1),
+.bars[data-level="2"] i:nth-child(-n+2),
+.bars[data-level="3"] i:nth-child(-n+3),
+.bars[data-level="4"] i {
+  background: var(--ink);
+}
+
+/* ---- sound ---- */
+
+.volume {
+  display: grid;
+  grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 2em;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.volume input {
+  width: 100%;
+  min-height: 28px;
+  accent-color: var(--accent);
+}
+
+.volume-value {
+  color: var(--ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- actions and exchange ---- */
+
+.toggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 88px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.toggle.on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.exchange-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pcard textarea.input {
+  resize: vertical;
+  min-height: 84px;
+}
+
+/* ---- notifications ---- */
+
+.phone-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.feed-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.feed-head h2 {
+  flex: 1;
+  font-size: 17px;
+}
+
+.feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.notice.gone {
+  background: none;
+}
+
+.notice-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.notice-top img,
+.notice-top > .i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.notice-app {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-top .icon-btn {
+  width: 36px;
+  height: 36px;
+  margin-right: -8px;
+}
+
+.notice-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.notice-text {
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notice-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.notice-messages b {
+  font-weight: 600;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notice-reply {
+  display: flex;
+  gap: 8px;
+}
+
+.notice-reply .input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.feed-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+/* ---- the settings sheet ---- */
+
+.phone-options {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.phone-options h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.phone-options .section {
+  gap: 8px;
+}

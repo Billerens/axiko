@@ -26,12 +26,14 @@ class NoticeService : NotificationListenerService() {
     override fun onNotificationPosted(notification: StatusBarNotification) {
         val item = Notices.describe(notification) ?: return
         Notices.remember(item, notification.notification.contentIntent)
+        Notices.changed()
         // Scripts may react at once: on('notification', ...). Every update of a notification comes again.
         Engine.fire("notification", item)
     }
 
     override fun onNotificationRemoved(notification: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         if (!Notices.worth(notification)) return
+        Notices.changed()
         // A messenger takes its notification away once the chat was read there: modules learn it here.
         Engine.fire(
             "notification.removed",
@@ -57,6 +59,25 @@ object Notices {
     }
 
     val on: Boolean get() = NoticeService.instance != null
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    @Volatile
+    private var telling = false
+
+    /**
+     * The shade changed: a page that shows it (the phone's panel in the browser) reads it anew on
+     * the event `notices`. Said at most a few times a second — a download redraws its notification
+     * far more often — and only while such a page is looking.
+     */
+    fun changed() {
+        if (telling || !Phone.watched) return
+        telling = true
+        main.postDelayed({
+            telling = false
+            app.axiko.core.Pages.broadcast("notices", "{}")
+        }, 400)
+    }
 
     /** Whether the notification is worth telling about: not the app's own, not a group's summary. */
     fun worth(notification: StatusBarNotification): Boolean =
@@ -97,6 +118,13 @@ object Notices {
             .put("text", text)
             .put("ongoing", notification.isOngoing)
             .put("canReply", shown.actions?.any { !it.remoteInputs.isNullOrEmpty() } == true)
+            // The notification's own buttons, in their order; one with `reply` takes a text.
+            .put(
+                "actions",
+                JSONArray(shown.actions.orEmpty().map {
+                    JSONObject().put("title", it.title?.toString().orEmpty()).put("reply", !it.remoteInputs.isNullOrEmpty())
+                }),
+            )
             .put("key", notification.key)
             .put("messages", messages)
             .put("conversationTitle", conversation ?: JSONObject.NULL)
@@ -180,18 +208,53 @@ object Notices {
     fun open(key: String): Boolean {
         val live = NoticeService.instance?.activeNotifications?.firstOrNull { it.key == key }?.notification?.contentIntent
         val pending = live ?: synchronized(this) { opens[key] } ?: return false
-        return try {
-            // A tap the owner makes in Axiko starts the other app's screen; Android 14 wants that said out loud.
-            val options = if (Build.VERSION.SDK_INT >= 34) {
-                ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
-            } else {
-                null
-            }
-            pending.send(App.instance, 0, null, null, null, null, options)
-            true
-        } catch (gone: PendingIntent.CanceledException) {
-            false
+        return send(pending)
+    }
+
+    private fun send(pending: PendingIntent): Boolean = try {
+        // A tap the owner makes in Axiko starts the other app's screen; Android 14 wants that said out loud.
+        val options = if (Build.VERSION.SDK_INT >= 34) {
+            ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
+        } else {
+            null
         }
+        pending.send(App.instance, 0, null, null, null, null, options)
+        true
+    } catch (gone: PendingIntent.CanceledException) {
+        false
+    }
+
+    /**
+     * Presses one of the notification's own buttons, by its place in `actions`: "mark as read",
+     * "pause", "archive". Works only while the notification is still in the shade.
+     */
+    fun act(key: String, index: Int): Boolean {
+        val service = NoticeService.instance ?: error("Доступ к уведомлениям выключен")
+        val notification = service.activeNotifications.firstOrNull { it.key == key }
+            ?: error("Этого уведомления уже нет в шторке")
+        val action = notification.notification.actions?.getOrNull(index) ?: error("У уведомления нет такой кнопки")
+        if (!action.remoteInputs.isNullOrEmpty()) error("Этой кнопке нужен текст ответа")
+        return send(action.actionIntent ?: return false)
+    }
+
+    private val icons = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 80
+    }
+
+    /** The icon of an app as a small PNG data URL, for a page that lists notifications; null when there is none. */
+    fun icon(packageName: String): String? {
+        synchronized(icons) { icons[packageName] }?.let { return it }
+        val made = runCatching {
+            val drawable = App.instance.packageManager.getApplicationIcon(packageName)
+            val size = 72
+            val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(android.graphics.Canvas(bitmap))
+            val bytes = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            "data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        }.getOrNull() ?: return null
+        synchronized(icons) { icons[packageName] = made }
+        return made
     }
 
     /**

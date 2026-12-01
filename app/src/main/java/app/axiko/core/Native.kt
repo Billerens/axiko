@@ -63,6 +63,7 @@ object Native {
         "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
         "models.specialized", "widget.faces", "widget.live", "widget.zones", "widget.pin", "widget.notes", "artifacts.live", "share.in", "outside.calls", "emit.scripts",
         "artifacts", "location", "places", "ble", "nfc", "calendar", "triggers.battery", "triggers.bluetooth",
+        "phone", "notice.actions",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -347,6 +348,25 @@ object Native {
         "notices.reply" -> Notices.reply(args.getString(0), args.getString(1))
         // (key) — what a tap on it opens, a messenger's chat; also after it is gone.
         "notices.open" -> Notices.open(args.getString(0))
+        // (key, index) — presses the notification's own button, by its place in `actions`.
+        "notices.act" -> Notices.act(args.getString(0), args.getInt(1))
+        // (package) — the app's icon as a PNG data URL, or null.
+        "notices.icon" -> Notices.icon(args.getString(0)) ?: JSONObject.NULL
+        // The phone itself, for the panel in the browser (sense/Phone.kt): battery, network, storage, sound,
+        // screen. `phone.watch({seconds, sensors})` is asked while a page looks: it returns the state with the
+        // sensors' readings and keeps the events `phone` and `phone.sensors` coming until the time is up.
+        "phone.status" -> app.axiko.sense.Phone.status()
+        "phone.watch" -> app.axiko.sense.Phone.watch(args.optJSONObject(0))
+        "phone.sensors" -> app.axiko.sense.Phone.sensorList()
+        // (stream, value) — "media", "ring", "notification", "alarm", "call".
+        "phone.volume" -> app.axiko.sense.Phone.volume(args.getString(0), args.getInt(1))
+        "phone.torch" -> app.axiko.sense.Phone.torch(args.getBoolean(0))
+        // (on, seconds?) — rings at full volume to be found; true while it rings.
+        "phone.ring" -> app.axiko.sense.Phone.ring(args.optBoolean(0, true), args.optInt(1, 60))
+        // (text) — a text or a link from the computer, as a notification on the phone.
+        "phone.send" -> app.axiko.sense.Phone.send(args.getString(0))
+        "phone.clip.get" -> app.axiko.sense.Phone.clipGet()
+        "phone.clip.set" -> app.axiko.sense.Phone.clipSet(args.getString(0))
         // The app's own notifications (axiko.notify): options in, the id out.
         "notify" -> Notify.post(args.optJSONObject(0) ?: JSONObject().put("text", args.optString(0)))
         "notify.cancel" -> {

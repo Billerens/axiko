@@ -69,6 +69,23 @@ Editor assets load on first use. Modules, navigation, tasks and device informati
 their independent requests finish. Preserve unchanged DOM nodes and focus rather than
 recreating the whole view. Motion must respect reduced-motion and hidden-page state.
 
+## The phone's panel
+
+`ui/phone/` is the phone as seen from a computer; the hub adds it to its sections by itself, the
+phone's own menu does not list it. Cards show the battery, network, sound, storage, sensors and
+the device, and carry the actions: volumes and "do not disturb", the flashlight, ringing to be
+found, a text or a link sent to the phone, the clipboard both ways. Beside them is the feed of the
+phone's notifications: what is in the shade now and what was seen lately, by app, with the
+notification's own buttons, a reply, dismissal and "open on the phone".
+
+The page asks `phone.watch` every 8 seconds while it is in sight and takes `phone`,
+`phone.sensors` and `notices` events in between; hidden, it asks nothing, and the phone lets its
+sensors go (see `phone` in [native contracts](native-contracts.md)). The order of the cards, the
+hidden ones, the chosen sensors, the ringing time, whether ongoing notifications are shown and the
+apps left out of the feed are one setting on the phone (`phone.panel`), the same for every browser.
+The computer's own clipboard needs a secure page, which the hub is not yet: a text from the phone
+lands in the field, and is copied where the browser allows it.
+
 ## Transport and embedded pages
 
 One `AxikoTransport` serves the hub and its frames. Nested widgets find `axikoDesk` through

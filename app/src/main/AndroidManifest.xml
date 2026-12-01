@@ -313,6 +313,18 @@
         <receiver
             android:name=".core.LanPrompt$Answer"
             android:exported="false" />
+        <!-- The phone's panel in the browser: the buttons of its two notifications, and the screen
+             nobody sees that reads the clipboard (Android shows it only to the app in front). -->
+        <receiver
+            android:name=".sense.Phone$Receiver"
+            android:exported="false" />
+        <activity
+            android:name=".sense.Phone$ClipPeek"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- How the Shizuku service reaches the app to hand over the rights of ADB. -->
         <provider

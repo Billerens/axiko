@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Телефон</title>
+<link rel="stylesheet" href="/ui/kit/kit.css">
+<link rel="stylesheet" href="/ui/phone/phone.css">
+<body>
+<main class="phone-page">
+  <header class="topbar">
+    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1>Телефон</h1>
+    <button class="btn small" id="arrange"><span data-icon="grid"></span><span id="arrange-label">Расположить</span></button>
+    <button class="icon-btn" id="options" aria-label="Настройки панели" data-icon="settings"></button>
+  </header>
+  <div class="chips phone-switch" id="switch">
+    <button class="chip on" data-view="panel">Панель</button>
+    <button class="chip" data-view="feed">Уведомления</button>
+  </div>
+  <div class="phone-layout" id="layout" data-view="panel">
+    <section class="phone-panel" aria-label="Панель телефона">
+      <div class="chips" id="spare" hidden></div>
+      <div class="phone-cards" id="cards"></div>
+    </section>
+    <aside class="phone-feed" aria-label="Уведомления">
+      <div class="feed-head">
+        <h2>Уведомления</h2>
+        <div class="chips" id="feed-when">
+          <button class="chip on" data-when="now">Сейчас</button>
+          <button class="chip" data-when="recent">Недавние</button>
+        </div>
+      </div>
+      <div class="chips" id="feed-apps" hidden></div>
+      <div class="feed-list" id="feed-list"></div>
+    </aside>
+  </div>
+</main>
+<script src="/ui/kit/kit.js"></script>
+<script src="/ui/phone/phone.js"></script>
+</body>
+</html>
