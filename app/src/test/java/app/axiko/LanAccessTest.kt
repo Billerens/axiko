@@ -194,4 +194,20 @@ class LanAccessTest {
         assertEquals("", LanAccess.label("curl/8.9.1"))
         assertEquals("", LanAccess.label(null))
     }
+
+    @Test
+    fun aSessionOpenedOverHttpsIsMarkedAndTheMarkIsKept() {
+        val access = access()
+        val plain = access.open("Chrome, Windows", "192.168.1.5", "key")
+        val secure = access.open("Firefox, Linux", "192.168.1.6", "phone")
+        access.secure(secure)
+        assertFalse(access.find(plain)!!.secure)
+        assertTrue(access.find(secure)!!.secure)
+
+        val again = access()
+        assertTrue("The mark survives a restart", again.find(secure)!!.secure)
+        assertFalse(again.find(plain)!!.secure)
+        assertEquals(listOf(true, false), (0 until 2).map { again.list().getJSONObject(it).getBoolean("secure") }.sortedDescending())
+        again.secure("no such token")
+    }
 }

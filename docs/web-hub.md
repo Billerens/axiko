@@ -35,6 +35,32 @@ A wrong key costs the address that offered it a wait that doubles with every fiv
 to 30 seconds, and its next tries queue behind that wait. The `/mcp` door takes the key as a
 bearer token under the same rule.
 
+## HTTPS
+
+The same port answers HTTPS: the first byte of a connection tells the server which of the two the
+browser speaks (`core/LanTls.kt`). `lan.setup({https})` takes `off`, `on` (beside plain HTTP, the
+default) or `only` (a plain request is answered with a redirect to the same address over HTTPS).
+
+The phone is its own authority. Its root certificate is made once; its key lives in Android's
+keystore and cannot be read out. The root signs certificates of servers only, for sites only, and
+is limited to home addresses (`10/8`, `172.16/12`, `192.168/16`, `127/8`) and to names under
+`.local` and `localhost`, so a computer that trusts it trusts nothing of the internet through it.
+The owner adds it to a computer once: `GET /__axiko/root.crt` hands it to anyone, over plain
+HTTP as well, and the settings show its SHA-256 and SHA-1 fingerprints to compare with the phone's
+own screen. `lan.root.renew()` replaces the root; every computer then needs the new one.
+
+The server's certificate is made in memory (`core/Certs.kt`) for `<name>.local`, `localhost` and
+the phone's home addresses, lasts 90 days at most and is made anew when a browser comes by an
+address it does not name. It carries no way to check for revocation, so `curl` on Windows needs
+`--ssl-no-revoke`; browsers do not ask for one.
+
+A session opened over HTTPS has its cookie under another name (`__Host-axiko`, marked `Secure`)
+and is not let in over plain HTTP; a session opened over HTTP stays in when its browser moves to
+HTTPS. `lan.status()` gives `https`, the `secure` addresses and `root: {name, sha256, sha1,
+until}`; with `only`, `addresses` are the HTTPS ones. A page opened by HTTPS from a trusted
+certificate is a secure context: the browser gives it the microphone, the clipboard and
+notifications.
+
 ## Editable files and recovery
 
 The single factory source lives in `app/src/main/assets/factory/ui/desk/`:

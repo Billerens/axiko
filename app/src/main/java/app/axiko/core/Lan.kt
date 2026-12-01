@@ -30,9 +30,21 @@ import java.util.concurrent.Semaphore
  * browser gets in by the key, also the owner's own, or by asking: the owner allows it on the
  * phone ([LanPrompt]). Each browser that is in has a session of its own ([LanAccess]), which the
  * owner sees in the settings and can end.
+ *
+ * The same port answers HTTPS as well, with a certificate the phone issues to itself ([LanTls]):
+ * a browser that trusts the phone's root gets a connection nobody on the network can read, and
+ * with it what browsers give only to such pages — the microphone, the clipboard, notifications.
  */
 object Lan {
     private const val COOKIE = "axiko"
+
+    /**
+     * The session's cookie over HTTPS. A name of its own: a browser lets no plain page replace a
+     * cookie marked secure, so with one name a browser that once came by HTTPS could not sign in
+     * by HTTP any more.
+     */
+    private const val SECURE_COOKIE = "__Host-axiko"
+    private const val ROOT_PATH = "/__axiko/root.crt"
     private const val FACTORY_COOKIE = "axiko_factory"
     private const val AUDIO_PATH = "/__axiko/audio"
     private const val SCREEN_PATH = "/__axiko/screen"
@@ -108,6 +120,7 @@ object Lan {
         val edit = App.prefs.edit()
         val was = port
         val key = code
+        if (values.has("https")) LanTls.setMode(values.optString("https"))
         if (values.has("pair")) edit.putString("lan.pair", if (values.optBoolean("pair")) "on" else "off")
         if (values.has("forget")) {
             val wanted = values.optInt("forget", -1)
@@ -160,25 +173,39 @@ object Lan {
     }
 
     /**
-     * `{on, running, port, name, code, named, addresses, pair, forget}` — the addresses to open in
-     * a browser: the one by name first (when the name is announced), then the ones by number.
+     * `{on, running, port, name, code, named, addresses, pair, forget, https, secure, root}` — the
+     * addresses to open in a browser: the one by name first (when the name is announced), then the
+     * ones by number. `https` is `off`, `on` or `only`; `secure` are the same addresses over HTTPS,
+     * and with `only` they are the `addresses` too. `root` is the phone's root certificate:
+     * `{name, sha256, sha1, until}`.
      */
     fun status(): JSONObject {
-        val addresses = JSONArray()
+        val hosts = ArrayList<String>()
         runCatching {
             for (network in NetworkInterface.getNetworkInterfaces()) {
                 if (!network.isUp || network.isLoopback) continue
                 for (address in network.inetAddresses) {
                     if (address is Inet4Address && address.isSiteLocalAddress) {
-                        if (addresses.length() == 0 && Mdns.running) addresses.put("http://$name.local:$port")
-                        addresses.put("http://${address.hostAddress}:$port")
+                        if (hosts.isEmpty() && Mdns.running) hosts.add("$name.local")
+                        hosts.add(address.hostAddress.orEmpty())
                     }
                 }
             }
         }
+        val https = LanTls.mode
+        val secure = JSONArray(if (https == "off") emptyList() else hosts.map { "https://$it:$port" })
+        val addresses = if (https == "only") secure else JSONArray(hosts.map { "http://$it:$port" })
         return JSONObject().put("on", wanted).put("running", server != null).put("port", port).put("name", name)
             .put("named", Mdns.running).put("addresses", addresses).put("code", code)
             .put("pair", pairing).put("forget", forgetDays)
+            .put("https", https).put("secure", secure)
+            .put("root", (if (https == "off") null else LanTls.status()) ?: JSONObject.NULL)
+    }
+
+    /** A new root certificate in place of the old one (see [LanTls.renew]). */
+    fun renewRoot(): JSONObject {
+        LanTls.renew()
+        return status()
     }
 
     @Synchronized
@@ -195,9 +222,11 @@ object Lan {
         Thread({
             while (!socket.isClosed) {
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
-                workers.execute { runCatching { serve(client) } }
+                workers.execute { runCatching { receive(client) } }
             }
         }, "axiko-lan-accept").apply { isDaemon = true }.start()
+        // The root is made before the first browser asks for it: making its key takes a moment.
+        if (LanTls.mode != "off") workers.execute { LanTls.status() }
         // Dead event streams are noticed only on a write, on either side: a ping every so often does it.
         Thread({
             while (server === socket) {
@@ -397,7 +426,11 @@ object Lan {
 
     // ---- getting in ---------------------------------------------------------------------------
 
-    private fun cookieHeader(token: String) = "Set-Cookie: $COOKIE=$token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n"
+    private fun cookieHeader(token: String, secure: Boolean): String {
+        if (!secure) return "Set-Cookie: $COOKIE=$token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n"
+        access.secure(token)
+        return "Set-Cookie: $SECURE_COOKIE=$token; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax\r\n"
+    }
 
     private fun json(out: OutputStream, status: String, body: JSONObject, extra: String = "") =
         send(out, status, "application/json; charset=utf-8", body.toString().toByteArray(), extra)
@@ -435,14 +468,14 @@ object Lan {
      * and then dropped from view. Or it asks, and hears the owner's answer by asking again.
      * Anything else gets the sign-in page.
      */
-    private fun enter(out: OutputStream, request: Request, address: String) {
+    private fun enter(out: OutputStream, request: Request, address: String, secure: Boolean) {
         val label = LanAccess.label(request.headers["user-agent"])
         val form = if (request.path == SIGNIN_PATH && request.method == "POST") pairs(String(request.body, Charsets.UTF_8)) else null
         val offered = form?.get("k") ?: request.query["k"]
         val recovery = (form?.get("factory") ?: request.query["factory"])?.takeIf { it == "1" || it == "0" }
         if (access.keyFits(address, offered, code)) {
             send(out, if (form != null) "303 See Other" else "302 Found", "text/plain", ByteArray(0),
-                cookieHeader(access.open(label, address, "key")) + factoryHeader(recovery) +
+                cookieHeader(access.open(label, address, "key"), secure) + factoryHeader(recovery) +
                     "Location: " + (if (recovery == null) "/" else "/?factory=$recovery") + "\r\n")
             return
         }
@@ -467,21 +500,55 @@ object Lan {
             }
             request.path == PAIR_PATH -> {
                 val (state, token) = access.poll(request.query["id"].orEmpty())
-                json(out, "200 OK", JSONObject().put("state", state), token?.let { cookieHeader(it) }.orEmpty())
+                json(out, "200 OK", JSONObject().put("state", state), token?.let { cookieHeader(it, secure) }.orEmpty())
             }
             else -> send(out, "401 Unauthorized", "text/html; charset=utf-8", signInPage(offered != null, recovery).toByteArray(), SIGNIN_HEADERS)
         }
     }
 
-    private fun serve(socket: Socket) {
+    /** A connection as it comes: plain, or encrypted when its first byte says so. */
+    private fun receive(client: Socket) {
+        client.soTimeout = 30_000
+        val encrypted = LanTls.mode != "off" && runCatching { LanTls.speaksTls(client, 30_000) }.getOrDefault(false)
+        val socket = if (!encrypted) client else runCatching { LanTls.wrap(client, name) }.getOrElse {
+            // A browser that does not trust the phone's root hangs up in the middle of the greeting.
+            runCatching { client.close() }
+            return
+        }
+        serve(socket, encrypted)
+    }
+
+    private val HOST = Regex("[A-Za-z0-9.-]{1,253}(:\\d{1,5})?")
+
+    private fun serve(socket: Socket, secure: Boolean) {
         socket.use {
             socket.soTimeout = 30_000
             val out = socket.getOutputStream()
             val request = read(BufferedInputStream(socket.getInputStream())) ?: return
             val address = socket.inetAddress?.hostAddress.orEmpty()
-            val cookie = request.headers["cookie"].orEmpty().split(';').map { it.trim() }
-                .firstOrNull { it.startsWith("$COOKIE=") }?.substringAfter('=')
-            val session = access.find(cookie)
+
+            // The root's certificate is for anyone to take: it says nothing that a visit by HTTPS does not show.
+            if (request.path == ROOT_PATH && request.method == "GET" && LanTls.mode != "off") {
+                val bytes = runCatching { LanTls.certificate() }.getOrNull()
+                if (bytes == null) send(out, "404 Not Found", "text/plain", ByteArray(0))
+                else send(out, "200 OK", "application/x-x509-ca-cert", bytes,
+                    "Content-Disposition: attachment; filename=\"axiko-root.crt\"\r\nX-Content-Type-Options: nosniff\r\n")
+                return
+            }
+            // With HTTPS alone wanted, a plain request is shown the way and told nothing else.
+            if (!secure && LanTls.mode == "only") {
+                val host = request.headers["host"].orEmpty()
+                if (!HOST.matches(host)) send(out, "400 Bad Request", "text/plain", ByteArray(0))
+                else send(out, "308 Permanent Redirect", "text/plain", ByteArray(0),
+                    "Location: https://$host${request.target.takeIf { it.startsWith("/") } ?: "/"}\r\n")
+                return
+            }
+
+            val cookies = request.headers["cookie"].orEmpty().split(';').map { it.trim() }
+            val cookie = cookies.firstOrNull { it.startsWith("$COOKIE=") }?.substringAfter('=')
+            val own = if (secure) cookies.firstOrNull { it.startsWith("$SECURE_COOKIE=") }?.substringAfter('=') else null
+            // A browser that signed in by HTTP stays in when it moves to HTTPS; the other way it does not.
+            val session = (access.find(own) ?: access.find(cookie))?.takeIf { secure || !it.secure }
             val known = session != null
             val factory = factoryMode(request)
             val page = request.method == "GET" && request.path != "/mcp" && !request.path.startsWith("/__axiko/")
@@ -490,7 +557,7 @@ object Lan {
             if (!known && page && cookie == pass) {
                 val back = request.target.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
                 send(out, "302 Found", "text/plain", ByteArray(0),
-                    cookieHeader(access.open(LanAccess.label(request.headers["user-agent"]), address, "before")) + "Location: $back\r\n")
+                    cookieHeader(access.open(LanAccess.label(request.headers["user-agent"]), address, "before"), secure) + "Location: $back\r\n")
                 return
             }
 
@@ -517,11 +584,13 @@ object Lan {
             if (request.path == SIGNOUT_PATH && request.method == "POST") {
                 session?.let { access.close(it.id) }
                 send(out, "303 See Other", "text/plain", ByteArray(0),
-                    "Set-Cookie: $COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax\r\nLocation: /\r\n")
+                    "Set-Cookie: $COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax\r\n" +
+                        (if (secure) "Set-Cookie: $SECURE_COOKIE=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax\r\n" else "") +
+                        "Location: /\r\n")
                 return
             }
             if (session == null) {
-                enter(out, request, address)
+                enter(out, request, address, secure)
                 return
             }
             // A key that rode in the address of a browser already in is dropped from view.

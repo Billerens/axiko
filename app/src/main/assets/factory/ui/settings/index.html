@@ -1411,6 +1411,11 @@
         h('div', { style: 'font-weight: 600' }, 'Имя, ключ и порт'),
         h('div', { class: 'value', 'data-raw': '', style: 'overflow-wrap: anywhere' }, state.name + '.local · ' + state.code + ' · ' + state.port)),
       h('span', { class: 'muted' }, ui.icon('right'))));
+    rows.push(h('button', { onclick: () => showSecure(state) },
+      h('span', { class: 'grow' },
+        h('div', { style: 'font-weight: 600' }, 'Защищённое соединение'),
+        h('div', { class: 'value' }, SECURE_MODES[state.https] || SECURE_MODES.off)),
+      h('span', { class: 'muted' }, ui.icon('right'))));
     if (state.running) {
       state.addresses.forEach((address, index) => rows.push(h('button', { onclick: () => copy(address, 'Адрес скопирован') },
         h('span', { class: 'grow' },
@@ -1473,7 +1478,8 @@
       list.replaceChildren(...(sessions.length ? sessions.map(item => h('div', {},
         h('span', { class: 'grow' },
           h('div', { style: 'font-weight: 600' }, item.label || 'Браузер'),
-          h('div', { class: 'value', style: 'overflow-wrap: anywhere' }, item.address, ' · ', BROWSER_WAYS[item.how] || BROWSER_WAYS.key),
+          h('div', { class: 'value', style: 'overflow-wrap: anywhere' }, item.address, ' · ', BROWSER_WAYS[item.how] || BROWSER_WAYS.key,
+            item.secure && ' · HTTPS'),
           h('div', { class: 'value' }, ui.ago(item.seen))),
         h('button', { class: 'btn small', onclick: async () => draw(await axiko.native('lan.revoke', item.id)) }, 'Отключить')))
         : [h('div', {}, h('span', { class: 'value' }, 'Никто не вошёл'))]));
@@ -1484,6 +1490,119 @@
     };
     ui.sheet([h('h3', {}, 'Браузеры'), list, actions]);
     draw(await axiko.native('lan.sessions'));
+  }
+
+  // ---- HTTPS of the hub: the mode, the phone's root certificate and how a computer comes to trust it ----
+
+  const SECURE_MODES = { off: 'Выключено', on: 'Вместе с обычным', only: 'Только защищённое' };
+  const TRUST_SYSTEMS = { windows: 'Windows', mac: 'macOS', linux: 'Linux' };
+  const TRUST_STEPS = {
+    windows: [
+      'Откройте скачанный файл и нажмите «Установить сертификат».',
+      'Выберите «Текущий пользователь», затем «Поместить все сертификаты в следующее хранилище» и хранилище «Доверенные корневые центры сертификации».',
+      'Windows покажет отпечаток SHA-1. Сверьте его с отпечатком на телефоне и согласитесь.',
+      'Перезапустите браузер.',
+    ],
+    mac: [
+      'Откройте скачанный файл: он попадёт в «Связку ключей».',
+      'Найдите его там по имени, откройте и в разделе «Доверие» выберите «Всегда доверять».',
+      'Перезапустите браузер.',
+    ],
+    linux: [
+      'Chrome: Настройки → Конфиденциальность и безопасность → Безопасность → Управление сертификатами. Импортируйте файл в доверенные центры сертификации.',
+      'Firefox: Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импортировать. Отметьте доверие для сайтов.',
+      'Перезапустите браузер.',
+    ],
+  };
+
+  function showSecure(state) {
+    const web = axiko.platform === 'web';
+    const body = h('div', { style: 'display: flex; flex-direction: column; gap: 14px' });
+    const agent = web ? navigator.userAgent : '';
+    let system = /Mac OS|Macintosh/.test(agent) ? 'mac' : /Linux|X11/.test(agent) ? 'linux' : 'windows';
+    const copy = async (text, said) => { await axiko.eval('require("lib/axiko").clipboard.set(' + JSON.stringify(text) + ')'); ui.toast(said); };
+    const print = (title, value) => h('button', { onclick: () => copy(value, 'Отпечаток скопирован') },
+      h('span', { class: 'grow' },
+        h('div', { style: 'font-weight: 600' }, title),
+        h('div', { class: 'value mono', 'data-raw': '', style: 'overflow-wrap: anywhere' }, value)),
+      ui.icon('copy'));
+
+    // A page that changes the way it is itself reached moves to the new address.
+    const change = async wanted => {
+      const here = web ? location.protocol : '';
+      const leaves = (wanted === 'only' && here === 'http:') || (wanted === 'off' && here === 'https:');
+      if (leaves && wanted === 'only'
+        && !await ui.confirm('Браузер перейдёт на https. Без сертификата телефона на этом компьютере он покажет предупреждение.', 'Перейти')) return draw(state);
+      if (leaves && wanted === 'off'
+        && !await ui.confirm('Браузер вернётся на http и попросит войти снова.', 'Выключить')) return draw(state);
+      try {
+        draw(await axiko.native('lan.setup', { https: wanted }));
+        renderLan(state);
+        if (leaves) top.location.href = (wanted === 'only' ? 'https://' : 'http://') + location.host + '/';
+      } catch (error) {
+        ui.toast(error.message);
+        draw(state);
+      }
+    };
+
+    function draw(now) {
+      state = now;
+      const mode = h('select', { class: 'input' }, ...Object.keys(SECURE_MODES).map(key => h('option', { value: key }, SECURE_MODES[key])));
+      mode.value = state.https;
+      mode.onchange = () => change(mode.value);
+      const parts = [h('label', { class: 'field' }, h('span', {}, 'Соединение по https'), mode)];
+      const root = state.https !== 'off' && state.root;
+      if (root) {
+        const list = h('div', { class: 'list' });
+        (state.secure || []).slice(0, 1).forEach(address => list.append(h('button', { onclick: () => copy(address, 'Адрес скопирован') },
+          h('span', { class: 'grow' },
+            h('div', { style: 'font-weight: 600' }, 'Адрес'),
+            h('div', { class: 'value mono', 'data-raw': '', style: 'overflow-wrap: anywhere' }, address)),
+          ui.icon('copy'))));
+        list.append(h('div', {}, h('span', { class: 'grow' },
+          h('div', { style: 'font-weight: 600' }, 'Сертификат телефона'),
+          h('div', { class: 'value', 'data-raw': '', style: 'overflow-wrap: anywhere' }, root.name),
+          h('div', { class: 'value' }, ui.raw(ui.t('Действует до {}', new Date(root.until).toLocaleDateString()))))));
+        list.append(print('Отпечаток SHA-256', root.sha256), print('Отпечаток SHA-1', root.sha1));
+        // A computer takes the certificate by plain HTTP: until it trusts it, HTTPS would only warn.
+        const file = ((state.secure || [])[0] || '').replace(/^https:/, 'http:') + '/__axiko/root.crt';
+        if (web) {
+          list.append(h('div', {}, h('span', { class: 'grow' },
+            h('div', { class: 'value' }, 'Тот же отпечаток показывает телефон: Настройки → Доступ с компьютера → Защищённое соединение'))));
+        } else if (state.running && (state.secure || []).length) {
+          list.append(h('button', { onclick: () => copy(file, 'Адрес скопирован') },
+            h('span', { class: 'grow' },
+              h('div', { style: 'font-weight: 600' }, 'Файл сертификата для компьютера'),
+              h('div', { class: 'value mono', 'data-raw': '', style: 'overflow-wrap: anywhere' }, file)),
+            ui.icon('copy')));
+        }
+        parts.push(list);
+        if (web) parts.push(h('div', { class: 'actions' },
+          h('a', { class: 'btn primary', href: '/__axiko/root.crt', download: 'axiko-root.crt' }, 'Скачать сертификат')));
+
+        const systems = h('select', { class: 'input' }, ...Object.keys(TRUST_SYSTEMS).map(key => h('option', { value: key, 'data-raw': '' }, TRUST_SYSTEMS[key])));
+        systems.value = system;
+        const steps = h('ol', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' });
+        const list2 = () => steps.replaceChildren(...TRUST_STEPS[system].map(step => h('li', {}, step)));
+        systems.onchange = () => { system = systems.value; list2(); };
+        list2();
+        parts.push(h('label', { class: 'field' }, h('span', {}, 'Как добавить сертификат на компьютере'), systems), steps);
+
+        parts.push(h('div', { class: 'actions' }, h('button', { class: 'btn danger', onclick: async () => {
+          if (!await ui.confirm('Выпустить новый сертификат? Компьютеры перестанут доверять прежнему.', 'Выпустить', true)) return;
+          try {
+            draw(await axiko.native('lan.root.renew'));
+            ui.toast('Сертификат выпущен заново');
+          } catch (error) {
+            ui.toast(error.message);
+          }
+        } }, 'Выпустить новый сертификат')));
+      }
+      body.replaceChildren(...parts);
+    }
+
+    ui.sheet([h('h3', {}, 'Защищённое соединение'), body]);
+    draw(state);
   }
 
   function editLan(state) {

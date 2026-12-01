@@ -288,6 +288,8 @@ object Native {
         }
         // The owner's own name on the network, key, port and ways in: ({name?, code?, port?, pair?, forget?}) → the new state.
         "lan.setup" -> Lan.setup(args.getJSONObject(0))
+        // A new root certificate for the hub's HTTPS in place of the old one → the new state.
+        "lan.root.renew" -> Lan.renewRoot()
         // The browsers that are in: [{id, label, address, how, created, seen}]; (id?) shows one out, or all of them.
         "lan.sessions" -> Lan.sessions()
         "lan.revoke" -> Lan.revoke(if (args.isNull(0)) null else args.getString(0))

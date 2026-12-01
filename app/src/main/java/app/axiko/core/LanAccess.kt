@@ -24,9 +24,11 @@ class LanAccess(
         /** `key`, `phone` (allowed on the phone) or `before` (let in before browsers had sessions). */
         val how: String,
         val created: Long, var seen: Long,
+        /** Its cookie was given over HTTPS and travels no other way: plain HTTP does not let it in. */
+        var secure: Boolean = false,
     ) {
         fun json(): JSONObject = JSONObject().put("id", id).put("label", label).put("address", address)
-            .put("how", how).put("created", created).put("seen", seen)
+            .put("how", how).put("created", created).put("seen", seen).put("secure", secure)
     }
 
     /** A browser waiting to be let in. [id] is its own secret; the phone names it by [ref]. */
@@ -64,6 +66,7 @@ class LanAccess(
                 Session(
                     item.optString("id"), hash, item.optString("label"), item.optString("address"),
                     item.optString("how", "key"), item.optLong("created"), item.optLong("seen"),
+                    item.optBoolean("secure"),
                 ),
             )
         }
@@ -107,6 +110,15 @@ class LanAccess(
         session.seen = time
         if (time - saved > SEEN_STEP) write()
         return session
+    }
+
+    /** Notes that the session's cookie was given over HTTPS (see [Session.secure]). */
+    @Synchronized
+    fun secure(token: String) {
+        val session = find(token) ?: return
+        if (session.secure) return
+        session.secure = true
+        write()
     }
 
     /** The browsers that are in, the one seen last first. */
