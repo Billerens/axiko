@@ -398,7 +398,7 @@ object Tools {
     fun offered(): List<JSONObject> {
         val all = schemas(null, delegate = false, vision = true)
         return (0 until all.length()).map { all.getJSONObject(it).getJSONObject("function") }
-            .filter { it.getString("name") !in INSIDE && !it.getString("name").startsWith("mcp_") }
+            .filter { it.getString("name") !in INSIDE && !it.getString("name").startsWith("mcp_") && !it.getString("name").startsWith("api_") && it.getString("name") != NOTE }
     }
 
     private fun allowed(name: String, filter: List<String>?): Boolean =
@@ -436,7 +436,62 @@ object Tools {
             if (!allowed(tool.getString("name"), filter)) continue
             all.put(function(tool.getString("name"), tool.getString("description"), tool.getJSONObject("parameters")))
         }
+        // The APIs the owner connected, and the memo about any connection.
+        if (Connections.anyApi()) API_TOOLS.forEach { if (allowed(it.getJSONObject("function").getString("name"), filter)) all.put(it) }
+        if (Connections.any() && allowed(NOTE, filter)) all.put(NOTE_TOOL)
         return all
+    }
+
+    private const val API_CALL = "api_call"
+    private const val API_OPERATIONS = "api_operations"
+    private const val NOTE = "connection_note"
+
+    private val API_TOOLS = listOf(
+        function(
+            API_CALL,
+            "Запрос к API, которое владелец подключил (список подключений — в разделе «Сейчас»). Ключ подставляет оболочка: " +
+                "его не нужно знать и не нужно указывать. Если у API есть описание OpenAPI, называйте операцию (operation) и её параметры (params), " +
+                "иначе — method и path от адреса подключения. Тело — в json (или form для формы).",
+            JSONObject(
+                """{"type":"object","properties":{
+                "connection":{"type":"string","description":"Идентификатор подключения"},
+                "operation":{"type":"string","description":"Операция из api_operations: её id или «METHOD /путь»"},
+                "params":{"type":"object","description":"Параметры операции по именам: оболочка сама разложит их в путь, адрес и заголовки. Без operation — значения для мест {имя} в path"},
+                "method":{"type":"string","description":"GET, POST, PUT, PATCH, DELETE; без operation"},
+                "path":{"type":"string","description":"Путь от адреса подключения, например /v1/items/{id}; без operation"},
+                "query":{"type":"object","description":"Параметры адреса"},
+                "headers":{"type":"object","description":"Свои заголовки, если нужны"},
+                "json":{"description":"Тело запроса в JSON"},
+                "form":{"type":"object","description":"Тело как форма (application/x-www-form-urlencoded)"},
+                "save":{"type":"string","description":"Сохранить ответ в файл рабочей папки (картинки, архивы, большие выгрузки): путь"}},
+                "required":["connection"]}""",
+            ),
+        ),
+        function(
+            API_OPERATIONS,
+            "Операции API из его описания OpenAPI: без operation — список (id, метод, путь, кратко), с query — только подходящие; " +
+                "с operation — что она принимает и возвращает: параметры, тело, ответы.",
+            JSONObject(
+                """{"type":"object","properties":{
+                "connection":{"type":"string","description":"Идентификатор подключения"},
+                "query":{"type":"string","description":"Слова, которые ищутся в id, пути и описании операции"},
+                "operation":{"type":"string","description":"id операции или «METHOD /путь»: подробно о ней одной"}},
+                "required":["connection"]}""",
+            ),
+        ),
+    )
+
+    private val NOTE_TOOL = tool(
+        NOTE,
+        "Записать памятку о подключении (API или сервере MCP): что работает, какие пути и параметры нужны, какие ограничения встретились. " +
+            "Памятку видят все агенты в каждом чате — так не придётся заново разбираться. Новый текст заменяет прежний целиком; до 4000 знаков.",
+        Param("connection", "string", "Идентификатор подключения"),
+        Param("text", "string", "Памятка целиком; пустая строка стирает её"),
+    )
+
+    private fun apiCall(args: JSONObject): Result {
+        val answer = Connections.call(args.getString("connection"), JSONObject(args.toString()).apply { remove("connection") })
+        return Result(Connections.forModel(answer), answer.optBoolean("ok"))
     }
 
     /** What the chat shows next to the tool's name. */
@@ -460,6 +515,10 @@ object Tools {
             SPECIALIZED_RUN -> args.optString("id")
             SPECIALIZED_JOB -> args.optString("jobId")
             "command_register" -> "/" + args.optString("name").removePrefix("/")
+            API_CALL -> args.optString("connection") + ": " + args.optString("operation").ifBlank {
+                (args.optString("method").ifBlank { "GET" }.uppercase() + " " + args.optString("path")).trim()
+            }
+            API_OPERATIONS, NOTE -> args.optString("connection") + (args.optString("operation").ifBlank { args.optString("query") }.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
             else -> args.optString("path").ifEmpty { args.optString("id") }
                 .ifEmpty { args.keys().asSequence().firstOrNull()?.let { args.optString(it) }.orEmpty() }
         }
@@ -524,6 +583,21 @@ object Tools {
         else if (name == "goal_update") conversation.reportGoal(args.getString("progress"), args.optBoolean("done")).toString()
         else if (name in builtinNames) builtin(name, args, images, runCatching { conversation.target().vision }.getOrDefault(true))
         else if (name.startsWith("mcp_")) Mcp.run(name, args)
+        else if (name == API_CALL) apiCall(args).also { ok = it.ok }.text
+        else if (name == API_OPERATIONS) {
+            val connection = args.getString("connection")
+            val operation = args.optString("operation").trim()
+            if (operation.isNotEmpty()) Connections.operation(connection, operation).toString(1)
+            else Connections.operations(connection, args.optString("query")).let { list ->
+                if (list.length() == 0) "Таких операций нет." else (0 until list.length()).joinToString("\n") { i ->
+                    list.getJSONObject(i).let { "${it.getString("id")} — ${it.getString("method")} ${it.getString("path")}" + it.optString("summary").takeIf { s -> s.isNotBlank() }?.let { s -> ": $s" }.orEmpty() }
+                }
+            }
+        }
+        else if (name == NOTE) {
+            Connections.note(args.getString("connection"), args.optString("text"))
+            if (args.optString("text").isBlank()) "Памятка стёрта." else "Памятка записана."
+        }
         else Engine.call("__toolRun", name, args.toString(), timeoutMs = 300_000) as String? ?: "готово"
         val detail = when {
             file != null && file.isFile && file.length() < 400_000 -> Workspace.unified(before, file.readText())

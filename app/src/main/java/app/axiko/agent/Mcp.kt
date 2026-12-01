@@ -27,25 +27,37 @@ object Mcp {
     private val listed = HashMap<String, Pair<Long, JSONArray>>()
     private val failures = HashMap<String, String>()
 
-    /** `[{id, name, url}]` */
+    /**
+     * `[{id, name, url, about, note, told}]`: what the server is for in the owner's words, the
+     * agent's memo about it, and what the server says of itself when a session opens.
+     */
     fun servers(): JSONArray = runCatching { JSONArray(App.prefs.getString(PREF, "[]")) }.getOrElse { JSONArray() }
 
-    /** Saves the list; a `token` given with a server goes to the vault, not to the settings. */
+    /**
+     * Saves the list; a `token` given with a server goes to the vault, bound to the server's
+     * address (see [Connections]), not to the settings. A server given without `note` keeps its memo.
+     */
     @Synchronized
     fun setServers(list: JSONArray) {
         val clean = JSONArray()
         val kept = HashSet<String>()
+        val before = servers()
         for (i in 0 until list.length()) {
             val server = list.getJSONObject(i)
             val id = server.getString("id")
             kept.add(id)
-            if (server.has("token")) {
-                val token = server.optString("token")
-                if (token.isBlank()) Vault.remove("mcp.$id") else Vault.set("mcp.$id", token)
-            }
-            clean.put(JSONObject().put("id", id).put("name", server.optString("name")).put("url", server.optString("url").trim()))
+            val url = server.optString("url").trim()
+            if (server.has("token")) Connections.setKey("mcp.$id", server.optString("token"), url)
+            val stored = (0 until before.length()).map { before.getJSONObject(it) }.firstOrNull { it.getString("id") == id }
+            val note = if (server.has("note")) server.optString("note").trim() else stored?.optString("note").orEmpty()
+            require(note.length <= Connections.NOTE_MAX) { "Памятка длиннее ${Connections.NOTE_MAX} знаков" }
+            clean.put(
+                JSONObject().put("id", id).put("name", server.optString("name")).put("url", url)
+                    .put("about", server.optString("about").trim()).put("note", note)
+                    .put("told", stored?.takeIf { it.optString("url") == url }?.optString("told").orEmpty()),
+            )
         }
-        Vault.names().filter { it.startsWith("mcp.") && it.removePrefix("mcp.") !in kept }.forEach { Vault.remove(it) }
+        Vault.names().filter { it.startsWith("mcp.") && it.removePrefix("mcp.") !in kept }.forEach { Connections.forgetKey(it) }
         App.prefs.edit().putString(PREF, clean.toString()).apply()
         sessions.clear()
         listed.clear()
@@ -68,7 +80,7 @@ object Mcp {
         if (params != null) message.put("params", params)
         val request = Request.Builder().url(server.getString("url")).apply {
             header("Accept", "application/json, text/event-stream")
-            Vault.get("mcp." + server.getString("id"))?.let { header("Authorization", "Bearer $it") }
+            Connections.keyFor("mcp." + server.getString("id"), server.getString("url"))?.let { header("Authorization", "Bearer $it") }
             session.id?.let { header("Mcp-Session-Id", it) }
             if (session.ready) header("MCP-Protocol-Version", session.version)
         }.post(message.toString().toRequestBody(json)).build()
@@ -114,6 +126,7 @@ object Mcp {
             )
             session.version = hello?.optString("protocolVersion").orEmpty().ifBlank { VERSION }
             session.ready = true
+            hello?.optString("instructions")?.trim()?.take(Connections.NOTE_MAX)?.let { told -> remember(id, "told", told) }
             post(server, session, "notifications/initialized", null, notify = true)
         }
         return session
@@ -169,7 +182,30 @@ object Mcp {
         return answer
     }
 
+    /** Sets one field of a kept server, when it differs. */
+    @Synchronized
+    private fun remember(id: String, field: String, value: String) {
+        val all = servers()
+        for (i in 0 until all.length()) {
+            val server = all.getJSONObject(i)
+            if (server.getString("id") != id) continue
+            if (server.optString(field) == value) return
+            server.put(field, value)
+            App.prefs.edit().putString(PREF, all.toString()).apply()
+            return
+        }
+    }
+
+    /** The agent's memo about the server [id]. */
+    fun note(id: String, text: String) {
+        server(id)
+        remember(id, "note", text)
+    }
+
     private fun slug(text: String): String = text.lowercase().replace(Regex("[^a-z0-9_]+"), "_").trim('_')
+
+    /** How the names of the server's tools begin. */
+    fun prefix(server: JSONObject): String = "mcp_" + slug(server.optString("name")).ifBlank { slug(server.getString("id")) } + "_"
 
     /** Every server's tools as the model sees them: name, description, parameters, and where it leads. */
     fun offered(): List<JSONObject> {
@@ -195,7 +231,7 @@ object Mcp {
     }
 
     private fun ArrayList<JSONObject>.put(server: JSONObject, tool: JSONObject, id: String) {
-        val name = ("mcp_" + slug(server.optString("name").ifBlank { id }) + "_" + slug(tool.getString("name"))).take(64)
+        val name = (prefix(server) + slug(tool.getString("name"))).take(64)
         add(
             JSONObject().put("name", name)
                 .put("description", ("[${server.optString("name")}] " + tool.optString("description")).take(1000))
@@ -218,7 +254,7 @@ object Mcp {
         for (i in 0 until all.length()) {
             val server = all.getJSONObject(i)
             val id = server.getString("id")
-            val entry = JSONObject(server.toString()).put("token", Vault.get("mcp.$id") != null)
+            val entry = JSONObject(server.toString()).put("type", "mcp").put("key", Connections.keyState("mcp.$id", server.optString("url")))
             try {
                 entry.put("tools", tools(id, refresh = true).length())
             } catch (error: Exception) {

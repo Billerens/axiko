@@ -55,7 +55,7 @@ The feature is `secrets.sealed`. Use secrets without displaying them.
   Provider records expose `hasKey`; legacy consumers may see the mask `••••••••`. Setting a
   new `key` replaces it; an empty string or the mask keeps it; `dropKey: true` removes it.
   `models.resolve` exposes `hasKey`, not the value.
-- Shell-owned names (`provider.*`, `mcp.*`, `oauth.*`, `hf.token`, `backup.password`) are rejected
+- Shell-owned names (`provider.*`, `mcp.*`, `api.*`, `oauth.*`, `hf.token`, `backup.password`) are rejected
   by script `secret.get`, `secret.set`, `secret.remove` and omitted from `secret.names`.
   `secret.has(name)` tests presence. `secret.ask` obtains a value through a native owner dialog.
 - Module requests can refer to `{{secret:name}}` in the URL, headers or body of
@@ -66,6 +66,9 @@ The feature is `secrets.sealed`. Use secrets without displaying them.
   tasks are cleaned on the corresponding migration. Redaction covers complete values,
   JSON/URL representations and sufficiently long prefixes; do not treat it as an invitation
   to return sensitive material.
+- The key of a connection (`mcp.<id>`, `api.<id>`) is bound to the origin it was entered for.
+  The shell sends it only to that scheme, host and port; after the address of a connection
+  changes, the owner enters the key again. See "Connections".
 - Rhino does not expose the direct `Vault`, `Models`, `java.security.KeyStore`,
   `java.security.KeyStoreSpi` or `android.security.*` entry points. This is defense in depth,
   not a sandbox: reflection and the broader legacy runtime remain powerful. The store's
@@ -73,6 +76,42 @@ The feature is `secrets.sealed`. Use secrets without displaying them.
 
 The LAN access code remains a normal setting. Review of a package and redaction do not prove
 that intentionally malicious code cannot disclose data; see the [review rules](marketplace/review-rules.md).
+
+
+## Connections
+
+Settings → Connections lists the MCP servers and web APIs that agents and modules use.
+Each connection has `name`, `about` (what it is for, in the owner's words) and `note` (a memo
+of up to 4000 characters that agents keep with the `connection_note` tool or
+`connections.note(id, text)`). An MCP server also keeps `told`, the `instructions` it returned
+from `initialize`; it is shown when `about` is empty. Every agent's prompt lists the
+connections with these texts.
+
+`connections.key(name, url, basic?)` opens the system dialog for the key of `mcp.<id>` or
+`api.<id>`; its title names the host of `url`, and the key is bound to that origin.
+`connections.forgetKey(name)` removes it. The page never holds the value.
+
+An API connection is `{id, name, about, url, auth: {kind, name?}, spec, docs, note}`, where
+`kind` is `none`, `bearer` (`Authorization: Bearer`), `header` (`name` is the header), `query`
+(`name` is the parameter) or `basic` (the key is `login:password`). `api.list()` adds `type`,
+`key` (`set`, `none` or `moved`) and the number of `operations`; `api.set(list)` saves the list
+and removes the keys and descriptions of connections no longer in it.
+
+`api.spec.import(id, source)` reads an OpenAPI 3.x or Swagger 2.0 description in JSON or YAML,
+from its address or its text, keeps it in `state/openapi/<id>.json` and returns
+`{title, about, url, auth, operations}`; the connection itself is not changed.
+`api.operations(id, query?)` lists `{id, method, path, summary}`, and `api.operation(id, op)`
+describes one operation with its references put in place.
+
+`api.call(id, request)` sends one request:
+`{operation?, params?, method?, path?, query?, headers?, json?, body?, form?, save?}`. With
+`operation` the method and path come from the description and `params` go to the path, the
+query or the headers as it says. Without it `{name}` in `path` is filled from `params`. The
+path stays under the connection's address. The shell adds the key, sends it only over HTTPS
+(or to a local address), and removes it from the answer:
+`{status, ok, contentType, headers, text?, json?, size, saved?}`; `save` writes the body to a
+workspace file. Agents use the same through `api_call` and `api_operations`, offered while at
+least one API is connected; agents reached over the LAN are not offered them.
 
 ## Scheduling, lifecycle and device state
 

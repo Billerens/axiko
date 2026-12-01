@@ -108,6 +108,10 @@ axiko.secret.ask(name, title) → true/false; axiko.secret.has(name) → true/fa
 axiko.shell('ls -la') → { code, out }; axiko.shell('pm list packages', { privileged: true })   // права ADB — через Shizuku
 axiko.oauth.connect(name, { authUrl, tokenUrl, clientId, clientSecret, scope, extra }) → вход в браузере; axiko.oauth.token(name) → токен доступа
 axiko.mcp.servers() / .tools(server) / .call(server, tool, args)   // серверы MCP, подключённые владельцем
+axiko.api.list() → [{ id, name, about, url, key, operations, … }]   // API, подключённые владельцем; ключ подставляет оболочка
+axiko.api.call(id, { operation, params, json }) / axiko.api.call(id, { method, path, query, json, save: 'data/…' })
+     // → { status, ok, contentType, headers, text, json, size, saved }; axiko.api.operations(id, слова) / .operation(id, op)
+axiko.api.importSpec(id, адресИлиТекст); axiko.api.note(id, текст)   // описание OpenAPI; памятка о подключении для агентов
 axiko.linux('python3 script.py') → { code, out }; axiko.linux.spawn(name, cmd) / .stop(name) / .alive(name) / .log(name)   // Ubuntu; данные модулей там в /axiko
 require('lib/memory').save(text, tags) / .search(query, limit) / .recent(limit)        // долгая память
 axiko.screen.read() → { app, package, outline }; axiko.screen.click(n) / .type(text, n) / .scroll(n) / .tap(x, y) / .back() / .openApp(name) / .shot()
@@ -272,7 +276,7 @@ s.get([1, 2, 3]); s.draw([4, 5]); s.ahead(рекорд, { ahead: 6 }); s.status(
 - Модули: `modules.list`, `modules.remove(id)`, `icon.set('module'|'agent', id, {icon}|{image}|{})`.
 - Командная строка: `shell.run(command, privileged?, timeoutSeconds?)`, `shizuku.status`.
 - Расписание и ярлыки: `job.list`, `shortcut.pin(title, path)` — ярлык экрана на рабочий стол телефона.
-- Изменения и расход: `snap.changes(id)`, `snap.diff(id, path)`, `usage.summary(days)`; секреты — `secret.has/ask/set/remove/names`, `secret.get` только для секретов модулей (секреты оболочки — ключи провайдеров, токены MCP и входов — не читаются), `http.secret(options)` — запрос с `{{secret:имя}}`; вложения следующего сообщения — `inbox.peek/add/drop`.
+- Изменения и расход: `snap.changes(id)`, `snap.diff(id, path)`, `usage.summary(days)`; секреты — `secret.has/ask/set/remove/names`, `secret.get` только для секретов модулей (секреты оболочки — ключи провайдеров, токены MCP и входов — не читаются), `http.secret(options)` — запрос с `{{secret:имя}}`; подключения — `api.list/set/call/operations/operation/spec.import/spec.drop`, `connections.note/key/forgetKey` (ключ — только через системное окно); вложения следующего сообщения — `inbox.peek/add/drop`.
 - Резервная копия: всё личное (рабочая папка, данные модулей, чаты, настройки, секреты) одним зашифрованным файлом `.axb` — «Настройки → Система → Резервная копия» (`ui/settings/index.html?tab=system`). Сохранить копию, восстановить из неё и включить автокопию может только владелец на этом экране: пароль спрашивает системный диалог оболочки, через чат и страницы он не проходит, поэтому инструмента агента нет — подскажите, куда нажать. Операции `backup.*` служат экрану настроек; из них читайте только `backup.status` → `{last?: {at, name, bytes, auto, files}, auto: {mode, keep, time, folder, folderOk, password, next}, history, busy?, error?}`. Модели, Linux-окружение и входы на сайтах в копию не входят.
 - Прочее: `snap.list`, `snap.restore(id)`, `snap.storage` (объём истории и общих объектов), `snap.migrate` (проверить и продолжить перенос старой истории), `pref.get(key)`, `pref.set(key, value)`, `webcache.info`, `webcache.clear`, `sys.info`, `log.engine(n)`.
 

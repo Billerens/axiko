@@ -80,7 +80,7 @@ object Vault {
         activity.runOnUiThread {
             val field = EditText(activity).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                this.hint = hint
+                this.hint = I18n.t(hint)
             }
             val pad = (20 * activity.resources.displayMetrics.density).toInt()
             val holder = FrameLayout(activity).apply {
@@ -88,17 +88,17 @@ object Vault {
                 addView(field)
             }
             AlertDialog.Builder(activity)
-                .setTitle(title)
-                .setMessage("Значение сохранится в защищённом хранилище телефона под именем «$name». В чат оно не попадёт.")
+                .setTitle(I18n.t(title))
+                .setMessage(I18n.t("Значение сохранится в защищённом хранилище телефона под именем «$name». В чат оно не попадёт."))
                 .setView(holder)
-                .setPositiveButton("Сохранить") { _, _ ->
+                .setPositiveButton(I18n.t("Сохранить")) { _, _ ->
                     val value = field.text.toString()
                     if (value.isNotEmpty()) {
                         set(name, value)
                         saved = true
                     }
                 }
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton(I18n.t("Отмена"), null)
                 .setOnDismissListener { done.countDown() }
                 .show()
         }

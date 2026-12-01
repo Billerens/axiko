@@ -32,8 +32,8 @@ android {
         // only for apps targeting it (typed foreground services, read-only dynamic code,
         // tighter background launches) stay off for a personal, sideloaded app.
         targetSdk = 33
-        versionCode = 27
-        versionName = "0.3.23"
+        versionCode = 28
+        versionName = "0.3.24"
         resValue("string", "update_signer_sha256", updateSignerSha256)
         // The phone needs arm64 only; x86_64 is for the emulator. `-Pphone` leaves it out (about 70 MB less).
         ndk { abiFilters += if (project.hasProperty("phone")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
@@ -178,6 +178,8 @@ dependencies {
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
     implementation("org.jsoup:jsoup:1.17.2")
+    // Reads OpenAPI descriptions written in YAML (agent/OpenApi.kt).
+    implementation("org.snakeyaml:snakeyaml-engine:2.7")
     // Draws an SVG where no page runs: the button over other apps (sense/BubbleLook.kt).
     implementation("com.caverock:androidsvg-aar:1.4")
     // The rights of ADB without a computer, when the owner runs Shizuku.

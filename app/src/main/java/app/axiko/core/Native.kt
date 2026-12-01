@@ -21,6 +21,7 @@ import app.axiko.agent.Usage
 import app.axiko.agent.Llm
 import app.axiko.agent.LocalLlm
 import app.axiko.agent.Mcp
+import app.axiko.agent.Connections
 import app.axiko.agent.Models
 import app.axiko.agent.SpecializedModels
 import app.axiko.agent.Tasks
@@ -529,6 +530,31 @@ object Native {
         "mcp.status" -> Mcp.status()
         "mcp.tools" -> Mcp.tools(args.getString(0))
         "mcp.call" -> Mcp.call(args.getString(0), args.getString(1), args.optJSONObject(2) ?: JSONObject())
+        // Web APIs the owner connected: the list, a request with the key put in by the shell, the OpenAPI description.
+        "api.list" -> Connections.list()
+        "api.set" -> {
+            Connections.setApis(args.getJSONArray(0))
+            true
+        }
+        "api.call" -> Connections.call(args.getString(0), args.optJSONObject(1) ?: JSONObject())
+        "api.operations" -> Connections.operations(args.getString(0), args.optString(1))
+        "api.operation" -> Connections.operation(args.getString(0), args.getString(1))
+        "api.spec.import" -> Connections.importSpec(args.getString(0), args.getString(1))
+        "api.spec.drop" -> {
+            Connections.dropSpec(args.getString(0))
+            true
+        }
+        // Of any connection: the agent's memo; the key, typed by the owner in the system dialog for the given address.
+        "connections.note" -> {
+            Connections.note(args.getString(0), args.optString(1))
+            true
+        }
+        "connections.key" -> Connections.askKey(args.getString(0), args.getString(1), args.optBoolean(2))
+        "connections.forgetKey" -> {
+            require(args.getString(0).let { it.startsWith("api.") || it.startsWith("mcp.") }) { "Это не ключ подключения" }
+            Connections.forgetKey(args.getString(0))
+            true
+        }
         // Signing in to a service: (name, {authUrl, tokenUrl, clientId, clientSecret?, scope, extra?}).
         "oauth.connect" -> OAuth.connect(args.getString(0), args.getJSONObject(1))
         "oauth.start" -> OAuth.start(args.getString(0), args.getJSONObject(1))

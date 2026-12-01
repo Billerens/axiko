@@ -545,6 +545,27 @@ exports.mcp = {
   call: function (server, tool, args) { return native('mcp.call', server, tool, args || {}); }
 };
 
+// ---- web APIs the owner connected in Settings: the shell puts the key in and takes it out ----
+
+exports.api = {
+  /** [{id, name, about, url, auth, spec, docs, note, key: 'set'|'none'|'moved', operations}] */
+  list: function () { return native('api.list'); },
+  /**
+   * axiko.api.call('weather', { operation: 'getForecast', params: { city: 'Moscow' } })
+   * axiko.api.call('weather', { method: 'GET', path: '/v1/forecast', query: { q: 'Moscow' } })
+   * → { status, ok, contentType, headers, text?, json?, size, saved? }; save: 'data/…' writes the answer to a file.
+   */
+  call: function (id, request) { return native('api.call', id, request || {}); },
+  /** Operations of the OpenAPI description: [{id, method, path, summary}], narrowed by words. */
+  operations: function (id, query) { return native('api.operations', id, query || ''); },
+  /** What one operation takes and returns. */
+  operation: function (id, operation) { return native('api.operation', id, operation); },
+  /** Reads a description (its address or its text) for the connection: {title, about, url, auth, operations}. */
+  importSpec: function (id, source) { return native('api.spec.import', id, source); },
+  /** The agents' memo about a connection (an API or an MCP server). */
+  note: function (id, text) { native('connections.note', id, text || ''); }
+};
+
 // ---- the Linux environment (Ubuntu under PRoot; the owner installs it in Settings) ------------
 
 /**

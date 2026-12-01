@@ -516,10 +516,10 @@
 
   <div class="tab" data-tab="links">
     <section class="section">
-      <h2>Серверы инструментов</h2>
-      <p class="muted small">Серверы MCP: их инструменты появляются у агентов. Нужен адрес и, если сервер требует, ключ доступа.</p>
-      <div class="list" id="mcp"></div>
-      <button class="btn soft" id="add-mcp">Добавить сервер</button>
+      <h2>Подключения</h2>
+      <p class="muted small">Серверы MCP и API, с которыми работают агенты и модули.</p>
+      <div class="list" id="connections"></div>
+      <button class="btn soft" id="add-connection">Добавить подключение</button>
     </section>
 
     <section class="section">
@@ -1587,58 +1587,233 @@
       h('button', { class: 'btn', disabled: now >= STEPS.max, onclick: step(STEPS.by), 'aria-label': 'Больше шагов' }, '+'));
   }
 
-  // ---- MCP servers ------------------------------------------------------------------------------
+  // ---- connections: MCP servers and web APIs ------------------------------------------------------
 
   let mcpServers = [];
+  let apiList = [];
+  const AUTH_KINDS = [
+    ['none', 'Без ключа'],
+    ['bearer', 'Заголовок Authorization: Bearer'],
+    ['header', 'Свой заголовок'],
+    ['query', 'Параметр в адресе'],
+    ['basic', 'Логин и пароль'],
+  ];
+  const hostOf = url => { try { return new URL(url).host; } catch (error) { return ''; } };
 
-  async function renderMcp() {
-    const list = document.getElementById('mcp');
-    mcpServers = await axiko.native('mcp.servers');
-    if (!mcpServers.length) {
-      list.replaceChildren(h('div', { class: 'empty' }, 'Пока ни одного. Сервер MCP даёт агентам готовые инструменты: почту, календарь, базы знаний.'));
+  async function renderConnections() {
+    const list = document.getElementById('connections');
+    [mcpServers, apiList] = await Promise.all([axiko.native('mcp.servers'), axiko.native('api.list')]);
+    if (!mcpServers.length && !apiList.length) {
+      list.replaceChildren(h('div', { class: 'empty' }, 'Пока ни одного. Сервер MCP даёт агентам готовые инструменты, API — доступ к сервису по его ключу.'));
       return;
     }
-    const row = (server, state) => h('button', { onclick: () => editMcp(server) },
+    const moved = h('div', { class: 'value', style: 'color: var(--danger)' }, 'Адрес изменился: ключ нужно ввести заново');
+    const mcpRow = (server, state) => h('button', { onclick: () => editMcp(server) },
       h('span', { class: 'grow' },
         h('div', { style: 'font-weight: 600' }, server.name),
-        h('div', { class: 'value' }, server.url),
+        h('div', { class: 'value', style: 'font-family: inherit' }, server.about || server.told || server.url),
+        state && state.key === 'moved' && moved.cloneNode(true),
         state && state.error && h('div', { class: 'value', style: 'color: var(--danger)' }, state.error)),
-      state ? h('span', { class: 'badge' }, state.error ? 'нет связи' : 'инструментов: ' + state.tools) : h('span', { class: 'spinner' }));
-    list.replaceChildren(...mcpServers.map(server => row(server)));
+      state ? h('span', { class: 'badge' }, state.error ? 'MCP, нет связи' : 'MCP, инструментов: ' + state.tools) : h('span', { class: 'spinner' }));
+    const apiRow = api => h('button', { onclick: () => editApi(api) },
+      h('span', { class: 'grow' },
+        h('div', { style: 'font-weight: 600' }, api.name),
+        h('div', { class: 'value', style: 'font-family: inherit' }, api.about || api.url),
+        api.key === 'moved' && moved.cloneNode(true)),
+      h('span', { class: 'badge' }, api.operations ? 'API, операций: ' + api.operations : 'API'));
+    const draw = states => list.replaceChildren(
+      ...mcpServers.map(server => mcpRow(server, states && states.find(state => state.id === server.id))),
+      ...apiList.map(apiRow));
+    draw(null);
     // Asking every server takes a moment: the list shows at once, the state follows.
-    const states = await axiko.native('mcp.status');
-    list.replaceChildren(...mcpServers.map(server => row(server, states.find(state => state.id === server.id))));
+    if (mcpServers.length) draw(await axiko.native('mcp.status'));
+    else draw([]);
+  }
+
+  /** The row of a connection's key: its state and the button that opens the system dialog. */
+  function keyRow(name, url, basic) {
+    const state = h('div', { class: 'value', style: 'font-family: inherit' });
+    const enter = h('button', { class: 'btn soft' });
+    const forget = h('button', { class: 'btn soft' }, 'Убрать');
+    let current = 'none';
+    const show = value => {
+      current = value;
+      state.textContent = value === 'set' ? 'Введён' : value === 'moved' ? 'Введён для другого адреса' : 'Не введён';
+      enter.textContent = value === 'none' ? 'Ввести ключ' : 'Ввести заново';
+      forget.hidden = value === 'none';
+    };
+    enter.onclick = async () => {
+      if (!hostOf(url().trim())) { ui.toast('Сначала укажите адрес'); return; }
+      if (await axiko.native('connections.key', name, url().trim(), basic && basic())) show('set');
+    };
+    forget.onclick = async () => {
+      await axiko.native('connections.forgetKey', name);
+      show('none');
+    };
+    const box = h('div', { class: 'field' }, h('span', {}, 'Ключ'),
+      h('div', { style: 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap' },
+        h('span', { class: 'grow' }, state), enter, forget));
+    return { box, show, get state() { return current; } };
+  }
+
+  function chooseConnection() {
+    let close = null;
+    const option = (title, text, open) => h('button', { onclick: () => { close(); open(null); } },
+      h('span', { class: 'grow' },
+        h('div', { style: 'font-weight: 600' }, title),
+        h('div', { class: 'value', style: 'font-family: inherit' }, text)),
+      h('span', { class: 'muted' }, ui.icon('right')));
+    close = ui.sheet([
+      h('h3', {}, 'Новое подключение'),
+      h('div', { class: 'list' },
+        option('Сервер MCP', 'Готовые инструменты: почта, календарь, базы знаний', editMcp),
+        option('API', 'Сервис по адресу и ключу, с описанием OpenAPI или без', editApi)),
+    ]);
   }
 
   function editMcp(server) {
     const isNew = !server;
-    const draft = Object.assign({ id: 'm' + Date.now().toString(36), name: '', url: '' }, server);
+    const draft = Object.assign({ id: 'm' + Date.now().toString(36), name: '', url: '', about: '', note: '' }, server);
     const name = h('input', { class: 'input', value: draft.name, placeholder: 'Например, Почта' });
+    const about = h('textarea', { class: 'input', rows: 3, placeholder: draft.told || 'Для чего агентам этот сервер' });
+    about.value = draft.about || '';
     const url = h('input', { class: 'input mono', value: draft.url, placeholder: 'https://…/mcp', inputMode: 'url', autocapitalize: 'off' });
-    const token = h('input', { class: 'input mono', type: 'password', placeholder: isNew ? 'Если сервер его требует' : 'Оставьте пустым, чтобы не менять', autocomplete: 'off' });
+    const key = keyRow('mcp.' + draft.id, () => url.value);
+    const note = h('textarea', { class: 'input', rows: 4 });
+    note.value = draft.note || '';
     let close = null;
     const save = async list => {
-      await axiko.native('mcp.setServers', list);
+      try {
+        await axiko.native('mcp.setServers', list);
+      } catch (error) {
+        ui.toast(error.message || String(error));
+        return;
+      }
       close();
-      renderMcp();
+      renderConnections();
     };
     close = ui.sheet([
-      h('h3', {}, isNew ? 'Новый сервер инструментов' : draft.name),
+      h('h3', {}, isNew ? 'Новый сервер MCP' : draft.name),
       field('Название', name),
+      field('Зачем', about),
       field('Адрес', url),
-      field('Ключ доступа', token),
+      key.box,
+      field('Памятка агентов', note),
       h('div', { class: 'actions' },
-        !isNew && h('button', { class: 'btn danger', onclick: () => save(mcpServers.filter(item => item.id !== draft.id)) }, 'Удалить'),
+        !isNew && h('button', { class: 'btn danger', onclick: async () => {
+          if (await ui.confirm('Удалить подключение «' + draft.name + '»? Его ключ тоже удалится.', 'Удалить', true)) {
+            save(mcpServers.filter(item => item.id !== draft.id));
+          }
+        } }, 'Удалить'),
         h('button', { class: 'btn primary', onclick: () => {
-          if (!url.value.trim()) { ui.toast('Укажите адрес'); return; }
-          const entry = { id: draft.id, name: name.value.trim() || new URL(url.value.trim()).host, url: url.value.trim() };
-          if (token.value.trim() || isNew) entry.token = token.value.trim();
+          if (!hostOf(url.value.trim())) { ui.toast('Укажите адрес'); return; }
+          const entry = { id: draft.id, name: name.value.trim() || hostOf(url.value.trim()), url: url.value.trim(), about: about.value.trim(), note: note.value.trim() };
           save(isNew ? mcpServers.concat([entry]) : mcpServers.map(item => (item.id === entry.id ? entry : item)));
         } }, 'Сохранить')),
     ]);
+    key.show('none');
+    if (!isNew) axiko.native('mcp.status').then(states => {
+      const state = states.find(item => item.id === draft.id);
+      if (state) key.show(state.key);
+    }).catch(() => {});
   }
 
-  document.getElementById('add-mcp').onclick = () => editMcp(null);
+  function editApi(api) {
+    const isNew = !api;
+    const draft = Object.assign({ id: 'a' + Date.now().toString(36), name: '', url: '', about: '', auth: { kind: 'none' }, spec: '', docs: '', note: '', operations: 0, key: 'none' }, api);
+    const name = h('input', { class: 'input', value: draft.name, placeholder: 'Например, Погода' });
+    const about = h('textarea', { class: 'input', rows: 3, placeholder: 'Для чего агентам это API' });
+    about.value = draft.about || '';
+    const spec = h('input', { class: 'input mono', value: draft.spec, placeholder: 'https://…/openapi.json', inputMode: 'url', autocapitalize: 'off' });
+    const specState = h('div', { class: 'value', style: 'font-family: inherit' });
+    let operations = draft.operations;
+    const showSpec = () => { specState.textContent = operations ? 'Операций: ' + operations : 'Не загружено'; };
+    const load = h('button', { class: 'btn soft' }, 'Загрузить');
+    const url = h('input', { class: 'input mono', value: draft.url, placeholder: 'https://api.example.com/v1', inputMode: 'url', autocapitalize: 'off' });
+    const kind = h('select', { class: 'input' }, AUTH_KINDS.map(([value, label]) => h('option', { value }, label)));
+    kind.value = (draft.auth && draft.auth.kind) || 'none';
+    const keyName = h('input', { class: 'input mono', value: (draft.auth && draft.auth.name) || '', placeholder: 'X-API-Key', autocapitalize: 'off' });
+    const keyNameField = field('Имя заголовка или параметра', keyName);
+    const key = keyRow('api.' + draft.id, () => url.value, () => kind.value === 'basic');
+    const docs = h('input', { class: 'input mono', value: draft.docs, placeholder: 'https://…', inputMode: 'url', autocapitalize: 'off' });
+    const note = h('textarea', { class: 'input', rows: 4 });
+    note.value = draft.note || '';
+    const showKind = () => {
+      keyNameField.hidden = !(kind.value === 'header' || kind.value === 'query');
+      key.box.hidden = kind.value === 'none';
+      keyName.placeholder = kind.value === 'query' ? 'api_key' : 'X-API-Key';
+    };
+    kind.onchange = showKind;
+    load.onclick = async () => {
+      const source = spec.value.trim();
+      if (!source) { ui.toast('Укажите адрес описания'); return; }
+      load.disabled = true;
+      specState.replaceChildren(h('span', { class: 'spinner' }));
+      try {
+        const found = await axiko.native('api.spec.import', draft.id, source);
+        operations = found.operations;
+        if (!url.value.trim() && found.url) url.value = found.url;
+        if (!name.value.trim() && found.title) name.value = found.title;
+        if (!about.value.trim() && found.about) about.value = found.about;
+        if (kind.value === 'none' && found.auth) {
+          kind.value = found.auth.kind;
+          if (found.auth.name) keyName.value = found.auth.name;
+          showKind();
+        }
+      } catch (error) {
+        ui.toast(error.message || String(error));
+      }
+      load.disabled = false;
+      showSpec();
+    };
+    let close = null;
+    const save = async list => {
+      try {
+        await axiko.native('api.set', list);
+      } catch (error) {
+        ui.toast(error.message || String(error));
+        return;
+      }
+      close();
+      renderConnections();
+    };
+    const strip = item => ({ id: item.id, name: item.name, about: item.about, url: item.url, auth: item.auth, spec: item.spec, docs: item.docs, note: item.note });
+    close = ui.sheet([
+      h('h3', {}, isNew ? 'Новое API' : draft.name),
+      field('Название', name),
+      field('Зачем', about),
+      h('div', { class: 'field' }, h('span', {}, 'Описание OpenAPI'),
+        h('div', { style: 'display: flex; gap: 8px; align-items: center' }, h('span', { class: 'grow' }, spec), load),
+        specState),
+      field('Адрес API', url),
+      field('Как передавать ключ', kind),
+      keyNameField,
+      key.box,
+      field('Документация', docs),
+      field('Памятка агентов', note),
+      h('div', { class: 'actions' },
+        !isNew && h('button', { class: 'btn danger', onclick: async () => {
+          if (await ui.confirm('Удалить подключение «' + draft.name + '»? Его ключ и описание тоже удалятся.', 'Удалить', true)) {
+            save(apiList.filter(item => item.id !== draft.id).map(strip));
+          }
+        } }, 'Удалить'),
+        h('button', { class: 'btn primary', onclick: () => {
+          if (!hostOf(url.value.trim())) { ui.toast('Укажите адрес API'); return; }
+          if ((kind.value === 'header' || kind.value === 'query') && !keyName.value.trim()) { ui.toast('Укажите имя заголовка или параметра'); return; }
+          const entry = {
+            id: draft.id, name: name.value.trim() || hostOf(url.value.trim()), about: about.value.trim(), url: url.value.trim(),
+            auth: { kind: kind.value, name: keyName.value.trim() }, spec: spec.value.trim(), docs: docs.value.trim(), note: note.value.trim(),
+          };
+          const rest = apiList.map(strip);
+          save(isNew ? rest.concat([entry]) : rest.map(item => (item.id === entry.id ? entry : item)));
+        } }, 'Сохранить')),
+    ]);
+    key.show(draft.key || 'none');
+    showKind();
+    showSpec();
+  }
+
+  document.getElementById('add-connection').onclick = chooseConnection;
 
   // ---- secrets --------------------------------------------------------------------------------
 
@@ -2924,7 +3099,7 @@
   cacheSize();
   renderBackup();
   renderSecrets();
-  renderMcp();
+  renderConnections();
   renderLan();
   renderOutside();
   renderWidgets();

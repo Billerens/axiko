@@ -1955,6 +1955,9 @@ class Conversation(
             append("Вы — агент `${spec.id}`; ваша папка — `$home/`.\n")
             append("Модули:\n").append(modules).append('\n')
             append("Другие агенты:\n").append(agents).append('\n')
+            runCatching { Connections.prompt() }.getOrNull()?.takeIf { it.isNotBlank() }?.let {
+                append("Подключения (ключи к ним подставляет оболочка):\n").append(it).append('\n')
+            }
             append("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}).\n")
             append("Дата: ").append(SimpleDateFormat("yyyy-MM-dd, EEEE", Locale("ru")).format(Date())).append('\n')
             val language = app.axiko.core.I18n.language

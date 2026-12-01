@@ -21,7 +21,7 @@ import java.net.URLEncoder
  * a value out and disguise it is stopped by the review of what gets installed, not by this file.
  */
 object Secrets {
-    private val SHELL_PREFIXES = listOf("provider.", "mcp.", "oauth.")
+    private val SHELL_PREFIXES = listOf("provider.", "mcp.", "oauth.", "api.")
     private val SHELL_NAMES = setOf("hf.token", "backup.password")
 
     /** A secret of the shell itself: scripts do not read it, list it, write it or remove it. */
