@@ -710,6 +710,17 @@
       if (!editor || !editor.canLeave || await editor.canLeave()) T.login();
     } else refreshData();
   });
+  // This browser leaves: its session ends on the phone, the next visit starts at the sign-in page.
+  $('sign-out').addEventListener('click', async () => {
+    if (editor?.canLeave && !await editor.canLeave()) return;
+    try {
+      await fetch('/__axiko/signout', { method: 'POST', credentials: 'same-origin', redirect: 'manual' });
+    } catch (error) {
+      notice('Не удалось выйти: телефон не отвечает', 'sign-out');
+      return;
+    }
+    location.assign('/');
+  });
   $('factory-switch').addEventListener('click', async () => {
     if (editor?.canLeave && !await editor.canLeave()) return;
     location.href = '/?factory=' + (state.factory ? '0' : '1') + location.hash;

@@ -4,7 +4,36 @@ English · [Русский](web-hub.ru.md)
 
 The hub is the owner's browser workspace for modules, games, chat and Studio. The phone
 serves it over the LAN, normally at `http://axiko.local:8765`, after access is enabled and
-the owner enters the connection key. Host name and port are configurable.
+the browser is let in. Host name and port are configurable.
+
+## Getting in
+
+A browser that is not in gets the sign-in page for every address. The page is part of the
+APK (`assets/lan/signin.html`), not of the workspace: an edit of the workspace cannot lock
+the owner out or change what an outsider sees. It takes the interface's language and the
+active theme's colours. There are two ways in:
+
+- **The key.** The form posts it to `/__axiko/signin`. A key in the address (`/?k=...`)
+  still works for scripts and is dropped from the address by a redirect.
+- **The phone.** `POST /__axiko/pair` returns `{id, code, ttl}`. The browser shows the
+  four-digit `code`, and the phone asks the owner to let in the browser with that code: a
+  dialog while the app is on screen, otherwise a notification whose "let in" button needs
+  an unlocked phone. `GET /__axiko/pair?id=...` answers `waiting`, `allowed` (with the
+  session cookie, once), `refused` or `gone`; `POST /__axiko/pair?id=...` withdraws the
+  ask. An ask waits two minutes, three may wait at once, one per address, and a refusal
+  holds that address off for five minutes. The owner can turn this way off.
+
+Each browser gets a session of its own: a random token in an `HttpOnly` cookie, of which the
+phone keeps only the hash. `lan.sessions()` lists `{id, label, address, how, created, seen}`
+and `lan.revoke(id?)` ends one session or all of them; `desk.status` names the caller's own
+`session`. `POST /__axiko/signout` ends the caller's session. A session not seen for
+`forget` days (30, 90, 365, or 0 for never; 90 by default) is dropped, and changing the key
+ends every session. A browser that holds the cookie from before sessions gets one on its
+next visit.
+
+A wrong key costs the address that offered it a wait that doubles with every five misses, up
+to 30 seconds, and its next tries queue behind that wait. The `/mcp` door takes the key as a
+bearer token under the same rule.
 
 ## Editable files and recovery
 

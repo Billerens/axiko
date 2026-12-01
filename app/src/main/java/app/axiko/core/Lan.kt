@@ -26,13 +26,18 @@ import java.util.concurrent.Semaphore
  * HTTP, so the owner's modules are at hand on a computer too. The page there talks to the
  * same engine and the same agents.
  *
- * The phone is found by a name the owner chose — `http://axiko.local:8765` (see [Mdns]) — and
- * lets in whoever knows the key, also the owner's own; the browser is asked for it once.
+ * The phone is found by a name the owner chose — `http://axiko.local:8765` (see [Mdns]). A
+ * browser gets in by the key, also the owner's own, or by asking: the owner allows it on the
+ * phone ([LanPrompt]). Each browser that is in has a session of its own ([LanAccess]), which the
+ * owner sees in the settings and can end.
  */
 object Lan {
     private const val COOKIE = "axiko"
     private const val FACTORY_COOKIE = "axiko_factory"
     private const val AUDIO_PATH = "/__axiko/audio"
+    private const val SIGNIN_PATH = "/__axiko/signin"
+    private const val SIGNOUT_PATH = "/__axiko/signout"
+    private const val PAIR_PATH = "/__axiko/pair"
     private const val AUDIO_BODY_LIMIT = 32 * 1024
     private val workers = Executors.newCachedThreadPool { task -> Thread(task, "axiko-lan").apply { isDaemon = true } }
     private val streams = EventStreams { workers.execute(it) }
@@ -58,18 +63,56 @@ object Lan {
     /** The phone's name on the network, without ".local". */
     val name: String get() = App.prefs.getString("lan.name", null)?.takeIf { it.isNotBlank() } ?: "axiko"
 
-    /** What a browser that was let in keeps instead of the key itself. */
+    /** Whether a browser may ask to be let in, for the owner to allow it on the phone. */
+    val pairing: Boolean get() = App.prefs.getString("lan.pair", "on") != "off"
+
+    /** After how many days without a visit a browser is shown out; 0 keeps it for good. */
+    val forgetDays: Int get() = App.prefs.getString("lan.forget", null)?.toIntOrNull()?.takeIf { it in FORGET_CHOICES } ?: 90
+    private val FORGET_CHOICES = setOf(0, 30, 90, 365)
+
+    /**
+     * What a browser kept before every browser had a session of its own: derived from the key.
+     * Such a browser is given a session the first time it comes back.
+     */
     private val pass: String
         get() = java.security.MessageDigest.getInstance("SHA-256").digest("axiko:$code".toByteArray())
             .take(16).joinToString("") { "%02x".format(it) }
 
+    val access: LanAccess by lazy {
+        LanAccess(
+            load = { App.prefs.getString("lan.sessions", null) },
+            save = { App.prefs.edit().putString("lan.sessions", it).apply() },
+        ).also { LanPrompt.attach(it) }
+    }
+
+    /** The browsers that are in: `[{id, label, address, how, created, seen}]`. */
+    fun sessions(): JSONArray {
+        access.forget(forgetDays)
+        return access.list()
+    }
+
+    /** Shows one browser out, or all of them when [id] is null. Their open pages lose the phone at once. */
+    fun revoke(id: String?): JSONArray {
+        if (id == null) access.closeAll() else access.close(id)
+        streams.closeAll()
+        return sessions()
+    }
+
     /**
-     * The owner's own name, key and port: `{name?, code?, port?}`; an empty key asks for a new
-     * random one. What is given is checked, and a running server takes it up at once.
+     * The owner's own name, key, port and the ways in: `{name?, code?, port?, pair?, forget?}`; an
+     * empty key asks for a new random one. What is given is checked, and a running server takes it
+     * up at once. A changed key shows every browser out.
      */
     fun setup(values: JSONObject): JSONObject {
         val edit = App.prefs.edit()
         val was = port
+        val key = code
+        if (values.has("pair")) edit.putString("lan.pair", if (values.optBoolean("pair")) "on" else "off")
+        if (values.has("forget")) {
+            val wanted = values.optInt("forget", -1)
+            require(wanted in FORGET_CHOICES) { I18n.t("Срок — 30, 90 или 365 дней, или 0, чтобы не забывать") }
+            edit.putString("lan.forget", wanted.toString())
+        }
         if (values.has("name")) {
             val wanted = values.optString("name").trim().lowercase().removeSuffix(".local")
             require(Regex("[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?").matches(wanted)) { I18n.t("Имя в сети — латинские буквы, цифры и дефис, не длиннее 32 знаков") }
@@ -88,6 +131,7 @@ object Lan {
             edit.putString("lan.port", wanted.toString())
         }
         edit.commit()
+        if (code != key) revoke(null)
         if (server != null) {
             if (port != was) {
                 stop()
@@ -115,8 +159,8 @@ object Lan {
     }
 
     /**
-     * `{on, running, port, name, code, named, addresses}` — the addresses to open in a browser:
-     * the one by name first (when the name is announced), then the ones by number.
+     * `{on, running, port, name, code, named, addresses, pair, forget}` — the addresses to open in
+     * a browser: the one by name first (when the name is announced), then the ones by number.
      */
     fun status(): JSONObject {
         val addresses = JSONArray()
@@ -133,6 +177,7 @@ object Lan {
         }
         return JSONObject().put("on", wanted).put("running", server != null).put("port", port).put("name", name)
             .put("named", Mdns.running).put("addresses", addresses).put("code", code)
+            .put("pair", pairing).put("forget", forgetDays)
     }
 
     @Synchronized
@@ -143,6 +188,7 @@ object Lan {
             return
         }
         server = socket
+        access.forget(forgetDays)
         Mdns.start(name)
         Pages.onBroadcast = { message -> push(message) }
         Thread({
@@ -182,7 +228,14 @@ object Lan {
     private class Request(
         val method: String, val path: String, val query: Map<String, String>,
         val headers: Map<String, String>, val body: ByteArray, val bodyTooLarge: Boolean,
+        /** The address as the browser sent it: the path with its query. */
+        val target: String,
     )
+
+    private fun pairs(text: String): Map<String, String> = text.split('&').filter { it.contains('=') }.associate {
+        runCatching { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+            .getOrDefault("" to "")
+    }
 
     private fun read(input: InputStream): Request? {
         val head = StringBuilder()
@@ -211,10 +264,7 @@ object Lan {
             if (read < 0) return null
             got += read
         }
-        val query = target.substringAfter('?', "").split('&').filter { it.contains('=') }.associate {
-            URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8")
-        }
-        return Request(first[0], path, query, headers, body, bodyTooLarge)
+        return Request(first[0], path, pairs(target.substringAfter('?', "")), headers, body, bodyTooLarge, target)
     }
 
     private fun send(out: OutputStream, status: String, type: String, body: ByteArray, extra: String = "") {
@@ -344,22 +394,110 @@ object Lan {
         return (if (doctype != null) html.replaceRange(doctype.range, doctype.value + tag) else tag + html).toByteArray()
     }
 
+    // ---- getting in ---------------------------------------------------------------------------
+
+    private fun cookieHeader(token: String) = "Set-Cookie: $COOKIE=$token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n"
+
+    private fun json(out: OutputStream, status: String, body: JSONObject, extra: String = "") =
+        send(out, status, "application/json; charset=utf-8", body.toString().toByteArray(), extra)
+
+    private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;")
+
+    private val signInTemplate by lazy { App.instance.assets.open("lan/signin.html").use { it.readBytes().decodeToString() } }
+
+    /**
+     * The page a browser that is not in gets, whatever it asked for. It belongs to the shell, not
+     * to the workspace: an edit of the workspace cannot lock the owner out or change what an
+     * outsider sees. Its texts are in the interface's language, its colours are the theme's.
+     */
+    private fun signInPage(wrong: Boolean, recovery: String?): String {
+        val values = mapOf(
+            "name" to escape(Agent.name),
+            "lang" to I18n.language,
+            "theme" to Themes.colors().replace("</", "<\\/"),
+            "wrong" to if (wrong) "" else "hidden",
+            "pair" to if (pairing) "" else "hidden",
+            "factory" to (recovery?.let { "<input type=\"hidden\" name=\"factory\" value=\"$it\">" } ?: ""),
+        )
+        return Regex("\\{\\{(t:)?([^\\{\\}]+)\\}\\}").replace(signInTemplate) { slot ->
+            if (slot.groupValues[1].isNotEmpty()) escape(I18n.t(slot.groupValues[2])) else values[slot.groupValues[2]] ?: ""
+        }
+    }
+
+    private const val SIGNIN_HEADERS = "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
+        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; " +
+        "connect-src 'self'; form-action 'self'; base-uri 'none'\r\n"
+
+    /**
+     * A browser that is not in. The key lets it in — typed into the form, or riding in the address
+     * and then dropped from view. Or it asks, and hears the owner's answer by asking again.
+     * Anything else gets the sign-in page.
+     */
+    private fun enter(out: OutputStream, request: Request, address: String) {
+        val label = LanAccess.label(request.headers["user-agent"])
+        val form = if (request.path == SIGNIN_PATH && request.method == "POST") pairs(String(request.body, Charsets.UTF_8)) else null
+        val offered = form?.get("k") ?: request.query["k"]
+        val recovery = (form?.get("factory") ?: request.query["factory"])?.takeIf { it == "1" || it == "0" }
+        if (access.keyFits(address, offered, code)) {
+            send(out, if (form != null) "303 See Other" else "302 Found", "text/plain", ByteArray(0),
+                cookieHeader(access.open(label, address, "key")) + factoryHeader(recovery) +
+                    "Location: " + (if (recovery == null) "/" else "/?factory=$recovery") + "\r\n")
+            return
+        }
+        when {
+            request.path == AUDIO_PATH -> audioError(out, "401 Unauthorized", "Нужно войти снова.")
+            request.path == PAIR_PATH && request.method == "POST" && request.query.containsKey("id") -> {
+                // The browser gave up waiting.
+                access.cancel(request.query["id"].orEmpty())
+                json(out, "200 OK", JSONObject().put("state", LanAccess.GONE))
+            }
+            request.path == PAIR_PATH && request.method == "POST" -> {
+                if (!pairing) {
+                    json(out, "403 Forbidden", JSONObject().put("error", I18n.t("Вход через телефон выключен")))
+                    return
+                }
+                try {
+                    val ask = access.ask(label, address)
+                    json(out, "200 OK", JSONObject().put("id", ask.id).put("code", ask.code).put("ttl", LanAccess.ASK_TTL))
+                } catch (refused: LanAccess.Refused) {
+                    json(out, "429 Too Many Requests", JSONObject().put("error", I18n.t(refused.message.orEmpty())))
+                }
+            }
+            request.path == PAIR_PATH -> {
+                val (state, token) = access.poll(request.query["id"].orEmpty())
+                json(out, "200 OK", JSONObject().put("state", state), token?.let { cookieHeader(it) }.orEmpty())
+            }
+            else -> send(out, "401 Unauthorized", "text/html; charset=utf-8", signInPage(offered != null, recovery).toByteArray(), SIGNIN_HEADERS)
+        }
+    }
+
     private fun serve(socket: Socket) {
         socket.use {
             socket.soTimeout = 30_000
             val out = socket.getOutputStream()
             val request = read(BufferedInputStream(socket.getInputStream())) ?: return
+            val address = socket.inetAddress?.hostAddress.orEmpty()
             val cookie = request.headers["cookie"].orEmpty().split(';').map { it.trim() }
                 .firstOrNull { it.startsWith("$COOKIE=") }?.substringAfter('=')
-            val known = cookie == pass
+            val session = access.find(cookie)
+            val known = session != null
             val factory = factoryMode(request)
+            val page = request.method == "GET" && request.path != "/mcp" && !request.path.startsWith("/__axiko/")
+
+            // A browser let in before browsers had sessions gets one and comes back with it.
+            if (!known && page && cookie == pass) {
+                val back = request.target.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
+                send(out, "302 Found", "text/plain", ByteArray(0),
+                    cookieHeader(access.open(LanAccess.label(request.headers["user-agent"]), address, "before")) + "Location: $back\r\n")
+                return
+            }
 
             // Agents on other machines come in by the MCP door, with the code as a bearer token.
             if (request.path == "/mcp") {
                 val token = request.headers["authorization"]?.removePrefix("Bearer ")?.trim() ?: request.query["k"]
-                if (token != code && !known) {
-                    // A key the owner chose may be short: guessing it is made slow.
-                    if (token != null) Thread.sleep(WRONG_KEY_PAUSE)
+                // A key the owner chose may be short: guessing it is made slow.
+                if (!known && !access.keyFits(address, token, code)) {
                     send(out, "401 Unauthorized", "application/json", "{\"error\":\"unauthorized\"}".toByteArray(), "WWW-Authenticate: Bearer\r\n")
                 } else if (request.method != "POST") {
                     send(out, "405 Method Not Allowed", "text/plain", ByteArray(0), "Allow: POST\r\n")
@@ -375,31 +513,21 @@ object Lan {
                 return
             }
 
-            // The key lets the browser in — typed into the form or riding in the address — and is then dropped from view.
-            val offered = request.query["k"]
-            if (offered == code) {
-                val recovery = request.query["factory"]?.takeIf { it == "1" || it == "0" }
-                val destination = if (recovery == null) "/" else "/?factory=" + recovery
-                send(out, "302 Found", "text/plain", ByteArray(0),
-                    "Set-Cookie: $COOKIE=$pass; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n" +
-                        factoryHeader(recovery) + "Location: " + destination + "\r\n")
+            if (request.path == SIGNOUT_PATH && request.method == "POST") {
+                session?.let { access.close(it.id) }
+                send(out, "303 See Other", "text/plain", ByteArray(0),
+                    "Set-Cookie: $COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax\r\nLocation: /\r\n")
                 return
             }
-            if (!known) {
-                if (offered != null) Thread.sleep(WRONG_KEY_PAUSE)
-                if (request.path == AUDIO_PATH) {
-                    audioError(out, "401 Unauthorized", "Нужно войти снова.")
-                    return
-                }
-                val page = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>" + Agent.name + "</title>" +
-                    "<body style='font:17px system-ui;background:#101010;color:#ededed;padding:40px'>" +
-                    "<h2>" + Agent.name + "</h2><p>" + I18n.t("Введите ключ из настроек приложения: вкладка «Телефон», раздел «Доступ с компьютера».") + "</p>" +
-                    (if (offered != null) "<p style='color:#ff8a8a'>" + I18n.t("Ключ не подошёл.") + "</p>" else "") +
-                    "<form>" + (request.query["factory"]?.takeIf { it == "1" || it == "0" }
-                        ?.let { "<input type=hidden name=factory value='" + it + "'>" } ?: "") +
-                    "<input name=k type=password autofocus autocomplete=current-password style='font:inherit;padding:10px;border-radius:10px;border:1px solid #2e2e2e;background:#1a1a1a;color:inherit'>" +
-                    " <button style='font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#8b7cff;color:#0f0e17'>" + I18n.t("Войти") + "</button></form></body>"
-                send(out, "401 Unauthorized", "text/html; charset=utf-8", page.toByteArray())
+            if (session == null) {
+                enter(out, request, address)
+                return
+            }
+            // A key that rode in the address of a browser already in is dropped from view.
+            if (page && request.query.containsKey("k")) {
+                val recovery = request.query["factory"]?.takeIf { it == "1" || it == "0" }
+                send(out, "302 Found", "text/plain", ByteArray(0),
+                    factoryHeader(recovery) + "Location: " + (if (recovery == null) "/" else "/?factory=$recovery") + "\r\n")
                 return
             }
 
@@ -418,7 +546,7 @@ object Lan {
                     val answer = JSONObject()
                     try {
                         val payload = JSONObject(String(request.body))
-                        val result = rpc(payload, factory, refererPath(request))
+                        val result = rpc(payload, factory, refererPath(request), session.id)
                         answer.put("ok", true)
                         if (result != null) answer.put("result", result)
                     } catch (error: Throwable) {
@@ -438,7 +566,6 @@ object Lan {
     // ---- the phone as an MCP server ---------------------------------------------------------------
 
     private const val MCP_VERSION = "2025-06-18"
-    private const val WRONG_KEY_PAUSE = 700L
 
     /**
      * One JSON-RPC message of the Model Context Protocol (Streamable HTTP, without sessions:
@@ -511,14 +638,14 @@ object Lan {
     }
 
     /** A preview's calls use the same draft as its HTML and absolute CSS/JS resources. */
-    private fun rpc(request: JSONObject, factory: Boolean, referer: String?): String? {
+    private fun rpc(request: JSONObject, factory: Boolean, referer: String?, session: String): String? {
         val draft = if (request.has("draft")) {
             request.opt("draft")?.takeIf { it != JSONObject.NULL }?.toString()?.takeIf { it.isNotBlank() }
         } else {
             draftFrom(request.optString("where")) ?: draftFrom(referer)
         }
         require(draft == null || Drafts.exists(draft)) { "Черновик уже недоступен. Откройте рабочую версию." }
-        return Drafts.within(draft) { rpcInWorkspace(request, factory) }
+        return Drafts.within(draft) { rpcInWorkspace(request, factory, session) }
     }
 
     private val browserVoicePattern = Regex("web-[a-z0-9-]{1,48}")
@@ -526,7 +653,7 @@ object Lan {
     private fun browserVoice(client: String): String = client.takeIf(browserVoicePattern::matches).orEmpty()
 
     /** The phone's ordinary bridge plus the revision-aware web editor operations. */
-    private fun rpcInWorkspace(request: JSONObject, factory: Boolean): String? = when (request.optString("op")) {
+    private fun rpcInWorkspace(request: JSONObject, factory: Boolean, session: String): String? = when (request.optString("op")) {
         "desk.read" -> deskFiles.read(request.getString("path")).json().toString()
         "desk.write" -> {
             require(request.has("expectedRevision")) { "Не указана версия открытого файла. Перечитайте его перед сохранением." }
@@ -545,7 +672,8 @@ object Lan {
         "desk.status" -> JSONObject().put("name", Agent.name).put("host", name).put("protocol", 1)
             .put("version", runCatching { App.instance.packageManager.getPackageInfo(App.instance.packageName, 0).versionName }.getOrDefault(""))
             .put("factory", factory).put("device", android.os.Build.MODEL)
-            .put("capabilities", JSONArray(listOf("editable.hub", "files.revisions", "draft.rpc", "factory.recovery"))).toString()
+            .put("capabilities", JSONArray(listOf("editable.hub", "files.revisions", "draft.rpc", "factory.recovery", "sessions")))
+            .put("session", session).toString()
         "native" -> {
             val method = request.getString("method")
             val args = JSONArray(request.optString("args", "[]"))

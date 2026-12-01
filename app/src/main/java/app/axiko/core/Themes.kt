@@ -100,14 +100,9 @@ object Themes {
 
     /** A theme as the stylesheet text appended to the kit's. */
     internal fun render(id: String, theme: JSONObject): String {
-        val out = StringBuilder("\n/* theme: ").append(id).append(" */\n:root {\n")
+        val out = StringBuilder("\n/* theme: ").append(id).append(" */\n")
         val tokens = theme.optJSONObject("tokens") ?: JSONObject()
-        for (key in tokens.keys()) {
-            if (!Regex("[a-zA-Z0-9-]+").matches(key)) continue
-            val value = tokens.optString(key).replace(Regex("[;{}<>]"), "").trim()
-            if (value.isNotEmpty()) out.append("  --").append(key).append(": ").append(value).append(";\n")
-        }
-        out.append("}\n")
+        out.append(root(tokens))
         // The mascot wears the theme. A theme that says nothing about it ("mascot-body", …) still
         // has an accent: the gills take it, the body its light tint, the outline its dark one.
         // Only where the WebView can mix colours — elsewhere the mascot keeps its own.
@@ -117,6 +112,20 @@ object Themes {
         theme.optString("css").takeIf { it.isNotBlank() }?.let { out.append(it.replace("</", "<\\/")).append('\n') }
         return out.toString()
     }
+
+    /** The tokens as custom properties of the page; a value cannot close the rule or the stylesheet. */
+    internal fun root(tokens: JSONObject): String {
+        val out = StringBuilder(":root {\n")
+        for (key in tokens.keys()) {
+            if (!Regex("[a-zA-Z0-9-]+").matches(key)) continue
+            val value = tokens.optString(key).replace(Regex("[;{}<>]"), "").trim()
+            if (value.isNotEmpty()) out.append("  --").append(key).append(": ").append(value).append(";\n")
+        }
+        return out.append("}\n").toString()
+    }
+
+    /** The chosen theme's colours alone, for a page that stands apart from the kit: the hub's sign-in. */
+    fun colors(): String = tokens()?.let { root(it) }.orEmpty()
 
     private const val MASCOT_FROM_ACCENT =
         "@supports (color: color-mix(in oklab, red, blue)) {\n:root {\n" +

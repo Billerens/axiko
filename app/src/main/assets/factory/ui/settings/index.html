@@ -1391,8 +1391,20 @@
     const rows = [h('label', {},
       h('span', { class: 'grow' }, 'Открыть доступ',
         h('div', { class: 'value' }, state.on && !state.running ? 'Не запустился: порт ' + state.port + ' занят'
-          : 'Откройте адрес в браузере компьютера и введите ключ — браузер запомнит его')),
+          : 'Откройте адрес в браузере компьютера')),
       toggle)];
+    const pair = h('input', { type: 'checkbox', class: 'switch', checked: state.pair });
+    pair.onchange = async () => renderLan(await axiko.native('lan.setup', { pair: pair.checked }));
+    rows.push(h('label', {},
+      h('span', { class: 'grow' }, 'Вход через телефон',
+        h('div', { class: 'value' }, 'Браузер показывает код, вы впускаете его на телефоне')),
+      pair));
+    const sessions = await axiko.native('lan.sessions');
+    rows.push(h('button', { onclick: () => showBrowsers() },
+      h('span', { class: 'grow' },
+        h('div', { style: 'font-weight: 600' }, 'Браузеры'),
+        h('div', { class: 'value' }, sessions.length ? 'Вошли: ' + sessions.length : 'Никто не вошёл')),
+      h('span', { class: 'muted' }, ui.icon('right'))));
     // The name the phone answers to on the network, the key that lets in, the port: the owner's own.
     rows.push(h('button', { onclick: () => editLan(state) },
       h('span', { class: 'grow' },
@@ -1451,7 +1463,36 @@
     document.getElementById('outside').replaceChildren(...rows);
   }
 
+  // The browsers that are in the hub: who, from where, how they got in, when they were last here.
+  const BROWSER_WAYS = { key: 'по ключу', phone: 'через телефон', before: 'по ключу' };
+
+  async function showBrowsers() {
+    const list = h('div', { class: 'list' });
+    const actions = h('div', { class: 'actions' });
+    const draw = sessions => {
+      list.replaceChildren(...(sessions.length ? sessions.map(item => h('div', {},
+        h('span', { class: 'grow' },
+          h('div', { style: 'font-weight: 600' }, item.label || 'Браузер'),
+          h('div', { class: 'value', style: 'overflow-wrap: anywhere' }, item.address, ' · ', BROWSER_WAYS[item.how] || BROWSER_WAYS.key),
+          h('div', { class: 'value' }, ui.ago(item.seen))),
+        h('button', { class: 'btn small', onclick: async () => draw(await axiko.native('lan.revoke', item.id)) }, 'Отключить')))
+        : [h('div', {}, h('span', { class: 'value' }, 'Никто не вошёл'))]));
+      actions.replaceChildren(...(sessions.length > 1 ? [h('button', { class: 'btn danger', onclick: async () => {
+        if (await ui.confirm('Отключить все браузеры?', 'Отключить', true)) draw(await axiko.native('lan.revoke', null));
+      } }, 'Отключить все')] : []));
+      renderLan();
+    };
+    ui.sheet([h('h3', {}, 'Браузеры'), list, actions]);
+    draw(await axiko.native('lan.sessions'));
+  }
+
   function editLan(state) {
+    const forget = h('select', { class: 'input' },
+      h('option', { value: '30' }, '30 дней'),
+      h('option', { value: '90' }, '90 дней'),
+      h('option', { value: '365' }, 'Год'),
+      h('option', { value: '0' }, 'Не забывать'));
+    forget.value = String(state.forget);
     const name = h('input', { class: 'input mono', value: state.name, autocapitalize: 'off', autocomplete: 'off', placeholder: 'axiko' });
     const code = h('input', { class: 'input mono', value: state.code, autocapitalize: 'off', autocomplete: 'off' });
     const port = h('input', { class: 'input mono', value: state.port, inputMode: 'numeric' });
@@ -1462,10 +1503,10 @@
     let close = null;
     const save = async () => {
       try {
-        const now = await axiko.native('lan.setup', { name: name.value, code: code.value, port: parseInt(port.value, 10) || 0 });
+        const now = await axiko.native('lan.setup', { name: name.value, code: code.value, port: parseInt(port.value, 10) || 0, forget: parseInt(forget.value, 10) });
         close();
         renderLan(now);
-        if (code.value.trim() !== state.code) ui.toast('Ключ сменён: в браузерах его нужно ввести заново');
+        if (code.value.trim() !== state.code) ui.toast('Ключ сменён: браузеры отключены');
       } catch (error) {
         ui.toast(error.message);
       }
@@ -1478,6 +1519,7 @@
         h('div', { class: 'value' }, 'Любой удобный вам: от 4 знаков, латинские буквы, цифры и знаки без пробелов. Его спросит браузер и им же подключаются агенты')),
       h('div', {}, h('button', { class: 'btn small', onclick: random }, 'Случайный ключ')),
       h('label', { class: 'field' }, h('span', {}, 'Порт'), port),
+      h('label', { class: 'field' }, h('span', {}, 'Забывать браузер, который не заходил'), forget),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: save }, 'Сохранить')),
     ]);
   }

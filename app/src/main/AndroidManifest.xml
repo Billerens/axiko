@@ -309,6 +309,10 @@
         <receiver
             android:name=".core.Notify$ActionReceiver"
             android:exported="false" />
+        <!-- The owner's answer to a browser that asks to be let into the hub. -->
+        <receiver
+            android:name=".core.LanPrompt$Answer"
+            android:exported="false" />
 
         <!-- How the Shizuku service reaches the app to hand over the rights of ADB. -->
         <provider

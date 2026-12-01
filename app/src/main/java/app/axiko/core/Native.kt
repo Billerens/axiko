@@ -285,8 +285,11 @@ object Native {
             Lan.set(args.getBoolean(0))
             Lan.status()
         }
-        // The owner's own name on the network, key and port: ({name?, code?, port?}) → the new state.
+        // The owner's own name on the network, key, port and ways in: ({name?, code?, port?, pair?, forget?}) → the new state.
         "lan.setup" -> Lan.setup(args.getJSONObject(0))
+        // The browsers that are in: [{id, label, address, how, created, seen}]; (id?) shows one out, or all of them.
+        "lan.sessions" -> Lan.sessions()
+        "lan.revoke" -> Lan.revoke(if (args.isNull(0)) null else args.getString(0))
 
         // The command line: (command, privileged?, timeoutSeconds?) → {code, out}. Privileged means
         // the rights of ADB through Shizuku.
