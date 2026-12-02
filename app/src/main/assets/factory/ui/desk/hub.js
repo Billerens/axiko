@@ -8,7 +8,7 @@
   const frame = $('page');
   const chatFrame = $('chat');
   const narrow = window.matchMedia('(max-width: 759px)');
-  const state = { mode: 'app', tab: 'code', path: '', modules: [], nav: [], tasks: [], recent: [], factory: false, status: null };
+  const state = { mode: 'app', tab: 'code', path: '', modules: [], nav: [], pins: [], tasks: [], recent: [], factory: false, status: null };
   let editor = null;
   let editorLoading = null;
   let requestedEditorFile = null;
@@ -16,6 +16,7 @@
   const dataJobs = new Map();
   const dataErrors = new Map();
   let navSignature = null;
+  let modulesOpen = true;
   let modulesSignature = null;
   let recentSignature = null;
   let viewKey = null;
@@ -39,6 +40,8 @@
     { title: 'Терминал', icon: 'terminal', open: 'ui/terminal/index.html' },
     { title: 'Рабочий стол', icon: 'desktop', open: 'ui/desktop/index.html' }
   ];
+  // Shown in the sidebar until the owner pins their own choice in the Start menu.
+  const DEFAULT_PINS = ['ui/home/index.html', 'ui/tasks/index.html', 'modules/games/ui/index.html', 'ui/store/index.html', 'ui/phone/index.html', 'ui/settings/index.html'];
 
   function fanout(event) {
     [...subscribers].forEach(callback => {
@@ -79,7 +82,7 @@
     const pathname = path.split(/[?#]/)[0];
     const parts = pathname.split('/').map(part => decodeURIComponent(part));
     if (parts.some(part => part === '..' || part === '.' || part.includes('/') || part.includes('\\'))) throw new Error('Некорректный путь');
-    if (!/^(?:~[a-z0-9]+\/)?(?:ui|modules)\//.test(pathname)) throw new Error('Экран должен находиться в ui/ или modules/');
+    if (!/^(?:~[a-z0-9]+\/)?(?:ui|modules|artifacts)\//.test(pathname)) throw new Error('Экран должен находиться в ui/, modules/ или artifacts/');
     if (!allowDesk && /^(?:~[a-z0-9]+\/)?ui\/desk(?:\/|$)/.test(pathname)) throw new Error('Интерфейс хаба уже открыт');
     return path;
   }
@@ -90,6 +93,7 @@
     if (nav) return nav.title;
     const module = state.modules.find(item => plainPath(item.entry) === plain || plain.startsWith('modules/' + item.id + '/'));
     if (module) return module.title;
+    if (plain.startsWith('artifacts/')) return 'Артефакт';
     return plain.split('/').filter(Boolean).slice(-2).join(' / ') || 'Обзор';
   }
   function iconOf(path) {
@@ -312,8 +316,13 @@
       if (!window.AxikoEditor) {
         await Promise.all([
           editorAsset('/ui/desk/editor.css', true),
-          window.AxikoEditorModel ? Promise.resolve() : editorAsset('/ui/desk/editor-model.js', false)
+          window.AxikoEditorModel ? Promise.resolve() : editorAsset('/ui/desk/editor-model.js', false),
+          window.AxikoCodeMirror ? Promise.resolve() : editorAsset('/ui/desk/vendor/codemirror.js', false)
         ]);
+        if (typeof window.AxikoCodeMirror?.create !== 'function') {
+          forgetEditorScript('/ui/desk/vendor/codemirror.js', 'AxikoCodeMirror');
+          throw new Error('Редактор не загрузился. Повторите попытку.');
+        }
         if (typeof window.AxikoEditorModel?.create !== 'function') {
           forgetEditorScript('/ui/desk/editor-model.js', 'AxikoEditorModel');
           throw new Error('Модель редактора не загрузилась. Повторите попытку.');
@@ -420,12 +429,10 @@
     button.addEventListener('click', () => route === 'overview' ? overview() : openScreen(route));
     return button;
   }
-  function renderNav() {
-    const signature = JSON.stringify([state.nav, state.modules]);
-    if (signature === navSignature) return;
-    navSignature = signature;
+  // Every screen of the app itself, in the order the Start menu shows them.
+  function sections() {
     const known = new Set();
-    const rows = [navButton({ title: 'Обзор', icon: 'grid' }, 'overview')];
+    const list = [];
     const items = state.nav.slice();
     if (!items.some(item => plainPath(item.open) === 'modules/games/ui/index.html')) {
       items.splice(1, 0, { title: 'Игротека', icon: 'play', open: 'modules/games/ui/index.html' });
@@ -441,16 +448,43 @@
       try { route = validPath(item.open); } catch (error) { return; }
       if (known.has(route)) return;
       known.add(route);
-      const shown = Object.assign({}, item);
+      const shown = Object.assign({}, item, { route, device: HUB_SCREENS.some(screen => screen.open === plainPath(route)) });
       if (plainPath(route) === 'ui/home/index.html') shown.title = 'Домашний экран';
-      rows.push(navButton(shown, route));
+      list.push(shown);
     });
-    $('primary-nav').replaceChildren(...rows);
+    return list;
+  }
+  function moduleItems() {
+    const known = new Set(sections().map(item => item.route));
     known.add('modules/store/ui/index.html');
-    const modules = state.modules.filter(module => !known.has(module.entry));
+    return state.modules.filter(module => !known.has(module.entry)).map(module => Object.assign({}, module, { route: module.entry }));
+  }
+  function setPins(pins) {
+    state.pins = pins;
+    writeLocal('pins', pins);
+    renderNav();
+  }
+  function togglePin(route) {
+    setPins(state.pins.includes(route) ? state.pins.filter(item => item !== route) : state.pins.concat(route));
+  }
+  function setModulesOpen(on) {
+    modulesOpen = !!on;
+    writeLocal('modulesOpen', modulesOpen);
+    $('modules-toggle').setAttribute('aria-expanded', String(modulesOpen));
+    $('module-nav').hidden = !modulesOpen;
+  }
+  function renderNav() {
+    const signature = JSON.stringify([state.nav, state.modules, state.pins]);
+    if (signature === navSignature) return;
+    navSignature = signature;
+    const all = sections().concat(moduleItems());
+    const pinned = state.pins.map(route => all.find(item => item.route === route)).filter(Boolean);
+    $('primary-nav').replaceChildren(navButton({ title: 'Обзор', icon: 'grid' }, 'overview'), ...pinned.map(item => navButton(item, item.route)));
+    const modules = moduleItems().filter(item => !state.pins.includes(item.route));
     $('side-count').textContent = String(state.modules.length);
-    $('module-nav').replaceChildren(...(modules.length ? modules.map(module => navButton(module, module.entry)) :
-      [h('p', { class: 'sidebar-note' }, 'Модули появятся здесь после установки.')]));
+    $('module-nav').replaceChildren(...(modules.length ? modules.map(module => navButton(module, module.route)) :
+      state.modules.length ? [] : [h('p', { class: 'sidebar-note' }, 'Модули появятся здесь после установки.')]));
+    if ($('command-dialog').open && !$('command-input').value.trim()) renderCommands();
     renderView();
   }
   function renderModules() {
@@ -654,23 +688,55 @@
       { title: 'Студия: файлы и код', icon: 'code', kind: 'Действие', run: () => studio('code') },
       { title: 'Студия: журнал', icon: 'list', kind: 'Действие', run: () => studio('journal') },
       { title: 'Поговорить с агентом', icon: 'message', kind: 'Действие', run: () => setChat(true) }
-    ].concat(HUB_SCREENS.filter(screen => !state.nav.some(item => plainPath(item.open) === screen.open)).concat(state.nav)
-      .map(item => ({ title: item.title, icon: item.icon || 'box', kind: 'Раздел', run: () => openScreen(item.open) })),
-      state.modules.map(item => ({ title: item.title, icon: item.icon || 'box', kind: 'Модуль', run: () => openScreen(item.entry) })));
+    ].concat(sections().map(item => ({ title: item.title, icon: item, kind: 'Раздел', run: () => openScreen(item.route) })),
+      state.modules.map(item => ({ title: item.title, icon: item, kind: 'Модуль', run: () => openScreen(item.entry) })));
+  }
+  // The Start menu: every section and module as tiles, each of which can be pinned to the sidebar.
+  function startTile(item) {
+    const route = item.route;
+    const open = h('button', { class: 'start-open', type: 'button', title: item.title }, h('span', { class: 'start-mark' }, mark(item)), h('span', { class: 'start-title' }, item.title));
+    open.addEventListener('click', () => { $('command-dialog').close(); route === 'overview' ? overview() : openScreen(route); });
+    const tile = h('div', { class: 'start-tile' }, open);
+    if (route === 'overview') return tile;
+    const pinned = state.pins.includes(route);
+    const pin = h('button', { class: 'start-pin', type: 'button', 'data-pin': route, 'aria-pressed': String(pinned),
+      title: pinned ? 'Открепить от боковой панели' : 'Закрепить в боковой панели', 'aria-label': (pinned ? 'Открепить: ' : 'Закрепить: ') + item.title }, ui.icon('tack'));
+    pin.addEventListener('click', () => {
+      togglePin(route);
+      $('command-results').querySelector('[data-pin="' + CSS.escape(route) + '"]')?.focus();
+    });
+    tile.append(pin);
+    return tile;
+  }
+  function startGroups() {
+    const list = sections();
+    return [
+      ['Приложение', [{ title: 'Обзор', icon: 'grid', route: 'overview' }].concat(list.filter(item => !item.device))],
+      ['Телефон и компьютер', list.filter(item => item.device)],
+      ['Модули', moduleItems()]
+    ].filter(([, items]) => items.length).map(([title, items]) => h('section', { class: 'start-group' },
+      h('h3', {}, title), h('div', { class: 'start-grid' }, ...items.map(startTile))));
   }
   function renderCommands() {
     const query = $('command-input').value.trim().toLocaleLowerCase();
+    if (!query) {
+      $('command-results').replaceChildren(...startGroups());
+      return;
+    }
     const list = commands().filter(item => item.title.toLocaleLowerCase().includes(query)).slice(0, 18);
     $('command-results').replaceChildren(...(list.length ? list.map(item => {
-      const button = h('button', { class: 'command-result', type: 'button' }, ui.icon(item.icon), h('span', {}, item.title), h('small', {}, item.kind));
+      const button = h('button', { class: 'command-result', type: 'button' }, mark(typeof item.icon === 'string' ? { icon: item.icon } : item.icon), h('span', {}, item.title), h('small', {}, item.kind));
       button.addEventListener('click', () => { $('command-dialog').close(); item.run(); });
       return button;
     }) : [h('p', { class: 'empty-copy' }, 'Ничего не найдено.')]));
   }
   function openCommands() {
+    if (narrow.matches) setNavOpen(false);
+    else $('command-dialog').style.setProperty('--start-left', Math.round($('sidebar').getBoundingClientRect().right + 6) + 'px');
     $('command-input').value = '';
     renderCommands();
     if (!$('command-dialog').open) $('command-dialog').showModal();
+    $('command-results').scrollTop = 0;
     $('command-input').focus();
   }
 
@@ -707,10 +773,11 @@
   $('follow-agent').checked = readLocal('follow', false);
   $('follow-agent').addEventListener('change', () => writeLocal('follow', $('follow-agent').checked));
   $('search-open').addEventListener('click', openCommands);
+  $('modules-toggle').addEventListener('click', () => setModulesOpen(!modulesOpen));
   $('command-input').addEventListener('input', renderCommands);
   $('command-dialog').addEventListener('click', event => { if (event.target === $('command-dialog')) $('command-dialog').close(); });
   $('command-dialog').addEventListener('keydown', event => {
-    const buttons = [...$('command-results').querySelectorAll('button')];
+    const buttons = [...$('command-results').querySelectorAll('.command-result, .start-open')];
     const at = buttons.indexOf(document.activeElement);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -1043,6 +1110,9 @@
   state.recent = readLocal('recent', []);
   state.recent = Array.isArray(state.recent) ? state.recent.filter(item => item && typeof item.path === 'string') : [];
   desk.classList.toggle('compact', readLocal('compact', false));
+  const pins = readLocal('pins', DEFAULT_PINS);
+  state.pins = Array.isArray(pins) ? pins.filter(item => typeof item === 'string') : DEFAULT_PINS.slice();
+  setModulesOpen(readLocal('modulesOpen', true));
   setChatWidth(readLocal('chatWidth', 380), false);
   setChat(narrow.matches ? false : readLocal('chatVisible', true));
   state.nav = [
@@ -1061,9 +1131,9 @@
   ui.tour.offer('desk', [
     { title: 'Рабочее место на компьютере', text: 'Это то же приложение, что на телефоне, — на большом экране. Всё, что вы делаете здесь, происходит на телефоне, и наоборот.' },
     { target: '#create-prompt', title: 'С чего начать', text: 'Нажмите — и откроется чат. Скажите, что сделать или изменить, и приложение изменится.' },
-    { target: '#search-open', title: 'Быстрый переход', text: 'Ctrl+K открывает поиск по модулям, разделам и действиям.' },
-    { target: '#primary-nav', title: 'Разделы', text: 'Экраны самого приложения: домашний экран, задачи, история изменений, настройки.' },
-    { target: '.sidebar-modules', title: 'Модули', text: 'Всё, что появилось в приложении по вашим просьбам или из магазина. Нажатие открывает модуль прямо здесь.' },
+    { target: '#search-open', title: 'Пуск', text: 'Все разделы и модули в одном меню, с поиском. Ctrl+K открывает его с клавиатуры. Значок булавки закрепляет пункт в боковой панели.' },
+    { target: '#primary-nav', title: 'Закреплённое', text: 'Разделы и модули, которые вы закрепили в Пуске.' },
+    { target: '.sidebar-modules', title: 'Модули', text: 'Всё, что появилось в приложении по вашим просьбам или из магазина. Заголовок сворачивает список.' },
     { target: '#studio-open', title: 'Студия', text: 'Файлы приложения, просмотр экранов в размере телефона и журнал. Здесь можно править приложение руками — каждая правка сохраняется в истории.' },
     { target: '#chat-panel', title: 'Чат всегда рядом', text: 'Разговор с ассистентом идёт сбоку от экрана. «Следовать» открывает экраны, которые он проверяет, пока работает.' },
     { target: '#connection', title: 'Связь с телефоном', text: 'Хаб работает, пока приложение на телефоне открыто и оба устройства в одной сети.' },

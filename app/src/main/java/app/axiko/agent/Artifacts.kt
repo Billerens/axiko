@@ -36,6 +36,7 @@ import java.util.zip.ZipOutputStream
 object Artifacts {
     private const val ROOT = "artifacts"
     private const val MAX_HTML = 4 * 1024 * 1024
+    private const val MAX_DOWNLOAD = 5L * 1024 * 1024
     private val ID = Regex("[a-z0-9][a-z0-9_-]{0,63}")
 
     private fun folder(id: String): File {
@@ -139,10 +140,23 @@ object Artifacts {
         return true
     }
 
-    /** Hands the artifact to another app: the page alone when it is all there is, the folder as a zip otherwise. */
-    fun share(id: String): Boolean {
+    /** Hands the artifact to another app on the phone. */
+    fun share(id: String): Boolean = packed(id) { file ->
+        ChatCards.share(file, get(id).getString("title"))
+        true
+    }
+
+    /** The artifact as a file for the browser hub to save on the computer. */
+    fun download(id: String): JSONObject = packed(id) { file ->
+        require(file.length() <= MAX_DOWNLOAD) { "Для сохранения в браузере артефакт должен быть меньше 5 МБ." }
+        val type = if (file.extension == "zip") "application/zip" else "text/html"
+        JSONObject().put("name", file.name)
+            .put("download", "data:$type;base64," + Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+    }
+
+    /** The page alone when it is all there is, the folder as a zip otherwise. */
+    private fun <T> packed(id: String, use: (File) -> T): T {
         val dir = folder(id)
-        val entry = get(id)
         val files = dir.walkTopDown().filter { it.isFile && it.name != "artifact.json" }.toList()
         val build = File(App.instance.cacheDir, "artifact-build").apply { deleteRecursively(); mkdirs() }
         val out = if (files.size == 1) {
@@ -159,11 +173,10 @@ object Artifacts {
             }
         }
         try {
-            ChatCards.share(out, entry.getString("title"))
+            return use(out)
         } finally {
             build.deleteRecursively()
         }
-        return true
     }
 
     // ---- watching -----------------------------------------------------------------------------
@@ -262,6 +275,7 @@ object Artifacts {
         "artifacts.remove" -> remove(args.getString(0))
         "artifacts.open" -> open(idOf(args.getString(0)))
         "artifacts.share" -> share(args.getString(0))
+        "artifacts.download" -> download(args.getString(0))
         "artifacts.preview" -> preview(args.getString(0))
         else -> throw IllegalArgumentException("Неизвестный вызов $method")
     }

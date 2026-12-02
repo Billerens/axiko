@@ -1388,7 +1388,7 @@
     state = state || await axiko.native('lan.status');
     const toggle = h('input', { type: 'checkbox', class: 'switch', checked: state.on });
     toggle.onchange = async () => renderLan(await axiko.native('lan.set', toggle.checked));
-    const copy = async (text, said) => { await axiko.eval('require("lib/axiko").clipboard.set(' + JSON.stringify(text) + ')'); ui.toast(said); };
+    const copy = async (text, said) => { try { await ui.copy(text); ui.toast(said); } catch (error) { ui.toast(error.message); } };
     const rows = [h('label', {},
       h('span', { class: 'grow' }, 'Открыть доступ',
         h('div', { class: 'value' }, state.on && !state.running ? 'Не запустился: порт ' + state.port + ' занят'
@@ -1455,7 +1455,7 @@
     if (state.on) {
       rows.push(h('button', {
         onclick: async () => {
-          await axiko.eval('require("lib/axiko").clipboard.set(' + JSON.stringify(state.key) + ')');
+          await ui.copy(state.key);
           ui.toast('Ключ скопирован');
         },
       },
@@ -1521,7 +1521,7 @@
     const body = h('div', { style: 'display: flex; flex-direction: column; gap: 14px' });
     const agent = web ? navigator.userAgent : '';
     let system = /Mac OS|Macintosh/.test(agent) ? 'mac' : /Linux|X11/.test(agent) ? 'linux' : 'windows';
-    const copy = async (text, said) => { await axiko.eval('require("lib/axiko").clipboard.set(' + JSON.stringify(text) + ')'); ui.toast(said); };
+    const copy = async (text, said) => { try { await ui.copy(text); ui.toast(said); } catch (error) { ui.toast(error.message); } };
     const print = (title, value) => h('button', { onclick: () => copy(value, 'Отпечаток скопирован') },
       h('span', { class: 'grow' },
         h('div', { style: 'font-weight: 600' }, title),

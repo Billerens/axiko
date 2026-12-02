@@ -125,14 +125,14 @@ const server = http.createServer((req, res) => {
       await p.waitForSelector('.editor-error');
       editorMode = 'valid';
       await p.locator('.editor-error button').click();
-      await p.waitForFunction(() => document.querySelector('.ae-code')?.value === 'contents of b.js');
+      await p.waitForFunction(() => document.querySelector('.ae-code .cm-line')?.textContent === 'contents of b.js');
       assert.deepEqual(reads.slice(currentReads).map(item => ({ path: item.path, draft: item.draft })), [{ path: 'b.js', draft: 'd2' }]);
       assert.equal(count('editor.css') - initialCss, 1);
       assert.equal(count('editor-model.js') - initialModel, mode === 'missing-model' ? 2 : 1);
       assert.equal(count('editor.js') - initialEditor, mode === 'missing-model' ? 1 : 2);
       const afterMount = resources.length;
       await p.evaluate(() => axikoDesk.openFile('a.js'));
-      await p.waitForFunction(() => document.querySelector('.ae-code')?.value === 'contents of a.js');
+      await p.waitForFunction(() => document.querySelector('.ae-code .cm-line')?.textContent === 'contents of a.js');
       assert.equal(resources.length, afterMount, 'opening a second file reuses the editor assets');
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await p.close();

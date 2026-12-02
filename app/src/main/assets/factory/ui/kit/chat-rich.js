@@ -464,9 +464,12 @@
   }
 
   function artifact(card, body, actions) {
-    const rows = [['eye', 'Открыть', 'openArtifact'], ['share', 'Поделиться', 'shareArtifact']];
-    for (const [icon, label, method] of rows) {
-      const row = button('', () => request(actions, method, { id: card.id }), 'chat-rich-row');
+    // In the browser hub the artifact opens and saves on the computer, not on the phone.
+    const browser = !window.__axiko && window.axiko?.platform === 'web' && card.artifact;
+    const rows = [['eye', 'Открыть', 'openArtifact', 'artifacts.open'], ['share', browser ? 'Сохранить файл' : 'Поделиться', 'shareArtifact', 'artifacts.share']];
+    for (const [icon, label, method, local] of rows) {
+      const row = button('', () => browser ? window.axiko.native(local, card.artifact).catch(error => kit?.toast(error?.message || String(error)))
+        : request(actions, method, { id: card.id }), 'chat-rich-row');
       const info = node('span', 'chat-rich-row-text');
       info.append(node('strong', 'chat-rich-label', t(label)));
       row.append(glyph(icon), info, glyph('right'));

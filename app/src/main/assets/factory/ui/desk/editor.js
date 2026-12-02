@@ -3,7 +3,6 @@
   'use strict';
   var PREFIX = 'axiko.desk.buffer:';
   var RECENT = 'axiko.desk.recent-files';
-  var LINE = 20;
   var LANGUAGES = { js: 'JavaScript', mjs: 'JavaScript', json: 'JSON', html: 'HTML', htm: 'HTML', css: 'CSS', md: 'Markdown', txt: 'Текст', svg: 'SVG', xml: 'XML', kt: 'Kotlin', py: 'Python', sh: 'Shell' };
   // Where the empty editor offers to start: folders of the workspace and what is in them.
   var STARTS = [
@@ -16,7 +15,8 @@
   /** A text put together here, in the interface's language (the kit translates what lands on the page by itself). */
   function said(text) {
     var ui = window.ui;
-    return ui ? ui.t.apply(null, arguments) : text.replace(/\{\}/g, function () { return ''; });
+    var values = Array.prototype.slice.call(arguments, 1);
+    return ui ? ui.t.apply(null, arguments) : text.replace(/\{\}/g, function () { return values.length ? String(values.shift()) : ''; });
   }
   function icon(name) {
     return window.ui && window.ui.icon ? window.ui.icon(name) : document.createElement('span');
@@ -74,6 +74,7 @@
     return kind ? 'code' : 'file';
   }
 
+
   function mount(container, options) {
     var active = null, alive = true, treeTicket = 0, recoveryTimer = 0;
     var shownKey = null;
@@ -124,10 +125,9 @@
       tool('down', 'Следующее совпадение (Enter)', function () { find(1); }),
       tool('close', 'Закрыть поиск', closeFind)
     ]);
-    var code = el('textarea', { class: 'ae-code', spellcheck: false, wrap: 'off', disabled: true, 'aria-label': 'Код файла', 'aria-description': 'Tab — отступ, Shift+Tab — перейти к панели редактора', autocapitalize: 'off', autocomplete: 'off', 'data-raw': '' });
-    var gutter = el('pre', { class: 'ae-lines', 'aria-hidden': 'true', 'data-raw': '' }, '1');
+    var surface = el('div', { class: 'ae-code', 'data-raw': '' });
     var empty = el('div', { class: 'ae-empty' });
-    var buffer = el('div', { class: 'ae-buffer' }, [gutter, code, empty]);
+    var buffer = el('div', { class: 'ae-buffer' }, [surface, empty]);
     var where = el('span', {});
     var size = el('span', {});
     var language = el('span', {});
@@ -136,6 +136,14 @@
     var main = el('div', { class: 'ae-main' }, [tabs, bar, trouble, findBar, buffer, footer]);
     var root = el('section', { class: 'axiko-editor', 'aria-label': 'Редактор файлов' }, [side, main]);
     container.replaceChildren(root);
+    var code = AxikoCodeMirror.create(surface, {
+      attributes: { 'aria-label': said('Код файла'), 'aria-description': said('Tab — отступ, Esc и затем Tab — перейти к панели редактора') },
+      change: function (text) {
+        var doc = selected(); if (!doc) return;
+        doc.recovered = false; store.update(doc, text);
+      },
+      cursor: function () { updateLines(); }
+    });
 
     var store = AxikoEditorModel.create(rpc, {
       changed: function (doc) {
@@ -222,7 +230,7 @@
       var doc = selected();
       renderCrumbs(doc);
       if (!doc) {
-        code.value = ''; code.disabled = true; empty.hidden = false; renderEmpty(); shownKey = null;
+        code.disabled = true; code.open(null, '', ''); empty.hidden = false; renderEmpty(); shownKey = null;
         bar.classList.add('ae-idle');
         stateLabel.textContent = ''; stateLabel.dataset.state = '';
         saveButton.disabled = previewTool.disabled = reloadTool.disabled = findTool.disabled = true;
@@ -233,14 +241,9 @@
       if (shownKey !== doc.key) {
         // Another document: its own text from the top, not the last one's scroll.
         shownKey = doc.key;
-        code.value = doc.text;
-        code.setSelectionRange(0, 0);
-        code.scrollTop = 0; code.scrollLeft = 0;
+        code.open(doc.key, doc.text, extension(doc.path));
       } else if (code.value !== doc.text) {
-        var top = code.scrollTop, left = code.scrollLeft, start = code.selectionStart, end = code.selectionEnd;
-        code.value = doc.text;
-        code.setSelectionRange(Math.min(start, doc.text.length), Math.min(end, doc.text.length));
-        code.scrollTop = top; code.scrollLeft = left;
+        code.replace(doc.text);
       }
       code.disabled = doc.loading || !!(doc.error && doc.revision === null && !doc.isNew);
       saveButton.disabled = doc.loading || doc.saving || (!store.dirty(doc)) || code.disabled;
@@ -262,12 +265,6 @@
       updateLines();
     }
     function updateLines() {
-      var count = code.value.split('\n').length;
-      if (gutter.dataset.count !== String(count)) {
-        gutter.dataset.count = String(count);
-        gutter.textContent = Array.from({ length: count }, function (_, i) { return i + 1; }).join('\n');
-      }
-      gutter.scrollTop = code.scrollTop;
       var doc = selected();
       if (!doc) {
         where.textContent = said('Файлы из рабочей папки Axiko');
@@ -275,9 +272,9 @@
         return;
       }
       hint.hidden = false;
-      var before = code.value.slice(0, code.selectionStart);
-      where.textContent = said('Строка {}, столбец {}', before.split('\n').length, before.length - before.lastIndexOf('\n'));
-      size.textContent = said('{} символов', code.value.length.toLocaleString(window.__lang || 'ru'));
+      var at = code.position();
+      where.textContent = said('Строка {}, столбец {}', at.line, at.column);
+      size.textContent = said('{} символов', code.length.toLocaleString(window.__lang || 'ru'));
       language.textContent = said(LANGUAGES[extension(doc.path)] || 'Текст');
     }
 
@@ -410,6 +407,7 @@
       // Closing that tab must not silently discard an earlier editing session.
       var unreadRecovery = doc.loading || !!(doc.error && doc.revision === null && !doc.isNew);
       store.close(doc);
+      code.forget(doc.key);
       if (!unreadRecovery) {
         try { localStorage.removeItem(PREFIX + doc.key); } catch (_) {}
       }
@@ -481,28 +479,13 @@
         for (var j = 0; j < all.length; j++) { if (all[j] >= code.selectionEnd) { index = j; break; } }
       }
       var at = all[index];
-      code.focus(); code.setSelectionRange(at, at + findInput.value.length);
-      code.scrollTop = Math.max(0, (code.value.slice(0, at).split('\n').length - 4) * LINE);
+      code.select(at, at + findInput.value.length);
       countMatches(index);
       updateLines();
       findInput.focus();
     }
 
     // ---- input ------------------------------------------------------------------------------------
-    code.addEventListener('input', function () {
-      var doc = selected(); if (!doc) return;
-      doc.recovered = false; store.update(doc, code.value);
-    });
-    code.addEventListener('scroll', function () { gutter.scrollTop = code.scrollTop; });
-    code.addEventListener('click', updateLines);
-    code.addEventListener('keyup', updateLines);
-    code.addEventListener('keydown', function (event) {
-      if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-        event.preventDefault();
-        code.setRangeText('  ', code.selectionStart, code.selectionEnd, 'end');
-        code.dispatchEvent(new Event('input'));
-      }
-    });
     filter.addEventListener('input', filterTree);
     findInput.addEventListener('input', function () { countMatches(); });
     findInput.addEventListener('keydown', function (event) {
@@ -535,6 +518,7 @@
       canLeave: function () { persistAll(); return !hasUnsaved() || window.confirm(said('Есть несохранённые правки. Они останутся в этом браузере. Продолжить?')); },
       dispose: function () {
         persistAll(); alive = false; clearTimeout(recoveryTimer); treeTicket++;
+        code.destroy();
         document.removeEventListener('keydown', keydown); window.removeEventListener('beforeunload', beforeUnload);
         container.replaceChildren();
       }

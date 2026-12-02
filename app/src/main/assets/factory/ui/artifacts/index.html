@@ -115,7 +115,7 @@
           close();
           render();
         } }, 'Удалить'),
-        h('button', { class: 'btn', onclick: () => axiko.native('artifacts.share', artifact.id).catch(error => ui.toast(error.message)) }, 'Поделиться'),
+        h('button', { class: 'btn', onclick: () => axiko.native('artifacts.share', artifact.id).catch(error => ui.toast(error.message)) }, axiko.platform === 'web' ? 'Сохранить файл' : 'Поделиться'),
         h('button', { class: 'btn primary', onclick: async () => {
           try {
             await axiko.native('artifacts.save', artifact.id, { title: title.value.trim() || artifact.title });

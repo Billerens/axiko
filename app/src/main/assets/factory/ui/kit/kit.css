@@ -26,6 +26,8 @@ one-pixel outline (--shadow) and by their own colour. */
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar, color-mix(in srgb, var(--ink-3) 45%, var(--line))) transparent;
 }
 
 html, body {

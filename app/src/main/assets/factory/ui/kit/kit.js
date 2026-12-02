@@ -638,6 +638,7 @@
     image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     pin: '<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    tack: '<path d="M8.5 3h7M10 3v6l-3.5 4.5h11L14 9V3M12 13.5V21"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
     phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
@@ -1209,7 +1210,27 @@
   tour.reset = function () { return window.axiko.native('pref.set', TOURS_DONE, ''); };
   tour.chatButton = CHAT_BUTTON;
 
+  /** Copies a text where the owner is: the computer's clipboard in the browser hub, the phone's otherwise. */
+  function copy(text) {
+    text = String(text);
+    if (!(window.axiko && window.axiko.platform === 'web')) {
+      return window.axiko.eval('require("lib/axiko").clipboard.set(' + JSON.stringify(text) + ')');
+    }
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(area);
+    area.select();
+    var done = false;
+    try { done = document.execCommand('copy'); } catch (error) { done = false; }
+    area.remove();
+    return done ? Promise.resolve() : Promise.reject(new Error(t('Не удалось скопировать.')));
+  }
+
   window.ui = {
+    copy: copy,
     h: h, esc: esc, md: md, toast: toast, sheet: sheet, confirm: confirm, ago: ago, tabs: tabs, t: t, raw: raw,
     icon: icon, icons: icons, iconNames: Object.keys(ICONS), mark: mark, squareImage: squareImage,
     guide: guide, guideExists: guideExists, mascot: mascot, tour: tour

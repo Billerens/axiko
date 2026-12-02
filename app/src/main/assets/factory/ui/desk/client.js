@@ -234,6 +234,35 @@
     return true;
   }
 
+  function artifactId(value) {
+    var match = /^\/?(?:artifacts\/)?([^/]+)/.exec(String(value || ''));
+    return match ? match[1] : String(value);
+  }
+
+  function saveFile(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = name || 'file';
+    (document.body || document.documentElement).appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+
+  // Library calls that would act on the phone's screen act on the computer instead.
+  var localCalls = {
+    openUrl: function (url) {
+      window.open(String(url), '_blank', 'noopener');
+      return true;
+    },
+    share: function (text, title) {
+      var name = String(title || 'axiko').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim() || 'axiko';
+      saveFile(new Blob([String(text)], { type: 'text/plain;charset=utf-8' }), name + '.txt');
+      return true;
+    }
+  };
+
   var local = {
     'ui.open': function (path) { return openPath(path); },
     'ui.back': function () {
@@ -276,6 +305,17 @@
           JSON.stringify(id) + '};}catch(e){return {path:p,title:' + JSON.stringify(id) + '};}})()'
       });
     },
+    // An artifact clicked on the computer opens on the computer, and "share" saves it there.
+    'artifacts.open': async function (id) {
+      var item = await send({ op: 'native', method: 'artifacts.get', args: JSON.stringify([artifactId(id)]) });
+      return openPath(item.path, false);
+    },
+    'artifacts.share': async function (id) {
+      var file = await send({ op: 'native', method: 'artifacts.download', args: JSON.stringify([artifactId(id)]) });
+      var blob = await fetch(file.download).then(function (response) { return response.blob(); });
+      saveFile(blob, file.name);
+      return true;
+    },
     'draft.open': async function (id, path) {
       id = String(id);
       if (!/^[a-z0-9]+$/.test(id)) throw new Error('Некорректный черновик.');
@@ -292,6 +332,10 @@
     protocol: 1,
     platform: 'web',
     call: function (path, fn) {
+      if (/^lib\/axiko(?:\.js)?$/.test(String(path)) && Object.prototype.hasOwnProperty.call(localCalls, fn)) {
+        try { return Promise.resolve(localCalls[fn].apply(null, Array.prototype.slice.call(arguments, 2))); }
+        catch (error) { return Promise.reject(error); }
+      }
       return send({ op: 'call', path: path, fn: fn, args: JSON.stringify(Array.prototype.slice.call(arguments, 2)) });
     },
     eval: function (code) { return send({ op: 'eval', code: String(code) }); },

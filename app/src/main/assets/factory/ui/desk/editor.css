@@ -573,43 +573,26 @@ button.ae-crumb:hover {
   background: var(--bg, #101010);
 }
 
-.ae-code,
-.ae-lines {
-  box-sizing: border-box;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  font: 13px/var(--ae-line) var(--mono, ui-monospace, monospace);
-  tab-size: 2;
-}
-
-.ae-lines {
-  flex: none;
-  min-width: 52px;
-  padding: 14px 12px 80px 12px;
-  overflow: hidden;
-  color: var(--ink-3, #707070);
-  text-align: right;
-  user-select: none;
-}
-
+/* CodeMirror draws the text; its look is set in scripts/editor/codemirror-entry.js. */
 .ae-code {
   flex: 1;
   min-width: 0;
-  padding: 14px 18px 80px 8px;
-  outline: none;
-  resize: none;
-  color: var(--ink, #ededed);
-  caret-color: var(--accent, #8b7cff);
-  white-space: pre;
+  min-height: 0;
 }
 
-.ae-code::selection {
-  background: color-mix(in srgb, var(--accent, #8b7cff) 35%, transparent);
+.ae-code .cm-editor {
+  height: 100%;
 }
 
-.ae-code:focus-visible {
-  outline: none;
+.axiko-editor {
+  /* A theme may set --syntax-* among its tokens to recolour the code. */
+  --ae-syntax-comment: var(--syntax-comment, var(--ink-3, #707070));
+  --ae-syntax-keyword: var(--syntax-keyword, #B9A9FF);
+  --ae-syntax-string: var(--syntax-string, #8FD3A6);
+  --ae-syntax-number: var(--syntax-number, #F2B880);
+  --ae-syntax-property: var(--syntax-property, #7FC4F5);
+  --ae-syntax-function: var(--syntax-function, #E6DCA0);
+  --ae-syntax-tag: var(--syntax-tag, #FF9E8F);
 }
 
 /* ---- nothing open ---- */
