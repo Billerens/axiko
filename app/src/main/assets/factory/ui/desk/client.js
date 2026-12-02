@@ -286,6 +286,12 @@
       return true;
     },
     'ui.ready': reportReady,
+    // The phone's screen moves into the hub's side panel (or out of it).
+    'ui.dock': function (on) {
+      var host = desk();
+      if (!host || typeof host.dock !== 'function') return false;
+      return host.dock(on !== false);
+    },
     // The page saw that events stopped reaching it (a request it sent never came back): the stream is opened anew.
     'desk.reconnect': function () {
       var host = available();

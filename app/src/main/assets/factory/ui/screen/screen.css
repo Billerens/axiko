@@ -199,6 +199,29 @@
   }
 }
 
+/* ---- in the hub's side panel ---- */
+
+.cast-in-panel .cast-page {
+  padding: 10px;
+  gap: 10px;
+}
+
+.cast-in-panel .cast-page-only {
+  display: none;
+}
+
+.cast-in-panel .topbar {
+  justify-content: flex-end;
+}
+
+.cast-in-panel .cast-rate {
+  margin-right: auto;
+}
+
+.cast-in-panel .cast-view {
+  padding: 6px;
+}
+
 /* ---- settings of the cast ---- */
 
 .cast-options {

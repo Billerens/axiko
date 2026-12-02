@@ -8,11 +8,12 @@
 <body>
 <main class="cast-page">
   <header class="topbar">
-    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
-    <h1>Экран</h1>
+    <button class="icon-btn cast-page-only" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1 class="cast-page-only">Экран</h1>
     <span class="cast-rate" id="rate"></span>
     <button class="btn small" id="smooth" aria-pressed="false" hidden><span data-icon="bolt"></span><span id="smooth-label">Плавная картинка</span></button>
-    <button class="icon-btn" id="full" aria-label="На весь экран" title="На весь экран" data-icon="expand"></button>
+    <button class="icon-btn" id="dock" aria-label="В панель справа" title="В панель справа" data-icon="dock" hidden></button>
+    <button class="icon-btn" id="full"aria-label="На весь экран" title="На весь экран" data-icon="expand"></button>
     <button class="icon-btn" id="options" aria-label="Настройки показа" title="Настройки показа" data-icon="settings"></button>
   </header>
   <section class="cast-stage" id="stage" aria-label="Экран телефона">

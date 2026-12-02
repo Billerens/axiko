@@ -10,6 +10,11 @@
   const lang = () => window.__lang || 'ru';
   const web = !!(window.axiko && axiko.platform === 'web');
 
+  // In the hub's side panel the hub draws the title and the close button itself.
+  const panel = new URLSearchParams(location.search).has('panel');
+  const docked = web && !panel && window.parent !== window;
+  document.documentElement.classList.toggle('cast-in-panel', panel);
+
   const STREAM = '/__axiko/screen';
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
   const KEYS = { Enter: 'enter', Backspace: 'backspace', Delete: 'delete', ArrowLeft: 'left', ArrowRight: 'right', Home: 'start', End: 'end' };
@@ -168,6 +173,7 @@
       : '';
     $('full').hidden = !live;
     $('options').hidden = !web;
+    $('dock').hidden = !docked;
     $('bar').hidden = !live;
     $('bar').classList.toggle('view-only', !(status && status.control));
     $('allow').hidden = !!(status && status.control);
@@ -332,6 +338,9 @@
 
   $('smooth').addEventListener('click', () => {
     call(status && status.projection !== 'off' ? 'screen.cast.stop' : 'screen.cast.ask');
+  });
+  $('dock').addEventListener('click', () => {
+    axiko.native('ui.dock', true).catch(report);
   });
   $('full').addEventListener('click', () => {
     const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();

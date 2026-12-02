@@ -2642,5 +2642,12 @@
   "Разделы и модули, которые вы закрепили в меню.": "Sections and modules you pinned in the menu.",
   "Телефон и компьютер": "Phone and computer",
   "Экран должен находиться в ui/, modules/ или artifacts/": "A screen must be in ui/, modules/ or artifacts/",
-  "Для сохранения в браузере артефакт должен быть меньше 5 МБ.": "To save in the browser, an artifact must be smaller than 5 MB."
+  "Для сохранения в браузере артефакт должен быть меньше 5 МБ.": "To save in the browser, an artifact must be smaller than 5 MB.",
+  "В панель справа": "To the right panel",
+  "Открыть в рабочей области": "Open in the workspace",
+  "Открыть экран в рабочей области": "Open the screen in the workspace",
+  "Убрать панель": "Close the panel",
+  "Убрать панель экрана": "Close the screen panel",
+  "Ширина панели экрана": "Width of the screen panel",
+  "Экран телефона в панели справа": "The phone's screen in the right panel"
 }

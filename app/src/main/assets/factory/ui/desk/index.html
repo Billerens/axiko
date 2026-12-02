@@ -42,6 +42,7 @@
       <div class="head-actions">
         <button class="desk-icon" id="reload" title="Обновить" aria-label="Обновить" data-icon="refresh"></button>
         <button class="desk-icon" id="stage-toggle" title="На весь экран" aria-label="Развернуть рабочий экран на весь экран" data-icon="grid" hidden></button>
+        <button class="chat-toggle screen-toggle" id="screen-toggle" aria-pressed="false" title="Экран телефона в панели справа"><span data-icon="cast"></span><span>Экран</span></button>
         <button class="chat-toggle" id="chat-toggle" aria-pressed="true"><span data-icon="message"></span><span>Чат</span></button>
       </div>
     </header>
@@ -97,6 +98,8 @@
     </section>
     <button class="stage-exit" id="stage-exit" hidden><span data-icon="close"></span>Выйти из полного экрана</button>
   </main>
+  <div class="screen-divider" id="screen-divider" role="separator" tabindex="0" aria-label="Ширина панели экрана" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="720" aria-valuenow="360"></div>
+  <aside class="screen-panel" id="screen-panel" aria-label="Экран телефона"><div class="chat-panel-head"><div><span class="screen-panel-mark" data-icon="cast"></span><strong>Экран телефона</strong></div><button class="desk-icon" id="screen-expand" title="Открыть в рабочей области" aria-label="Открыть экран в рабочей области" data-icon="expand"></button><button class="desk-icon" id="screen-close" title="Убрать панель" aria-label="Убрать панель экрана" data-icon="close"></button></div><iframe id="screen-frame" title="Экран телефона" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe></aside>
   <div class="chat-divider" id="chat-divider" role="separator" tabindex="0" aria-label="Ширина чата" aria-orientation="vertical" aria-valuemin="300" aria-valuemax="640" aria-valuenow="380"></div>
   <aside class="chat-panel" id="chat-panel" aria-label="Разговор с агентом"><div class="chat-panel-head"><div><span class="chat-presence"></span><strong>Рядом с вами</strong></div><label class="follow-option" title="Открывать экраны, которые проверяет агент"><input id="follow-agent" type="checkbox"><span>Следовать</span></label><button class="desk-icon" id="chat-close" aria-label="Скрыть чат" data-icon="close"></button></div><iframe id="chat" title="Чат с агентом" allow="clipboard-read; clipboard-write; microphone"></iframe></aside>
 </div>

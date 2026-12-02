@@ -131,6 +131,37 @@
     syncFrameLoading();
     visibilityChanged();
   }
+  // The phone's screen can sit in a panel of its own beside the workspace, like the chat.
+  const SCREEN = 'ui/screen/index.html';
+  function screenDocked() { return desk.classList.contains('screen-docked'); }
+  function setScreenWidth(width, save) {
+    const chat = desk.classList.contains('chat-hidden') ? 0 : $('chat-panel').getBoundingClientRect().width + 12;
+    const max = Math.max(260, Math.min(720, window.innerWidth - 460 - chat));
+    width = Math.max(260, Math.min(max, Number(width) || 360));
+    desk.style.setProperty('--desk-screen', width + 'px');
+    $('screen-divider').setAttribute('aria-valuenow', String(Math.round(width)));
+    if (save !== false) writeLocal('screenWidth', width);
+    return width;
+  }
+  function setScreenDock(on, save) {
+    on = !!on && !narrow.matches;
+    const screenFrame = $('screen-frame');
+    const loaded = !!screenFrame.getAttribute('src') && screenFrame.getAttribute('src') !== 'about:blank';
+    desk.classList.toggle('screen-docked', on);
+    $('screen-toggle').setAttribute('aria-pressed', String(on));
+    if (on) {
+      setScreenWidth(readLocal('screenWidth', 360), false);
+      if (!loaded) screenFrame.src = '/' + SCREEN + '?panel=1';
+      // One picture of the phone at a time: the screen leaves the workspace for the panel.
+      if (state.mode === 'app' && plainPath(state.path) === SCREEN) overview();
+    } else if (loaded) {
+      // A page left in a hidden panel would go on reading the phone's picture.
+      screenFrame.src = 'about:blank';
+    }
+    if (save !== false) writeLocal('screenDocked', on);
+    visibilityChanged();
+    return true;
+  }
   function stage(on) {
     if (on && !state.path) return false;
     desk.classList.toggle('stage', !!on);
@@ -234,6 +265,7 @@
   function openScreen(path, options) {
     options = options || {};
     try { path = validPath(path); } catch (error) { notice(error.message); return false; }
+    if (plainPath(path) === SCREEN && screenDocked()) setScreenDock(false);
     state.path = path;
     state.mode = options.studio ? 'studio' : 'app';
     if (options.studio) state.tab = 'preview';
@@ -419,6 +451,7 @@
     back,
     chat: setChat,
     stage,
+    dock: on => setScreenDock(on !== false),
     openFile: openEditorFile
   };
   window.dispatchEvent(new Event('axiko-desk-ready'));
@@ -619,7 +652,8 @@
     if (save !== false) writeLocal('previewWidth', width);
   }
   function setChatWidth(width, save) {
-    const max = Math.max(300, Math.min(640, window.innerWidth - 460));
+    const screen = screenDocked() ? $('screen-panel').getBoundingClientRect().width + 12 : 0;
+    const max = Math.max(300, Math.min(640, window.innerWidth - 460 - screen));
     width = Math.max(300, Math.min(max, Number(width) || 380));
     desk.style.setProperty('--desk-chat', width + 'px');
     $('chat-divider').setAttribute('aria-valuenow', String(Math.round(width)));
@@ -840,13 +874,47 @@
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
   });
+  $('screen-divider').addEventListener('pointerdown', event => {
+    const start = event.clientX;
+    const initial = $('screen-panel').getBoundingClientRect().width;
+    const handle = $('screen-divider');
+    desk.classList.add('resizing');
+    handle.setPointerCapture(event.pointerId);
+    const move = next => setScreenWidth(initial + start - next.clientX, false);
+    const end = () => {
+      desk.classList.remove('resizing');
+      writeLocal('screenWidth', $('screen-panel').getBoundingClientRect().width);
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  });
+  $('screen-divider').addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    setScreenWidth($('screen-panel').getBoundingClientRect().width + (event.key === 'ArrowLeft' ? 20 : -20));
+  });
+  $('screen-toggle').addEventListener('click', () => setScreenDock(!screenDocked()));
+  $('screen-close').addEventListener('click', () => setScreenDock(false));
+  $('screen-expand').addEventListener('click', () => openScreen(SCREEN));
   $('chat-divider').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
     setChatWidth($('chat-panel').getBoundingClientRect().width + (event.key === 'ArrowLeft' ? 20 : -20));
   });
-  narrow.addEventListener('change', () => { setChat(narrow.matches ? false : readLocal('chatVisible', true)); setNavOpen(false); });
-  window.addEventListener('resize', () => { if (!narrow.matches && !desk.classList.contains('chat-hidden')) setChatWidth(readLocal('chatWidth', 380), false); });
+  narrow.addEventListener('change', () => {
+    setChat(narrow.matches ? false : readLocal('chatVisible', true));
+    setScreenDock(narrow.matches ? false : readLocal('screenDocked', false), false);
+    setNavOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    if (narrow.matches) return;
+    if (screenDocked()) setScreenWidth(readLocal('screenWidth', 360), false);
+    if (!desk.classList.contains('chat-hidden')) setChatWidth(readLocal('chatWidth', 380), false);
+  });
   window.addEventListener('hashchange', restoreRoute);
   window.addEventListener('popstate', restoreRoute);
   frame.addEventListener('load', () => {
@@ -1115,6 +1183,7 @@
   setModulesOpen(readLocal('modulesOpen', true));
   setChatWidth(readLocal('chatWidth', 380), false);
   setChat(narrow.matches ? false : readLocal('chatVisible', true));
+  setScreenDock(readLocal('screenDocked', false), false);
   state.nav = [
     { title: 'Домашний экран', icon: 'home', open: 'ui/home/index.html' },
     { title: 'Задачи', icon: 'list', open: 'ui/tasks/index.html' },

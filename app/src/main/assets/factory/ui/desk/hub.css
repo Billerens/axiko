@@ -1125,7 +1125,7 @@ and the frames made for the spark step back. */
   font-size: 13px;
 }
 
-.chat-divider {
+.chat-divider, .screen-divider {
   position: relative;
   min-width: 0;
   background: transparent;
@@ -1133,7 +1133,7 @@ and the frames made for the spark step back. */
   touch-action: none;
 }
 
-.chat-divider::after {
+.chat-divider::after, .screen-divider::after {
   position: absolute;
   top: 50%;
   left: 5px;
@@ -1146,7 +1146,8 @@ and the frames made for the spark step back. */
   transition: background-color 160ms ease, height 160ms ease;
 }
 
-.chat-divider:hover::after, .chat-divider:focus-visible::after, .desk.resizing .chat-divider::after {
+.chat-divider:hover::after, .chat-divider:focus-visible::after, .desk.resizing .chat-divider::after,
+.screen-divider:hover::after, .screen-divider:focus-visible::after, .desk.resizing .screen-divider::after {
   background: var(--accent);
   height: 44px;
 }
@@ -1234,6 +1235,64 @@ and the frames made for the spark step back. */
 
 .desk.chat-hidden .chat-panel, .desk.chat-hidden .chat-divider {
   display: none;
+}
+
+/* The phone's screen docked beside the workspace, in a column of its own before the chat. */
+.desk.screen-docked {
+  grid-template-columns: var(--desk-sidebar) minmax(0, 1fr) 12px var(--desk-screen) 12px var(--desk-chat);
+}
+
+.desk.screen-docked.chat-hidden {
+  grid-template-columns: var(--desk-sidebar) minmax(0, 1fr) 12px var(--desk-screen);
+}
+
+.desk.screen-docked.chat-hidden .workspace {
+  margin-right: 0;
+}
+
+.screen-divider, .screen-panel {
+  display: none;
+}
+
+.desk.screen-docked .screen-divider {
+  display: block;
+}
+
+.screen-panel {
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.desk.screen-docked .screen-panel {
+  display: flex;
+}
+
+.desk.chat-hidden .screen-panel {
+  margin-right: 12px;
+}
+
+.screen-panel-mark {
+  display: inline-flex;
+  color: var(--desk-violet);
+}
+
+.screen-panel-mark svg.i {
+  width: 15px;
+  height: 15px;
+}
+
+#screen-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--bg);
 }
 
 .desk.compact {
@@ -1507,13 +1566,13 @@ and the frames made for the spark step back. */
   font-size: 11px;
 }
 
-.desk.stage {
+.desk.stage, .desk.stage.screen-docked, .desk.stage.screen-docked.chat-hidden {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .desk.stage .workspace { margin: 0; border: 0; border-radius: 0; }
 
-.desk.stage .sidebar, .desk.stage .chat-panel, .desk.stage .chat-divider, .desk.stage .workspace-head, .desk.stage .studio-bar, .desk.stage .preview-bar {
+.desk.stage .sidebar, .desk.stage .chat-panel, .desk.stage .chat-divider, .desk.stage .screen-panel, .desk.stage .screen-divider, .desk.stage .workspace-head, .desk.stage .studio-bar, .desk.stage .preview-bar {
   display: none !important;
 }
 
@@ -1675,7 +1734,7 @@ and the frames made for the spark step back. */
     align-items: flex-start;
     gap: 7px;
   }
-  .chat-divider, .chat-panel {
+  .chat-divider, .chat-panel, .desk .screen-divider, .desk .screen-panel, .screen-toggle {
     display: none;
   }
   .desk.mobile-chat .workspace {
