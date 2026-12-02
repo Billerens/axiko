@@ -40,7 +40,7 @@
     { title: 'Терминал', icon: 'terminal', open: 'ui/terminal/index.html' },
     { title: 'Рабочий стол', icon: 'desktop', open: 'ui/desktop/index.html' }
   ];
-  // Shown in the sidebar until the owner pins their own choice in the Start menu.
+  // Shown in the sidebar until the owner pins their own choice in the menu.
   const DEFAULT_PINS = ['ui/home/index.html', 'ui/tasks/index.html', 'modules/games/ui/index.html', 'ui/store/index.html', 'ui/phone/index.html', 'ui/settings/index.html'];
 
   function fanout(event) {
@@ -429,7 +429,7 @@
     button.addEventListener('click', () => route === 'overview' ? overview() : openScreen(route));
     return button;
   }
-  // Every screen of the app itself, in the order the Start menu shows them.
+  // Every screen of the app itself, in the order the menu shows them.
   function sections() {
     const known = new Set();
     const list = [];
@@ -691,7 +691,7 @@
     ].concat(sections().map(item => ({ title: item.title, icon: item, kind: 'Раздел', run: () => openScreen(item.route) })),
       state.modules.map(item => ({ title: item.title, icon: item, kind: 'Модуль', run: () => openScreen(item.entry) })));
   }
-  // The Start menu: every section and module as tiles, each of which can be pinned to the sidebar.
+  // The menu: every section and module as tiles, each of which can be pinned to the sidebar.
   function startTile(item) {
     const route = item.route;
     const open = h('button', { class: 'start-open', type: 'button', title: item.title }, h('span', { class: 'start-mark' }, mark(item)), h('span', { class: 'start-title' }, item.title));
@@ -1131,8 +1131,8 @@
   ui.tour.offer('desk', [
     { title: 'Рабочее место на компьютере', text: 'Это то же приложение, что на телефоне, — на большом экране. Всё, что вы делаете здесь, происходит на телефоне, и наоборот.' },
     { target: '#create-prompt', title: 'С чего начать', text: 'Нажмите — и откроется чат. Скажите, что сделать или изменить, и приложение изменится.' },
-    { target: '#search-open', title: 'Пуск', text: 'Все разделы и модули в одном меню, с поиском. Ctrl+K открывает его с клавиатуры. Значок булавки закрепляет пункт в боковой панели.' },
-    { target: '#primary-nav', title: 'Закреплённое', text: 'Разделы и модули, которые вы закрепили в Пуске.' },
+    { target: '#search-open', title: 'Меню', text: 'Все разделы и модули в одном меню, с поиском. Ctrl+K открывает его с клавиатуры. Значок булавки закрепляет пункт в боковой панели.' },
+    { target: '#primary-nav', title: 'Закреплённое', text: 'Разделы и модули, которые вы закрепили в меню.' },
     { target: '.sidebar-modules', title: 'Модули', text: 'Всё, что появилось в приложении по вашим просьбам или из магазина. Заголовок сворачивает список.' },
     { target: '#studio-open', title: 'Студия', text: 'Файлы приложения, просмотр экранов в размере телефона и журнал. Здесь можно править приложение руками — каждая правка сохраняется в истории.' },
     { target: '#chat-panel', title: 'Чат всегда рядом', text: 'Разговор с ассистентом идёт сбоку от экрана. «Следовать» открывает экраны, которые он проверяет, пока работает.' },

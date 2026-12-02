@@ -1289,7 +1289,7 @@ and the frames made for the spark step back. */
   display: none;
 }
 
-/* The Start menu opens beside the sidebar, like a launcher. */
+/* The menu of every section and module opens beside the sidebar. */
 .command-dialog {
   width: min(640px, calc(100vw - 28px));
   max-width: none;
