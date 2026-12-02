@@ -131,6 +131,19 @@ object StoreFormat {
             require(path(str(details, "path", 240)).endsWith(".json")) { "Подробности пакета должны быть файлом .json." }
             hash(str(details, "sha256", 64)); integer(details, "size", 2, MAX_DETAILS.toLong())
         }
+        // What the package is installed with, known before the download: the same lists as its manifest.
+        val named = HashSet<String>()
+        for (field in listOf("dependencies", "optionalDependencies")) {
+            if (!it.has(field)) continue
+            require(it.optString("kind") != MOD) { "У мода нет зависимостей: свою цель он называет в extends." }
+            val list = array(it, field, 64)
+            for (i in 0 until list.length()) {
+                val dependency = list.optJSONObject(i) ?: error("$field[$i] должен быть объектом.")
+                listed(dependency, setOf("id", "version")); val name = id(str(dependency, "id", 96))
+                require(name != it.optString("id") && named.add(name)) { "Повторная зависимость или ссылка пакета на себя: $name." }
+                version(str(dependency, "version", 98).removePrefix(">="))
+            }
+        }
     }
 
     /** The languages a listing is also given in: codes like `ru` or `pt-BR`; English is the base text and is not one of them. */

@@ -76,9 +76,21 @@ class StoreCatalogDistributionTest {
         val verified = JSONArray()
         // A package that did not change keeps its published release: the build has no new archive of it to check.
         val notRebuilt = JSONArray()
-        for (i in 0 until entries.length()) {
-            val entry = entries.getJSONObject(i)
-            val archiveName = File(URI(entry.getJSONObject("archive").getString("url")).path).name
+        // One whose required dependency was not rebuilt either is checked up to its plan: installing it needs that dependency.
+        val preparedOnly = JSONArray()
+        val archiveOf = { entry: JSONObject -> File(distribution, File(URI(entry.getJSONObject("archive").getString("url")).path).name) }
+        // A set is installed dependencies first, as the store does.
+        val byId = (0 until entries.length()).associate { entries.getJSONObject(it).getString("id") to entries.getJSONObject(it) }
+        val ordered = ArrayList<JSONObject>(); val placed = HashSet<String>()
+        fun place(entry: JSONObject) {
+            if (!placed.add(entry.getString("id"))) return
+            entry.optJSONArray("dependencies")?.let { list -> for (n in 0 until list.length()) byId[list.getJSONObject(n).getString("id")]?.let(::place) }
+            ordered.add(entry)
+        }
+        byId.values.forEach(::place)
+        val installedIds = HashSet<String>()
+        for (entry in ordered) {
+            val archiveName = archiveOf(entry).name
             val manifestName = File(URI(entry.getString("manifestUrl")).path).name
             val archive = File(distribution, archiveName)
             if (!archive.exists() && !File(distribution, manifestName).exists()) {
@@ -89,9 +101,16 @@ class StoreCatalogDistributionTest {
                 val plan = installer.prepare("release-validation", entry, manifest, archive)
                 assertEquals("ready", plan.getString("status"))
                 assertEquals(0, plan.getJSONArray("conflicts").length())
+                val required = plan.getJSONObject("manifest").getJSONArray("dependencies").let { list -> (0 until list.length()).map { list.getJSONObject(it).getString("id") } }
+                val absent = required.filter { it !in installedIds }
+                if (absent.isNotEmpty()) {
+                    preparedOnly.put(JSONObject().put("id", entry.getString("id")).put("version", entry.getString("version")).put("needs", JSONArray(absent)))
+                    continue
+                }
                 val result = installer.apply(plan.getString("id"), plan.getString("digest"))
                 assertTrue(result.getBoolean("ok"))
                 assertEquals("{\"ownerProgress\":12345}", sentinel.readText())
+                installedIds.add(entry.getString("id"))
                 verified.put(JSONObject().put("id", entry.getString("id")).put("version", entry.getString("version"))
                     .put("archiveSha256", StoreFormat.sha256(archive)).put("entryPath", plan.getString("entryPath")))
             } catch (error: Throwable) {
@@ -104,6 +123,6 @@ class StoreCatalogDistributionTest {
         validationFile.writeText(JSONObject().put("ok", true).put("scope", "actual-kotlin-installer")
             .put("indexSha256", StoreFormat.sha256(indexBytes)).put("packageCount", entries.length())
             .put("packageCodeExecuted", false).put("dataPreserved", true).put("packages", verified)
-            .put("notRebuilt", notRebuilt).toString(2) + "\n")
+            .put("notRebuilt", notRebuilt).put("preparedOnly", preparedOnly).toString(2) + "\n")
     }
 }

@@ -363,7 +363,7 @@
       actions.append(button(tr('Снять'), event => removeMod(item.installationKey, item.modKey, event.currentTarget), { 'data-remove-mod': packageId(item) }));
     }
     else if (installedView && entryPath(item)) actions.append(button(tr('Открыть'), () => openInstalled(item), { class: 'btn primary', 'data-open-package': packageId(item) }));
-    else if (!installed || item.status === 'update' || item.updateAvailable) actions.append(button(tr(installed ? 'Обновить' : unmanaged(item) ? 'Принять модуль' : 'Установить'), event => prepare(item, event.currentTarget), { class: 'btn primary', disabled: item.compatible === false || item.status === 'incompatible' || item.status === 'banned' || item.status === 'targetMissing', 'data-install': packageId(item) }));
+    else if (!installed || item.status === 'update' || item.updateAvailable) actions.append(button(tr(installed ? 'Обновить' : unmanaged(item) ? 'Принять модуль' : 'Установить'), event => listOf(item, 'dependencies').length || listOf(item, 'optionalDependencies').length ? showPackage(item, installed) : prepare(item, event.currentTarget), { class: 'btn primary', disabled: item.compatible === false || item.status === 'incompatible' || item.status === 'banned' || item.status === 'targetMissing', 'data-install': packageId(item) }));
     else if (entryPath(installed)) actions.append(button(tr('Открыть'), () => openInstalled(installed), { class: 'btn primary' }));
     card.append(actions); return card;
   }
@@ -728,6 +728,118 @@
     } catch (error) { if (state.dialog && state.dialog.token === token) box.append(note(tr('Описание не загрузилось: {}', errorText(error)))); }
     finally { box.setAttribute('aria-busy', 'false'); }
   }
+  // A package is installed as a set: the packages it cannot work without (the card's dependencies) go first, from
+  // the same source, with their own required ones; neighbours it works with are offered to the owner.
+  async function catalogEntry(sourceId, id) {
+    const page = await api('catalog', { query: id, sourceId: sourceId, limit: 50 }).catch(() => null);
+    return listOf(page, 'items').find(entry => packageId(entry) === id) || null;
+  }
+  function newer(a, b) {
+    const parts = text => String(text || '').split(/[-+]/)[0].split('.').map(Number);
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1;
+    return 0;
+  }
+  function satisfied(entry, wanted) {
+    const have = entry.installedVersion, version = String(wanted || '');
+    if (!have) return false;
+    return version.startsWith('>=') ? newer(have, version.slice(2)) >= 0 : !version || newer(have, version) === 0;
+  }
+  const settable = entry => entry.compatible !== false && ['available', 'update'].includes(entry.status);
+  async function companions(item) {
+    const seen = new Set([packageId(item)]), required = [], missing = [];
+    async function walk(card) {
+      for (const dependency of listOf(card, 'dependencies')) {
+        if (seen.has(dependency.id)) continue;
+        seen.add(dependency.id);
+        const entry = await catalogEntry(item.sourceId, dependency.id);
+        if (!entry) { missing.push(dependency.id); continue; }
+        await walk(entry);
+        if (!satisfied(entry, dependency.version)) required.push(entry);
+      }
+    }
+    await walk(item);
+    const optional = [];
+    for (const dependency of listOf(item, 'optionalDependencies')) {
+      if (seen.has(dependency.id)) continue;
+      const entry = await catalogEntry(item.sourceId, dependency.id);
+      if (entry) optional.push(entry);
+    }
+    return { required, optional, missing };
+  }
+  function companionRow(entry, control) {
+    const done = !!entry.installedVersion && entry.status !== 'update';
+    return h('li', { class: 'store-set-row', 'data-set': packageId(entry) }, control || null, packageIcon(entry),
+      h('div', { class: 'grow' }, h('strong', {}, raw(entry.title || packageId(entry))), h('div', { class: 'store-note' }, raw(entry.summary || ''))),
+      h('span', { class: 'store-versions' }, done ? tr('Установлено') : raw(entry.version || '')));
+  }
+  // What the dialog shows about the set and what the owner picked in it; `ready` settles once the catalog was read.
+  function setSection(current, item) {
+    const box = h('div', { class: 'store-set', 'aria-busy': 'true' });
+    const choice = { picked: new Set(), agreed: false, required: [], optional: [], missing: [], paint: () => {} };
+    choice.ready = companions(item).then(found => {
+      Object.assign(choice, found);
+      if (!state.dialog || state.dialog !== current) return choice;
+      const parts = [];
+      if (found.missing.length) parts.push(h('p', { class: 'store-notice danger' }, tr('В источнике нет пакета, без которого этот не работает: {}', found.missing.join(', '))));
+      if (found.required.length) parts.push(h('div', { 'data-set-required': '' }, h('strong', {}, tr('Установится вместе с ним')),
+        h('ul', { class: 'store-set-list' }, found.required.map(entry => companionRow(entry)))));
+      if (found.optional.length) parts.push(h('div', { 'data-set-optional': '' }, h('strong', {}, tr('Работает вместе с')),
+        h('ul', { class: 'store-set-list' }, found.optional.map(entry => {
+          if (!settable(entry)) return companionRow(entry);
+          const box = h('input', { type: 'checkbox', 'aria-label': entry.title || packageId(entry) });
+          box.addEventListener('change', () => { if (box.checked) choice.picked.add(packageId(entry)); else choice.picked.delete(packageId(entry)); choice.paint(); });
+          return companionRow(entry, box);
+        }))));
+      const ack = h('input', { type: 'checkbox', id: 'store-set-ack' });
+      ack.addEventListener('change', () => { choice.agreed = ack.checked; choice.paint(); });
+      const trust = h('label', { class: 'store-trust', id: 'store-set-trust' }, ack, h('span', {}, tr('Разрешаю запуск пакетов набора с возможностями Axiko'),
+        h('small', {}, tr('Пакет с конфликтом ваших правок или с подозрениями проверки не ставится: он останется подготовленным, решение за вами.'))));
+      parts.push(trust);
+      box.replaceChildren(...parts);
+      choice.paint = () => { trust.hidden = !choice.required.length && !choice.picked.size; };
+      choice.paint();
+      return choice;
+    }).finally(() => box.setAttribute('aria-busy', 'false'));
+    return { node: box, choice: choice };
+  }
+  // The rest of the set, deepest first, then the package itself through its usual plan.
+  async function installSet(display, set, control) {
+    const choice = await set.choice.ready;
+    if (choice.missing.length) { dialogStatus(tr('В источнике нет пакета, без которого этот не работает: {}', choice.missing.join(', ')), true); return; }
+    const queue = choice.required.slice(), queued = entry => packageId(entry) === packageId(display) || queue.some(item => packageId(item) === packageId(entry));
+    for (const entry of choice.optional.filter(entry => choice.picked.has(packageId(entry)))) {
+      const deeper = await companions(entry);
+      if (deeper.missing.length) { dialogStatus(tr('В источнике нет пакета, без которого этот не работает: {}', deeper.missing.join(', ')), true); return; }
+      deeper.required.filter(other => !queued(other)).forEach(other => queue.push(other));
+      if (!queued(entry)) queue.push(entry);
+    }
+    if (queue.length && !choice.agreed) { dialogStatus(tr('Отметьте разрешение на запуск пакетов набора'), true); return; }
+    if (!queue.length) return prepare(display, control);
+    let finished = false;
+    await operation('set-' + display.sourceId + ':' + packageId(display), control, async () => {
+      const current = state.dialog, progress = packageProgress(), step = h('p', { class: 'store-note', role: 'status' });
+      current.footer.querySelector('.store-package-progress')?.remove();
+      current.footer.prepend(h('div', { class: 'store-set-progress' }, step, progress.node));
+      for (let index = 0; index < queue.length; index++) {
+        const entry = queue[index];
+        step.replaceChildren(raw(tr('Ставим {} из {}: {}', index + 1, queue.length + 1, entry.title || packageId(entry))));
+        let outcome;
+        try { outcome = await updateOne(entry, progress.paint); } catch (error) { outcome = { state: 'error', text: errorText(error) }; }
+        if (outcome.state !== 'done') {
+          await load({ keepStatus: true });
+          if (state.dialog !== current) return;
+          progress.fail(tr('{} не установлен: {}', entry.title || packageId(entry), outcome.text || ''));
+          if (outcome.planId) current.footer.querySelector('.store-dialog-actions')?.prepend(button(tr('Открыть план'), event => openPlan(outcome.planId, event.currentTarget), { 'data-open-plan': packageId(entry) }));
+          return;
+        }
+      }
+      await load({ keepStatus: true });
+      finished = state.dialog === current;
+      if (finished) current.footer.querySelector('.store-set-progress')?.remove();
+    });
+    if (finished) return prepare(display, control);
+  }
   async function showPackage(item, installed) {
     let display = item;
     // An installed record is opened with what the catalog offers for it now, if its source still lists it.
@@ -753,6 +865,9 @@
     if (isMod(display)) current.body.append(h('p', { class: 'store-notice', 'data-mod-note': '' }, tr('Доработка ставится поверх пакета и меняет его файлы. Если у вас та же версия пакета, на которой её сделал автор, и те же файлы, она накладывается как есть. Иначе её переносит на ваш пакет агент: для этого нужна модель, а результат может отличаться от образца.')));
     if (display.status && display.details) { const box = h('div', { class: 'store-about', 'aria-busy': 'true' }); current.body.append(box); about(current, box, display); }
     if (display.status && !isMod(display)) { const box = h('div', { class: 'store-about' }); current.body.append(box); modsOf(current, box, display, installed); }
+    const offered = compatible && display.status && display.status !== 'targetMissing' && !isMod(display) && (!installed || display.status === 'update' || display.updateAvailable);
+    const set = offered && (listOf(display, 'dependencies').length || listOf(display, 'optionalDependencies').length) ? setSection(current, display) : null;
+    if (set) current.body.append(set.node);
     current.body.append(note(tr('Перед установкой загрузим конкретную версию, проверим структуру и хеши. Код пакета на этом шаге не запускается.')));
     const controls = h('div', { class: 'store-dialog-actions' });
     if (standing) {
@@ -760,7 +875,7 @@
       if (newer) controls.append(button(tr('Подготовить обновление'), event => prepare(display, event.currentTarget), { class: 'btn primary', id: 'store-prepare' }));
       controls.append(button(tr('Снять доработку'), event => removeMod(display.installationKey, display.modKey, event.currentTarget), { class: newer ? 'btn' : 'btn primary', id: 'store-remove-mod' }));
     }
-    else if (compatible && display.status && display.status !== 'targetMissing' && (!installed || display.status === 'update' || display.updateAvailable)) controls.append(button(tr(installed ? 'Подготовить обновление' : unmanaged(display) ? 'Принять под управление магазина' : 'Подготовить установку'), event => prepare(display, event.currentTarget), { class: 'btn primary', id: 'store-prepare' }));
+    else if (compatible && display.status && display.status !== 'targetMissing' && (!installed || display.status === 'update' || display.updateAvailable)) controls.append(button(tr(installed ? 'Подготовить обновление' : unmanaged(display) ? 'Принять под управление магазина' : 'Подготовить установку'), event => set ? installSet(display, set, event.currentTarget) : prepare(display, event.currentTarget), { class: 'btn primary', id: 'store-prepare' }));
     if (installed && entryPath(installed)) controls.append(button(tr('Открыть пакет'), () => { closeDialog(); openInstalled(installed); }));
     if (installed && !isMod(display) && installed.localModified) controls.append(button(tr('Поделиться доработкой'), () => shareMod(installed), { id: 'store-share-mod' }));
     if (installed && installed.rollbackAvailable) controls.append(button(tr('Вернуть предыдущую версию'), event => operation('prepare-rollback', event.currentTarget, async () => {

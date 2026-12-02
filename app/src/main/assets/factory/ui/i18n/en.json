@@ -2947,5 +2947,13 @@
   "до {}": "until {}",
   "здоровье, еда": "health, food",
   "истекла {}": "expired {}",
-  "новая": "new"
+  "новая": "new",
+  "{} не установлен: {}": "{} is not installed: {}",
+  "В источнике нет пакета, без которого этот не работает: {}": "The source does not have a package this one cannot work without: {}",
+  "Отметьте разрешение на запуск пакетов набора": "Tick the permission to run the packages of the set",
+  "Пакет с конфликтом ваших правок или с подозрениями проверки не ставится: он останется подготовленным, решение за вами.": "A package with a conflict with your changes or with suspicions from the review is not installed: it stays prepared, and the decision is yours.",
+  "Работает вместе с": "Works together with",
+  "Разрешаю запуск пакетов набора с возможностями Axiko": "I allow the packages of the set to run with Axiko's capabilities",
+  "Ставим {} из {}: {}": "Installing {} of {}: {}",
+  "Установится вместе с ним": "Installed together with it"
 }

@@ -97,6 +97,13 @@ class StoreFormatTest {
         reject { StoreFormat.packageEntry(card().apply { getJSONObject("icon").put("size", StoreFormat.MAX_ICON + 1) }) }
         reject { StoreFormat.packageEntry(card().apply { getJSONObject("icon").put("path", "../../icon.svg") }) }
         reject { StoreFormat.packageEntry(card().apply { getJSONObject("details").put("size", StoreFormat.MAX_DETAILS + 1) }) }
+        // A card names what the package is installed with, by the same rules as its manifest.
+        fun needs(id: String, version: String = ">=0.1.0") = JSONArray().put(JSONObject().put("id", id).put("version", version))
+        StoreFormat.packageEntry(card().put("dependencies", needs("engine")).put("optionalDependencies", needs("pet", "1.0.0")))
+        reject { StoreFormat.packageEntry(card().put("dependencies", needs(card().getString("id")))) }
+        reject { StoreFormat.packageEntry(card().put("dependencies", needs("engine")).put("optionalDependencies", needs("engine"))) }
+        reject { StoreFormat.packageEntry(card().put("dependencies", needs("engine", "latest"))) }
+        reject { StoreFormat.packageEntry(card().put("dependencies", JSONArray().put("engine"))) }
         val twice = JSONObject(String(example("page"))).apply { getJSONArray("packages").put(card()) }
         reject { StoreFormat.page(twice.toString().toByteArray()) }
 
