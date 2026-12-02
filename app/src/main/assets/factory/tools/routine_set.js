@@ -20,12 +20,15 @@ exports.parameters = {
         '{kind:"event", name:"battery", state:"low"} или {kind:"event", name:"battery", level:20} — заряд упал до 20% и ниже; ' +
         '{kind:"event", name:"place", place:"id места", state:"enter|leave"} — приход или уход (места: axiko.places); ' +
         '{kind:"event", name:"calendar", contains:"слова из названия"} — началось событие календаря; ' +
-        '{kind:"event", name:"nfc", tag:"имя метки"} — поднесена метка NFC',
+        '{kind:"event", name:"nfc", tag:"имя метки"} — поднесена метка NFC; ' +
+        '{kind:"event", name:"sms", from:"часть номера", contains:"слова из текста"} — пришло SMS; ' +
+        '{kind:"event", name:"call", state:"ringing|offhook|idle", number:"часть номера"} — звонок: звонит, ответили, завершён',
       properties: {
         kind: { type: 'string', enum: ['daily', 'every', 'notification', 'event'] },
         at: { type: 'string' }, days: { type: 'array', items: { type: 'integer' } }, minutes: { type: 'integer' },
         app: { type: 'string' }, contains: { type: 'string' }, name: { type: 'string' }, state: { type: 'string' },
-        device: { type: 'string' }, level: { type: 'integer' }, place: { type: 'string' }, tag: { type: 'string' }
+        device: { type: 'string' }, level: { type: 'integer' }, place: { type: 'string' }, tag: { type: 'string' },
+        from: { type: 'string' }, number: { type: 'string' }
       },
       required: ['kind']
     },

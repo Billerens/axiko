@@ -5,12 +5,44 @@
 <title>Рутины</title>
 <link rel="stylesheet" href="/ui/kit/kit.css">
 <style>
+  .routine {
+    align-items: flex-start;
+  }
+
+  .routine-mark {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin-top: 2px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .routine-open {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+
+  .routine-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
   .routine .when {
     color: var(--accent);
     font-size: 13px;
+    overflow-wrap: anywhere;
   }
 
-  .routine .what, .routine .last {
+  .routine .last {
     color: var(--ink-2);
     font-size: 13px;
   }
@@ -18,12 +50,89 @@
   .routine .last.bad {
     color: var(--danger);
   }
+
+  .routine.off .routine-mark {
+    background: var(--surface-2);
+    color: var(--ink-3);
+  }
+
+  .routine.off .routine-title,
+  .routine.off .when {
+    color: var(--ink-3);
+  }
+
+  .routine .switch {
+    margin-top: 10px;
+  }
+
+  .when-box {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+  }
+
+  .chip svg.i,
+  .chip .mark-img {
+    width: 18px;
+    height: 18px;
+  }
+
+  .days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .day {
+    min-width: 0;
+    padding: 4px 0;
+    justify-content: center;
+  }
+
+  .pair {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .pair .input {
+    flex: 1;
+    min-width: 7em;
+  }
+
+  .last-run {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: var(--radius-s);
+    background: var(--surface-2);
+    overflow-wrap: anywhere;
+  }
+
+  .last-run p {
+    margin: 0;
+  }
+
+  .last-run.bad .last-head {
+    color: var(--danger);
+  }
+
+  .last-head {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
 </style>
 <body>
 <main class="page">
   <header class="topbar">
     <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
     <h1>Рутины</h1>
+    <button class="icon-btn" id="add" aria-label="Новая рутина" title="Новая рутина" data-icon="plus"></button>
   </header>
 
   <section class="section">
@@ -45,90 +154,274 @@
   const lib = (fn, ...args) => axiko.call('lib/routines.js', fn, ...args);
   const DAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 
+  // What can set a routine off: [kind, label, icon].
+  const KINDS = [
+    ['daily', 'По времени', 'clock'],
+    ['every', 'Периодически', 'refresh'],
+    ['notification', 'Уведомление', 'bell'],
+    ['event', 'Событие', 'bolt'],
+  ];
+
+  // The phone's events: [name, label, icon].
+  const EVENTS = [
+    ['power', 'Зарядка', 'bolt'],
+    ['battery', 'Батарея', 'battery'],
+    ['headset', 'Наушники', 'music'],
+    ['bluetooth', 'Bluetooth', 'bluetooth'],
+    ['network', 'Интернет', 'wifi'],
+    ['screen', 'Экран', 'phone'],
+    ['place', 'Место', 'pin'],
+    ['calendar', 'Календарь', 'calendar'],
+    ['nfc', 'Метка NFC', 'tag'],
+    ['sms', 'SMS', 'message'],
+    ['call', 'Звонок', 'call'],
+  ];
+
+  // The states an event can be waited for in; '' is any of them.
+  const STATES = {
+    power: [['', 'Любое'], ['on', 'Подключили'], ['off', 'Отключили']],
+    headset: [['', 'Любое'], ['on', 'Подключили'], ['off', 'Отключили']],
+    network: [['', 'Любое'], ['on', 'Появился'], ['off', 'Пропал']],
+    screen: [['', 'Любое'], ['on', 'Включился'], ['off', 'Выключился'], ['unlocked', 'Разблокирован']],
+    bluetooth: [['', 'Любое'], ['connected', 'Подключилось'], ['disconnected', 'Отключилось']],
+    place: [['', 'Любое'], ['enter', 'Приход'], ['leave', 'Уход']],
+    call: [['', 'Любое'], ['ringing', 'Входящий'], ['offhook', 'Разговор'], ['idle', 'Завершён']],
+  };
+
+  // Words an event is narrowed by: [field, label, placeholder].
+  const WORDS = {
+    bluetooth: [['device', 'Устройство', 'Любое']],
+    calendar: [['contains', 'Слова из названия', 'Любое событие']],
+    nfc: [['tag', 'Имя метки', 'Любая метка']],
+    sms: [['from', 'От кого', 'Любой номер'], ['contains', 'Слова в тексте', 'Любой текст']],
+    call: [['number', 'Номер', 'Любой номер']],
+  };
+
+  let places = [];
+  let agents = [];
+
+  const label = (list, value) => {
+    const found = list.find(item => item[0] === value);
+    return found ? ui.t(found[1]) : String(value);
+  };
+
+  function placeTitle(id) {
+    const found = places.find(place => place.id === id);
+    return found && found.title ? found.title : id;
+  }
+
   function when(spec) {
     if (spec.kind === 'daily') {
       const days = spec.days && spec.days.length && spec.days.length < 7 ? ', ' + spec.days.map(day => ui.t(DAYS[day - 1])).join(' ') : '';
       return ui.t('Каждый день в {}', spec.at) + days;
     }
-    if (spec.kind === 'every') return ui.t('Каждые {} мин', spec.minutes);
+    if (spec.kind === 'every') {
+      return spec.minutes % 60 === 0 ? ui.t('Каждые {} ч', spec.minutes / 60) : ui.t('Каждые {} мин', spec.minutes);
+    }
     if (spec.kind === 'notification') {
       return ui.t('Уведомление') + (spec.app ? ' · ' + spec.app : '') + (spec.contains ? ' · «' + spec.contains + '»' : '');
     }
-    if (spec.name === 'bluetooth') {
-      return 'Bluetooth' + (spec.device ? ' · ' + spec.device : '') + (spec.state ? ' · ' + ui.t(spec.state === 'connected' ? 'Подключилось' : 'Отключилось') : '');
-    }
-    if (spec.name === 'battery') return spec.state === 'low' ? ui.t('Батарея разряжена') : ui.t('Заряд упал до {}% и ниже', spec.level);
-    if (spec.name === 'place') {
-      return ui.t('Место') + ' · ' + spec.place + (spec.state ? ' · ' + ui.t(spec.state === 'enter' ? 'Приход' : 'Уход') : '');
-    }
-    if (spec.name === 'calendar') return ui.t('Начало события календаря') + (spec.contains ? ' · «' + spec.contains + '»' : '');
-    if (spec.name === 'nfc') return ui.t('Метка NFC') + (spec.tag ? ' · ' + spec.tag : '');
-    return ui.t('Событие') + ' ' + spec.name + (spec.state ? ': ' + spec.state : '');
+    const name = label(EVENTS, spec.name);
+    const parts = [name];
+    if (spec.name === 'battery') parts.push(spec.state === 'low' ? ui.t('разряжена') : ui.t('{}% и ниже', spec.level));
+    else if (spec.name === 'place') parts.push(placeTitle(spec.place));
+    if (spec.state && STATES[spec.name]) parts.push(label(STATES[spec.name], spec.state));
+    (WORDS[spec.name] || []).forEach(([field]) => { if (spec[field]) parts.push('«' + spec[field] + '»'); });
+    return parts.join(' · ');
   }
 
-  // The words of an event that the owner can change in the sheet: [field, label, options?].
-  function eventFields(spec) {
-    if (spec.kind !== 'event') return [];
-    if (spec.name === 'bluetooth') {
-      return [['device', 'Имя устройства'], ['state', 'Что случилось', [['', 'Любое'], ['connected', 'Подключилось'], ['disconnected', 'Отключилось']]]];
-    }
-    if (spec.name === 'battery' && spec.state !== 'low') return [['level', 'Заряд, % и ниже']];
-    if (spec.name === 'place') return [['state', 'Что случилось', [['', 'Любое'], ['enter', 'Приход'], ['leave', 'Уход']]]];
-    if (spec.name === 'calendar') return [['contains', 'Слова из названия']];
-    if (spec.name === 'nfc') return [['tag', 'Имя метки']];
-    return [];
+  function iconOf(spec) {
+    if (spec.kind === 'event') return (EVENTS.find(item => item[0] === spec.name) || [0, 0, 'bolt'])[2];
+    return (KINDS.find(item => item[0] === spec.kind) || [0, 0, 'clock'])[2];
+  }
+
+  /** A row of chips to pick one of: options are [value, label, icon?]. */
+  function chips(options, value, pick) {
+    return h('div', { class: 'chips' }, options.map(([option, text, picture]) => h('button', {
+      type: 'button',
+      class: 'chip' + (option === value ? ' on' : ''),
+      'aria-pressed': String(option === value),
+      onclick: () => pick(option),
+    }, picture && (typeof picture === 'string' ? ui.icon(picture) : picture), text)));
+  }
+
+  function group(title, ...children) {
+    return h('div', { class: 'field' }, h('span', {}, title), ...children);
   }
 
   function edit(routine) {
-    const title = h('input', { class: 'input', value: routine.title });
-    const task = h('textarea', { class: 'input', rows: 5 });
-    task.value = routine.do;
-    const spec = routine.when;
-    const at = h('input', { class: 'input', type: 'time', value: spec.at || '08:00' });
-    const minutes = h('input', { class: 'input', inputMode: 'numeric', value: spec.minutes || 60 });
-    const fields = eventFields(spec).map(([name, label, options]) => {
-      const input = options
-        ? h('select', { class: 'input' }, options.map(([value, text]) => h('option', { value }, text)))
-        : h('input', { class: 'input', value: spec[name] || '' });
-      input.value = spec[name] || '';
-      return { name, label, input };
-    });
-    let close = null;
-    close = ui.sheet([
-      h('h3', { 'data-raw': '' }, routine.title),
+    const fresh = !routine;
+    const source = routine || { title: '', do: '', when: { kind: 'daily', at: '08:00' }, agent: 'axiko' };
+    const draft = Object.assign({ at: '08:00', minutes: 60, name: 'power', level: 20 }, source.when);
+    if (draft.name === 'battery' && draft.state !== 'low') draft.state = '';
+    let unit = draft.minutes >= 60 && draft.minutes % 60 === 0 ? 60 : 1;
+    let agent = source.agent || 'axiko';
+
+    const title = h('input', { class: 'input', value: source.title, placeholder: 'Утренняя сводка' });
+    const task = h('textarea', { class: 'input', rows: 6, placeholder: 'Что сделать — так, как попросили бы в чате' });
+    task.value = source.do;
+    const box = h('div', { class: 'when-box' });
+    const agentBox = h('div');
+
+    function words(field, text, placeholder) {
+      const input = h('input', { class: 'input', value: draft[field] || '', placeholder });
+      input.oninput = () => { draft[field] = input.value; };
+      return h('label', { class: 'field' }, h('span', {}, text), input);
+    }
+
+    function daily() {
+      const at = h('input', { class: 'input', type: 'time', value: draft.at });
+      at.oninput = () => { draft.at = at.value; };
+      const chosen = draft.days && draft.days.length ? draft.days : [1, 2, 3, 4, 5, 6, 7];
+      const days = h('div', { class: 'days' }, DAYS.map((day, index) => h('button', {
+        type: 'button',
+        class: 'chip day' + (chosen.includes(index + 1) ? ' on' : ''),
+        onclick: () => {
+          const next = chosen.includes(index + 1) ? chosen.filter(item => item !== index + 1) : chosen.concat(index + 1);
+          draft.days = next.length && next.length < 7 ? next.sort() : [];
+          draw();
+        },
+      }, day)));
+      const quick = chips([['all', 'Каждый день'], ['work', 'Будни'], ['rest', 'Выходные']],
+        !draft.days || !draft.days.length ? 'all' : draft.days.join() === '1,2,3,4,5' ? 'work' : draft.days.join() === '6,7' ? 'rest' : '',
+        choice => {
+          draft.days = choice === 'work' ? [1, 2, 3, 4, 5] : choice === 'rest' ? [6, 7] : [];
+          draw();
+        });
+      return [group('Время', at), group('Дни', quick, days)];
+    }
+
+    function every() {
+      const count = h('input', { class: 'input', type: 'number', min: 1, inputMode: 'numeric', value: Math.round(draft.minutes / unit) });
+      count.oninput = () => { draft.minutes = (parseInt(count.value, 10) || 0) * unit; };
+      const units = chips([[1, 'минут'], [60, 'часов']], unit, next => {
+        unit = next;
+        draft.minutes = (parseInt(count.value, 10) || 1) * unit;
+        draw();
+      });
+      return [group('Раз в', h('div', { class: 'pair' }, count, units))];
+    }
+
+    function notification() {
+      return [words('app', 'Приложение', 'Любое'), words('contains', 'Слова в заголовке или тексте', 'Любой текст')];
+    }
+
+    function place() {
+      const name = h('input', { class: 'input', placeholder: 'Название нового места' });
+      const add = h('button', { type: 'button', class: 'btn small soft', onclick: async () => {
+        const title = name.value.trim();
+        if (!title) { name.focus(); return; }
+        add.disabled = true;
+        try {
+          const at = await axiko.native('location.get', { precise: true });
+          const id = 'p' + Date.now().toString(36);
+          await axiko.native('places.set', id, { title, lat: at.lat, lon: at.lon, radius: 150 });
+          places = await axiko.native('places.list');
+          draft.place = id;
+          draw();
+        } catch (error) {
+          add.disabled = false;
+          ui.toast(error.message);
+        }
+      } }, ui.icon('pin'), 'Здесь');
+      return [
+        places.length && group('Место', chips(places.map(item => [item.id, item.title || item.id, 'pin']), draft.place, id => { draft.place = id; draw(); })),
+        group(places.length ? 'Или новое — там, где вы сейчас' : 'Новое место — там, где вы сейчас', h('div', { class: 'pair' }, name, add)),
+        group('Что случилось', chips(STATES.place, draft.state || '', state => { draft.state = state; draw(); })),
+      ];
+    }
+
+    function battery() {
+      const mode = draft.state === 'low' ? 'low' : 'level';
+      const parts = [group('Что случилось', chips([['low', 'Батарея разряжена'], ['level', 'Заряд упал до']], mode, next => {
+        draft.state = next === 'low' ? 'low' : '';
+        draw();
+      }))];
+      if (mode === 'level') {
+        const level = h('input', { class: 'input', type: 'number', min: 1, max: 99, inputMode: 'numeric', value: draft.level });
+        level.oninput = () => { draft.level = parseInt(level.value, 10) || 0; };
+        parts.push(group('Заряд, % и ниже', level));
+      }
+      return parts;
+    }
+
+    function event() {
+      const parts = [chips(EVENTS, draft.name, name => {
+        draft.name = name;
+        draft.state = '';
+        draw();
+      })];
+      if (draft.name === 'battery') return parts.concat(battery());
+      if (draft.name === 'place') return parts.concat(place());
+      (WORDS[draft.name] || []).forEach(([field, text, placeholder]) => parts.push(words(field, text, placeholder)));
+      if (STATES[draft.name]) parts.push(group('Что случилось', chips(STATES[draft.name], draft.state || '', state => { draft.state = state; draw(); })));
+      return parts;
+    }
+
+    function draw() {
+      const parts = [chips(KINDS, draft.kind, kind => { draft.kind = kind; draw(); })];
+      if (draft.kind === 'daily') parts.push(...daily());
+      if (draft.kind === 'every') parts.push(...every());
+      if (draft.kind === 'notification') parts.push(...notification());
+      if (draft.kind === 'event') parts.push(...event());
+      box.replaceChildren(...parts.filter(Boolean));
+      agentBox.replaceChildren(agents.length > 1
+        ? group('Кто выполняет', chips(agents.map(item => [item.id, item.title || item.id, ui.mark(item)]), agent, id => { agent = id; draw(); }))
+        : '');
+    }
+
+    /** The condition as lib/routines.js keeps it: only the fields of the chosen kind, nothing empty. */
+    function condition() {
+      const kind = draft.kind;
+      const text = field => String(draft[field] || '').trim();
+      if (kind === 'daily') return draft.days && draft.days.length ? { kind, at: draft.at, days: draft.days } : { kind, at: draft.at };
+      if (kind === 'every') return { kind, minutes: draft.minutes };
+      const made = kind === 'notification' ? { kind } : { kind, name: draft.name };
+      const fields = kind === 'notification' ? ['app', 'contains'] : (WORDS[draft.name] || []).map(item => item[0]).concat(['state']);
+      if (draft.name === 'place' && kind === 'event') fields.push('place');
+      fields.forEach(field => { if (text(field)) made[field] = text(field); });
+      if (kind === 'event' && draft.name === 'battery' && draft.state !== 'low') made.level = draft.level;
+      return made;
+    }
+
+    async function save() {
+      const name = title.value.trim();
+      const what = task.value.trim();
+      if (!name) { title.focus(); ui.toast('Назовите рутину'); return; }
+      if (draft.kind === 'event' && draft.name === 'place' && !draft.place) { ui.toast('Выберите место'); return; }
+      if (!what) { task.focus(); ui.toast('Напишите, что делать'); return; }
+      try {
+        await lib('set', { id: source.id, title: name, when: condition(), do: what, agent });
+        close();
+        render();
+      } catch (error) {
+        ui.toast(error.message);
+      }
+    }
+
+    const last = source.last;
+    draw();
+    const close = ui.sheet([
+      h('h3', fresh ? {} : { 'data-raw': '' }, fresh ? 'Новая рутина' : source.title),
       h('label', { class: 'field' }, h('span', {}, 'Название'), title),
-      spec.kind === 'daily' && h('label', { class: 'field' }, h('span', {}, 'Время'), at),
-      spec.kind === 'every' && h('label', { class: 'field' }, h('span', {}, 'Раз в сколько минут'), minutes),
-      (spec.kind === 'notification' || spec.kind === 'event') && h('p', { class: 'small muted' }, ui.raw(when(spec))),
-      ...fields.map(field => h('label', { class: 'field' }, h('span', {}, field.label), field.input)),
+      group('Когда', box),
       h('label', { class: 'field' }, h('span', {}, 'Что делать'), task),
-      h('p', { class: 'small muted' }, 'Условие посложнее — другое событие, дни недели, слова в уведомлении — проще поменять словами в чате.'),
+      agentBox,
+      last && group('Последний запуск', h('div', { class: 'last-run' + (last.ok ? '' : ' bad') },
+        h('div', { class: 'last-head' }, ui.raw(ui.ago(last.at)), ' · ', last.ok ? 'выполнена' : 'не выполнена'),
+        h('div', { 'data-raw': '', html: ui.md(last.text || '') }))),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn danger', onclick: async () => {
-          if (!(await ui.confirm('Удалить эту рутину?', 'Удалить', true))) return;
-          await lib('remove', routine.id);
-          close();
-          render();
-        } }, 'Удалить'),
-        h('button', { class: 'btn primary', onclick: async () => {
-          const next = Object.assign({}, spec);
-          if (spec.kind === 'daily') next.at = at.value;
-          if (spec.kind === 'every') next.minutes = Math.max(5, parseInt(minutes.value, 10) || 60);
-          fields.forEach(field => {
-            const value = field.input.value.trim();
-            if (field.name === 'level') next.level = Math.min(99, Math.max(1, parseInt(value, 10) || spec.level));
-            else if (value) next[field.name] = value;
-            else delete next[field.name];
-          });
-          try {
-            await lib('set', { id: routine.id, title: title.value.trim() || routine.title, when: next, do: task.value.trim() || routine.do, agent: routine.agent });
+        fresh
+          ? h('button', { class: 'btn', onclick: () => close() }, 'Отмена')
+          : h('button', { class: 'btn danger', onclick: async () => {
+            if (!(await ui.confirm('Удалить эту рутину?', 'Удалить', true))) return;
+            await lib('remove', source.id);
             close();
             render();
-          } catch (error) {
-            ui.toast(error.message);
-          }
-        } }, 'Сохранить')),
+          } }, 'Удалить'),
+        h('button', { class: 'btn primary', onclick: save }, 'Сохранить')),
     ]);
+    if (fresh) title.focus();
   }
 
   async function render() {
@@ -139,20 +432,29 @@
       return;
     }
     box.replaceChildren(...list.map(routine => {
-      const on = h('input', { type: 'checkbox', class: 'switch', checked: routine.enabled });
-      on.onchange = () => lib('enable', routine.id, on.checked);
-      return h('div', { class: 'routine', style: 'align-items: flex-start' },
-        h('button', { class: 'grow', style: 'border: 0; background: none; text-align: left; padding: 0', onclick: () => edit(routine) },
-          h('div', { style: 'font-weight: 600', 'data-raw': '' }, routine.title),
-          h('div', { class: 'when' }, ui.raw(when(routine.when))),
-          h('div', { class: 'what', 'data-raw': '' }, routine.do),
+      const on = h('input', { type: 'checkbox', class: 'switch', checked: routine.enabled, 'aria-label': 'Включена' });
+      const item = h('div', { class: 'routine' + (routine.enabled ? '' : ' off') },
+        h('span', { class: 'routine-mark' }, ui.icon(iconOf(routine.when || {}))),
+        h('button', { class: 'grow routine-open', onclick: () => edit(routine) },
+          h('div', { class: 'routine-title', 'data-raw': '' }, routine.title),
+          h('div', { class: 'when' }, ui.raw(when(routine.when || {}))),
           routine.last && h('div', { class: 'last' + (routine.last.ok ? '' : ' bad') },
-            ui.raw(ui.ago(routine.last.at) + ' — ' + (routine.last.text || '…').slice(0, 140)))),
-        h('button', { class: 'icon-btn', 'aria-label': 'Запустить сейчас', onclick: async () => {
+            ui.raw(ui.ago(routine.last.at)), ' · ', routine.last.ok ? 'выполнена' : 'не выполнена')),
+        h('button', { class: 'icon-btn', 'aria-label': 'Запустить сейчас', title: 'Запустить сейчас', onclick: event => {
+          const button = event.currentTarget;
+          button.disabled = true;
           ui.toast('Запускаю. Ответ придёт уведомлением');
-          lib('run', routine.id, 'владелец запустил вручную').then(render).catch(error => ui.toast(error.message));
+          lib('run', routine.id, 'владелец запустил вручную').then(render).catch(error => {
+            button.disabled = false;
+            ui.toast(error.message);
+          });
         } }, ui.icon('play')),
         on);
+      on.onchange = () => {
+        item.classList.toggle('off', !on.checked);
+        lib('enable', routine.id, on.checked);
+      };
+      return item;
     }));
   }
 
@@ -166,12 +468,20 @@
     await axiko.native('ui.chat', true, 'axiko');
     await axiko.native('agent.send', 'axiko', 'Заведи рутину: ' + text);
   };
+  document.getElementById('add').onclick = () => edit(null);
 
   axiko.on('routines', render);
-  render();
+  Promise.all([
+    axiko.native('places.list').catch(() => []),
+    axiko.native('agent.list').catch(() => []),
+  ]).then(([knownPlaces, knownAgents]) => {
+    places = knownPlaces || [];
+    agents = knownAgents || [];
+  }).finally(render);
   ui.tour.offer('routines', [
     { target: '#wish', title: 'Рутины', text: 'То, что приложение делает само: по расписанию или по событию. Опишите словами — «каждое утро в 8 рассказывай погоду», «когда приходит письмо от банка, запиши трату».' },
-    { target: '#list', title: 'Что уже заведено', text: 'Здесь видно, когда рутина сработает и чем закончился прошлый запуск. Любую можно выключить или удалить.' },
+    { target: '#add', title: 'Вручную', text: 'Плюс открывает рутину без чата: выберите, когда она срабатывает и что делать.' },
+    { target: '#list', title: 'Что уже заведено', text: 'Нажмите на рутину, чтобы поменять условие, задание или исполнителя и прочитать ответ прошлого запуска.' },
   ]);
 </script>
 </body>

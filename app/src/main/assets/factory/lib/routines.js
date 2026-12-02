@@ -12,6 +12,8 @@
 //         { kind: 'event', name: 'place', place: 'home', state: 'enter' | 'leave' }   a place of axiko.places
 //         { kind: 'event', name: 'calendar', contains: 'слова из названия' }   an event of the phone's calendar begins
 //         { kind: 'event', name: 'nfc', tag: 'desk' }   a tag with that name (axiko://tag/desk) was brought to the phone
+//         { kind: 'event', name: 'sms', from: 'часть номера', contains: 'слова из текста' }   an SMS came
+//         { kind: 'event', name: 'call', state: 'ringing' | 'offhook' | 'idle', number: 'часть номера' }   a call rings, is answered, ends
 //   do:   what to do, as one would ask the agent in the chat
 //
 // When a routine fires, the agent gets `do` together with what set it off (the notification, the
@@ -23,7 +25,8 @@ var PATH = 'data/routines.json';
 var QUIET_MS = 30000;
 var lastFired = {};
 var listening = {};
-var EVENTS = ['power', 'headset', 'network', 'screen', 'bluetooth', 'battery', 'place', 'calendar', 'nfc'];
+var EVENTS = ['power', 'headset', 'network', 'screen', 'bluetooth', 'battery', 'place', 'calendar', 'nfc', 'sms', 'call'];
+var CALLS = { ringing: 'входящий звонок', offhook: 'разговор', idle: 'звонок завершён' };
 var batteryLevel;
 var batteryLow = false;
 
@@ -47,6 +50,8 @@ function describeEvent(when) {
   if (when.name === 'place') return 'место «' + placeTitle(when.place) + '»' + (when.state === 'enter' ? ': приход' : when.state === 'leave' ? ': уход' : '');
   if (when.name === 'calendar') return 'начало события календаря' + (when.contains ? ' со словами «' + when.contains + '»' : '');
   if (when.name === 'nfc') return 'метка NFC' + (when.tag ? ' «' + when.tag + '»' : '');
+  if (when.name === 'sms') return 'SMS' + (when.from ? ' от «' + when.from + '»' : '') + (when.contains ? ' со словами «' + when.contains + '»' : '');
+  if (when.name === 'call') return (CALLS[when.state] || 'звонок') + (when.number ? ' с номером «' + when.number + '»' : '');
   return 'событие ' + when.name + (when.state ? ': ' + when.state : '');
 }
 
@@ -111,6 +116,8 @@ function wanted(name, when, data, news) {
   }
   if (name === 'calendar') return has(data.title, when.contains);
   if (name === 'nfc') return !when.tag || String(data.tag || '').toLowerCase() === String(when.tag).toLowerCase();
+  if (name === 'sms') return has(data.from, when.from) && has(data.text, when.contains);
+  if (name === 'call') return (!when.state || data.state === when.state) && has(data.number, when.number);
   // One word for every other event's state: the screen names its own, the rest are on or off.
   var flag = data.charging !== undefined ? data.charging : data.plugged !== undefined ? data.plugged : data.online;
   var state = data.state !== undefined ? data.state : flag === undefined ? '' : flag ? 'on' : 'off';
@@ -125,12 +132,13 @@ function today() {
 /** Arms what the routines need: timers for the scheduled ones, listeners for the rest. */
 function arm() {
   var list = load();
-  var wanted = {};
+  // Not called `wanted`: the event listeners below are closures of this function and need wanted().
+  var timed = {};
   list.forEach(function (routine) {
     var when = routine.when || {};
     var key = 'routine:' + routine.id;
     if (!routine.enabled || (when.kind !== 'daily' && when.kind !== 'every')) return;
-    wanted[key] = true;
+    timed[key] = true;
     job(key, when.kind === 'daily' ? { at: when.at } : { every: Math.max(5, Number(when.minutes) || 60) }, function () {
       var now = load().filter(function (item) { return item.id === routine.id; })[0];
       if (!now || !now.enabled) return;
@@ -139,7 +147,7 @@ function arm() {
     });
   });
   Object.keys(native('job.list')).forEach(function (key) {
-    if (key.indexOf('routine:') === 0 && !wanted[key]) unjob(key);
+    if (key.indexOf('routine:') === 0 && !timed[key]) unjob(key);
   });
 
   if (!listening.notification) {
@@ -189,6 +197,9 @@ exports.set = function (routine) {
   var when = routine.when;
   if (when.kind === 'daily' && !/^\d{1,2}:\d{2}$/.test(String(when.at || ''))) throw new Error('Время — в виде 08:30');
   if (when.kind === 'every' && !(Number(when.minutes) >= 5)) throw new Error('Не чаще, чем раз в 5 минут');
+  if (when.kind === 'daily' && when.days && !(Array.isArray(when.days) && when.days.every(function (day) { return day >= 1 && day <= 7; }))) {
+    throw new Error('days — числа от 1 (понедельник) до 7');
+  }
   if (['daily', 'every', 'notification', 'event'].indexOf(when.kind) < 0) throw new Error('when.kind: daily, every, notification или event');
   if (when.kind === 'event' && EVENTS.indexOf(when.name) < 0) throw new Error('when.name: ' + EVENTS.join(', '));
   if (when.kind === 'event' && when.name === 'battery' && when.state !== 'low' && !(Number(when.level) >= 1 && Number(when.level) <= 99)) {
