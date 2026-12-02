@@ -19,7 +19,31 @@ one-pixel outline (--shadow) and by their own colour. */
   --radius: 16px;
   --radius-s: 10px;
   --shadow: 0 0 0 1px var(--line);
+  --font: system-ui, Roboto, sans-serif;
   --mono: ui-monospace, "Roboto Mono", Menlo, monospace;
+  /* Font sizes, smallest to largest. Every screen takes its sizes from these seven
+  steps, so a theme that changes a step changes that size everywhere. */
+  --text-tiny: 10px;
+  --text-caption: 12px;
+  --text-small: 14px;
+  --text-body: 16px;
+  --text-subtitle: 18px;
+  --text-title: 22px;
+  --text-display: 28px;
+  /* Spacing steps for padding, margins and gaps, smallest to largest. */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 16px;
+  --space-9: 18px;
+  --space-10: 20px;
+  --space-11: 24px;
+  --space-12: 28px;
+  --space-13: 32px;
   color-scheme: dark;
 }
 
@@ -38,7 +62,7 @@ html, body {
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.45 system-ui, Roboto, sans-serif;
+  font: var(--text-body)/1.45 var(--font);
   -webkit-text-size-adjust: 100%;
   /* A word is split only when it alone is wider than its box. With `anywhere` a squeezed label
      in a row shrank to one letter per line; now it keeps its longest word and the row gives way. */
@@ -50,14 +74,14 @@ h1, h2, h3, p {
 }
 
 h1 {
-  font-size: 28px;
+  font-size: var(--text-display);
   line-height: 1.15;
   font-weight: 700;
   letter-spacing: -.02em;
 }
 
 h2 {
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -65,7 +89,7 @@ h2 {
 }
 
 h3 {
-  font-size: 17px;
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
@@ -90,34 +114,34 @@ button {
 .page {
   max-width: 720px;
   margin: 0 auto;
-  padding: 20px 16px 104px;
+  padding: var(--space-10) var(--space-8) 104px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-10);
 }
 
 .topbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-height: 44px;
 }
 
 .topbar h1 {
   flex: 1;
-  font-size: 22px;
+  font-size: var(--text-title);
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .grow {
@@ -159,12 +183,12 @@ button {
 }
 
 .small {
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .mono {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: var(--text-small);
   /* Paths, ids and hashes have no natural break; let them shrink inside a row. */
   overflow-wrap: anywhere;
 }
@@ -179,7 +203,7 @@ button {
 .card {
   background: var(--surface);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: var(--space-8);
   box-shadow: var(--shadow);
 }
 
@@ -208,8 +232,8 @@ button {
 .list > * {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: var(--space-6);
+  padding: var(--space-7) var(--space-8);
   min-height: 56px;
   width: 100%;
   background: none;
@@ -230,15 +254,15 @@ button {
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 12px;
+  gap: var(--space-6);
 }
 
 .tile {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   align-items: flex-start;
-  padding: 16px;
+  padding: var(--space-8);
   min-height: 124px;
   background: var(--surface);
   border: 0;
@@ -263,7 +287,7 @@ button {
 }
 
 .tile .about {
-  font-size: 13px;
+  font-size: var(--text-small);
   color: var(--ink-2);
   line-height: 1.3;
 }
@@ -273,13 +297,13 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-4);
   /* In a row a button keeps its words on one line and its neighbours give way; only a label
      wider than the whole container wraps inside the button — it is never cut or pushed off-screen. */
   flex-shrink: 0;
   max-width: 100%;
   min-height: 44px;
-  padding: 6px 18px;
+  padding: var(--space-3) var(--space-9);
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -310,8 +334,8 @@ button {
 
 .btn.small {
   min-height: 34px;
-  padding: 4px 12px;
-  font-size: 14px;
+  padding: var(--space-2) var(--space-6);
+  font-size: var(--text-small);
 }
 
 .btn.wide {
@@ -331,7 +355,7 @@ button {
   border: 0;
   border-radius: 50%;
   background: none;
-  font-size: 20px;
+  font-size: var(--text-subtitle);
   line-height: 1;
 }
 
@@ -354,16 +378,16 @@ svg.i {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   min-height: 36px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--text-small);
   /* Like a button: one line beside its neighbours, wrapped inside only when wider than its container. */
   flex-shrink: 0;
   max-width: 100%;
-  padding: 4px 14px;
+  padding: var(--space-2) var(--space-7);
   line-height: 1.2;
 }
 
@@ -376,7 +400,7 @@ svg.i {
 
 .chips {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 
@@ -387,9 +411,9 @@ svg.i {
   z-index: 5;
   display: flex;
   flex-wrap: nowrap;
-  gap: 8px;
-  margin: 0 -16px;
-  padding: 8px 16px;
+  gap: var(--space-4);
+  margin: 0 calc(-1 * var(--space-8));
+  padding: var(--space-4) var(--space-8);
   background: var(--bg);
   overflow-x: auto;
   scrollbar-width: none;
@@ -406,7 +430,7 @@ svg.i {
 .tab {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-10);
 }
 
 .swatch {
@@ -420,18 +444,18 @@ svg.i {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .field > span {
-  font-size: 13px;
+  font-size: var(--text-small);
   color: var(--ink-2);
 }
 
 .input, textarea.input, select.input {
   width: 100%;
   min-height: 46px;
-  padding: 10px 14px;
+  padding: var(--space-5) var(--space-7);
   border-radius: var(--radius-s);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -451,11 +475,11 @@ textarea.input {
 :where(details:not(.menu, .thought, [data-details-style="custom"]) > summary:first-child:not(.btn, .icon-btn, [data-icon], [aria-haspopup], :has(> svg.i, > [data-icon]))) {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-inline-size: 0;
   max-inline-size: 100%;
   min-block-size: 44px;
-  padding: 8px 12px;
+  padding: var(--space-4) var(--space-6);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
@@ -490,7 +514,7 @@ textarea.input {
 }
 
 :where(details[open]:not(.menu, .thought, [data-details-style="custom"]) > summary:first-child:not(.btn, .icon-btn, [data-icon], [aria-haspopup], :has(> svg.i, > [data-icon]))) {
-  margin-block-end: 8px;
+  margin-block-end: var(--space-4);
   background: var(--surface-2);
 }
 
@@ -560,8 +584,8 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   }
 
   select::picker(select) {
-    margin-block: 6px;
-    padding: 4px;
+    margin-block: var(--space-3);
+    padding: var(--space-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-s);
     background: var(--surface);
@@ -600,7 +624,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   .select-trigger {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     inline-size: 100%;
     min-inline-size: 0;
     padding: 0;
@@ -633,7 +657,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   }
 
   select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) option {
-    padding: 8px 12px;
+    padding: var(--space-4) var(--space-6);
     min-block-size: 42px;
     min-inline-size: 0;
     border-radius: calc(var(--radius-s) - 3px);
@@ -665,7 +689,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   z-index: 1200;
   inset: auto;
   margin: 0;
-  padding: 4px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
@@ -681,7 +705,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   display: flex;
   align-items: center;
   min-block-size: 42px;
-  padding: 8px 12px;
+  padding: var(--space-4) var(--space-6);
   border-radius: calc(var(--radius-s) - 3px);
   cursor: pointer;
   min-inline-size: 0;
@@ -698,7 +722,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .select-popup-option[aria-selected="true"]::after {
   content: "✓";
   margin-inline-start: auto;
-  padding-inline-start: 12px;
+  padding-inline-start: var(--space-6);
   color: var(--accent);
 }
 
@@ -751,7 +775,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   select::picker-icon, .select-chevron { transition: rotate .16s ease; }
 }
 .select-popup-heading {
-  padding: 8px 12px 4px;
+  padding: var(--space-4) var(--space-6) var(--space-2);
   color: var(--ink-2);
   font-size: .85em;
   font-weight: 600;
@@ -789,16 +813,16 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 }
 
 .badge {
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-4);
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--ink-2);
 }
 
 .empty {
-  padding: 28px 16px;
+  padding: var(--space-12) var(--space-8);
   text-align: center;
   color: var(--ink-2);
 }
@@ -836,8 +860,8 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   max-height: 88%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 16px 20px;
+  gap: var(--space-7);
+  padding: var(--space-9) var(--space-8) var(--space-10);
   background: var(--surface);
   border-radius: 22px 22px 0 0;
   animation: rise .2s;
@@ -846,7 +870,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 
 .sheet .actions {
   display: flex;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .sheet .actions > * {
@@ -859,11 +883,11 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   bottom: 96px;
   transform: translateX(-50%);
   max-width: 86%;
-  padding: 10px 16px;
+  padding: var(--space-5) var(--space-8);
   border-radius: 12px;
   background: var(--ink);
   color: var(--bg);
-  font-size: 14px;
+  font-size: var(--text-small);
   z-index: 60;
   animation: fade .15s;
 }
@@ -891,19 +915,19 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 }
 
 .md p, .md ul, .md ol, .md pre, .md h3, .md h4, .md table {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-5);
 }
 
 .md ul, .md ol {
-  padding-left: 22px;
+  padding-left: var(--space-11);
 }
 
 .md li {
-  margin: 2px 0;
+  margin: var(--space-1) 0;
 }
 
 .md h3, .md h4 {
-  font-size: 16px;
+  font-size: var(--text-body);
   font-weight: 700;
 }
 
@@ -911,13 +935,13 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   font-family: var(--mono);
   font-size: .88em;
   background: var(--surface-2);
-  padding: 1px 5px;
+  padding: 1px var(--space-3);
   border-radius: 5px;
 }
 
 .md pre {
   background: var(--surface-2);
-  padding: 12px;
+  padding: var(--space-6);
   border-radius: var(--radius-s);
   overflow-x: auto;
 }
@@ -925,21 +949,21 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .md pre code {
   background: none;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--text-small);
   white-space: pre;
   overflow-wrap: normal;
 }
 
 .md table {
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-small);
   display: block;
   overflow-x: auto;
 }
 
 .md th, .md td {
   border: 1px solid var(--line);
-  padding: 6px 10px;
+  padding: var(--space-3) var(--space-5);
   text-align: left;
 }
 
@@ -956,7 +980,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .picker {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
-  gap: 6px;
+  gap: var(--space-3);
   max-height: 232px;
   overflow-y: auto;
 }
@@ -1000,7 +1024,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 @media (min-width: 700px) {
   .guide-back {
     align-items: center;
-    padding: 24px;
+    padding: var(--space-11);
   }
 
   .guide {
@@ -1014,13 +1038,13 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .guide-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 12px 8px 18px;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-6) var(--space-4) var(--space-9);
 }
 
 .guide-head h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--text-subtitle);
   font-weight: 700;
   letter-spacing: normal;
   text-transform: none;
@@ -1029,8 +1053,8 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 
 .guide-toc {
   display: flex;
-  gap: 8px;
-  padding: 0 16px 10px;
+  gap: var(--space-4);
+  padding: 0 var(--space-8) var(--space-5);
   overflow-x: auto;
   flex: none;
   scrollbar-width: none;
@@ -1044,52 +1068,52 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 18px 96px;
-  font-size: 15px;
+  padding: var(--space-2) var(--space-9) 96px;
+  font-size: var(--text-small);
   line-height: 1.55;
 }
 
 .guide-md h2 {
   scroll-margin-top: 8px;
-  font-size: 18px;
+  font-size: var(--text-subtitle);
   font-weight: 700;
   letter-spacing: normal;
   text-transform: none;
   color: var(--ink);
-  margin: 22px 0 10px;
-  padding-top: 14px;
+  margin: var(--space-11) 0 var(--space-5);
+  padding-top: var(--space-7);
   border-top: 1px solid var(--line);
 }
 
 .guide-md h2:first-child {
   border-top: 0;
   padding-top: 0;
-  margin-top: 6px;
+  margin-top: var(--space-3);
 }
 
 .guide-md h3 {
-  font-size: 16px;
-  margin: 16px 0 8px;
+  font-size: var(--text-body);
+  margin: var(--space-8) 0 var(--space-4);
 }
 
 .guide-md h4 {
-  font-size: 15px;
+  font-size: var(--text-small);
   color: var(--ink-2);
-  margin: 12px 0 6px;
+  margin: var(--space-6) 0 var(--space-3);
 }
 
 .guide-md ul ul,
 .guide-md ol ol,
 .guide-md ul ol,
 .guide-md ol ul {
-  margin: 4px 0;
+  margin: var(--space-2) 0;
 }
 
 .guide-md li.gd-task {
   list-style: none;
-  margin-left: -20px;
+  margin-left: calc(-1 * var(--space-10));
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
   align-items: baseline;
 }
 
@@ -1114,7 +1138,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .guide-md hr {
   border: 0;
   border-top: 1px solid var(--line);
-  margin: 18px 0;
+  margin: var(--space-9) 0;
 }
 
 .guide-md a {
@@ -1124,13 +1148,13 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .guide-md mark {
   background: var(--accent-soft);
   color: var(--ink);
-  padding: 0 3px;
+  padding: 0 var(--space-2);
   border-radius: 4px;
 }
 
 .gd-note {
-  margin: 0 0 12px;
-  padding: 10px 14px;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5) var(--space-7);
   border-left: 3px solid var(--ink-3);
   border-radius: 0 var(--radius-s) var(--radius-s) 0;
   background: var(--surface-2);
@@ -1152,7 +1176,7 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 
 .gd-table {
   overflow-x: auto;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-6);
 }
 
 .gd-table table {
@@ -1169,13 +1193,13 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
 .gd-img {
   display: block;
   max-width: 100%;
-  margin: 8px auto;
+  margin: var(--space-4) auto;
   border-radius: var(--radius-s);
 }
 
 .gd-diagram {
-  margin: 0 0 12px;
-  padding: 10px;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5);
   border-radius: var(--radius-s);
   background: var(--surface-2);
   overflow-x: auto;
@@ -1191,16 +1215,16 @@ select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   content: "Схема покажется, когда будет сеть (один раз)";
   display: block;
   color: var(--ink-3);
-  font-size: 13px;
-  margin-bottom: 6px;
+  font-size: var(--text-small);
+  margin-bottom: var(--space-3);
 }
 
 .gd-diagram.broken::before {
   content: "Схема не разобралась";
   display: block;
   color: var(--danger);
-  font-size: 13px;
-  margin-bottom: 6px;
+  font-size: var(--text-small);
+  margin-bottom: var(--space-3);
 }
 
 /* The mascot (ui.mascot in kit.js). Its art is drawn with --mascot-body, --mascot-gills,
@@ -1268,7 +1292,7 @@ is on every screen. */
   bottom: -3px;
   display: flex;
   justify-content: center;
-  gap: 3px;
+  gap: var(--space-2);
 }
 
 .mascot-dots i {
@@ -1446,8 +1470,8 @@ a peek is cut right under the eyes, never across them or across the mouth. */
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  gap: var(--space-4);
+  padding: var(--space-8);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
@@ -1461,7 +1485,7 @@ a peek is cut right under the eyes, never across them or across the mouth. */
 .tour-copy {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-height: 44px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -1479,14 +1503,14 @@ a peek is cut right under the eyes, never across them or across the mouth. */
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
 }
 
 .tour-meta, .tour-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   max-width: 100%;
 }
 
@@ -1511,16 +1535,16 @@ a peek is cut right under the eyes, never across them or across the mouth. */
 }
 
 .tour-skip {
-  padding: 8px 4px;
+  padding: var(--space-4) var(--space-2);
   border: 0;
   background: none;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .tour-count {
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 @media (prefers-reduced-motion: reduce) {

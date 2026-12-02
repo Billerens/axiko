@@ -3,13 +3,13 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .chat-rich-card {
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 12px;
+  padding: var(--space-6);
   background: var(--surface);
 }
 
@@ -20,7 +20,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .chat-rich-card-title strong,
@@ -31,7 +31,7 @@
 
 .chat-rich-sheet {
   display: grid;
-  gap: 12px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -41,7 +41,7 @@
 
 .chat-rich-sheet-header h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-body);
 }
 
 .chat-rich-actions {
@@ -74,7 +74,7 @@
   box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 9px 10px;
+  padding: var(--space-5) var(--space-5);
   background: var(--surface-2);
   color: inherit;
   font: inherit;
@@ -111,14 +111,14 @@
 .chat-rich-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .chat-rich-photo {
   display: grid;
   min-width: 0;
-  gap: 6px;
-  padding: 7px;
+  gap: var(--space-3);
+  padding: var(--space-4);
   font-size: 0.87em;
 }
 
@@ -159,11 +159,11 @@
 .chat-rich-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 9px;
+  gap: var(--space-5);
   align-items: center;
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 8px 10px;
+  padding: var(--space-4) var(--space-5);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
@@ -181,7 +181,7 @@
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: var(--space-5) var(--space-6);
   background: var(--surface-2);
   color: inherit;
   font: inherit;
@@ -217,7 +217,7 @@
 
 .chat-rich-markdown blockquote {
   border-inline-start: 3px solid var(--accent);
-  padding-inline-start: 12px;
+  padding-inline-start: var(--space-6);
   margin-inline: 0;
 }
 
@@ -228,7 +228,7 @@
   overflow: auto;
   margin: 0;
   border-radius: 10px;
-  padding: 10px;
+  padding: var(--space-5);
   background: var(--surface-2);
 }
 
@@ -246,7 +246,7 @@
 .chat-rich-markdown td,
 .chat-rich-markdown th {
   border: 1px solid var(--line);
-  padding: 5px 8px;
+  padding: var(--space-3) var(--space-4);
   text-align: start;
 }
 
@@ -258,7 +258,7 @@
   display: block;
   max-width: 100%;
   max-height: min(50dvh, 640px);
-  margin-block: 6px;
+  margin-block: var(--space-3);
   border-radius: 12px;
 }
 
@@ -272,7 +272,7 @@
   display: grid;
   width: 100%;
   place-items: center;
-  padding: 8px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);

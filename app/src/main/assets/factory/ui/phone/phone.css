@@ -3,10 +3,10 @@
 .phone-page {
   max-width: 1480px;
   margin: 0 auto;
-  padding: 20px 16px 104px;
+  padding: var(--space-10) var(--space-8) 104px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-8);
 }
 
 .phone-switch {
@@ -16,14 +16,14 @@
 .phone-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
-  gap: 20px;
+  gap: var(--space-10);
   align-items: start;
 }
 
 .phone-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -33,7 +33,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   grid-auto-rows: 2px;
-  column-gap: 12px;
+  column-gap: var(--space-6);
   row-gap: 0;
   align-items: start;
 }
@@ -65,9 +65,9 @@
 .pcard {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
   min-width: 0;
-  padding: 14px 16px 16px;
+  padding: var(--space-7) var(--space-8) var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -76,7 +76,7 @@
 .pcard-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-height: 32px;
   color: var(--ink-2);
 }
@@ -84,15 +84,15 @@
 .pcard-head h2 {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--ink);
 }
 
 .pcard-tools {
   display: none;
-  gap: 2px;
-  margin: -6px -8px -6px 0;
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) calc(-1 * var(--space-3)) 0;
 }
 
 .arranging .pcard-tools {
@@ -116,7 +116,7 @@
 .pcard-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -124,17 +124,17 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-2) var(--space-6);
 }
 
 .headline .big {
-  font-size: 34px;
+  font-size: var(--text-display);
   font-weight: 700;
   line-height: 1.1;
 }
 
 .headline .big.word {
-  font-size: 24px;
+  font-size: var(--text-title);
 }
 
 .headline .muted {
@@ -144,9 +144,9 @@
 .facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px 14px;
+  gap: var(--space-4) var(--space-7);
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-small);
 }
 
 .facts dt {
@@ -184,23 +184,23 @@
 .gauge {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 14px;
+  gap: var(--space-4);
+  font-size: var(--text-small);
 }
 
 .gauge-top {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: var(--space-1) var(--space-6);
 }
 
 .bars {
   display: inline-flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-1);
   height: 14px;
-  margin-right: 6px;
+  margin-right: var(--space-3);
   vertical-align: -1px;
 }
 
@@ -239,8 +239,8 @@
   display: grid;
   grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 2em;
   align-items: center;
-  gap: 10px;
-  font-size: 14px;
+  gap: var(--space-5);
+  font-size: var(--text-small);
 }
 
 .volume input {
@@ -260,16 +260,16 @@
 .toggles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .toggle {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-6);
   min-height: 88px;
-  padding: 14px;
+  padding: var(--space-7);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface-2);
@@ -286,7 +286,7 @@
 .exchange-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .pcard textarea.input {
@@ -299,7 +299,7 @@
 .phone-feed {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -307,27 +307,27 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-5);
   min-height: 44px;
 }
 
 .feed-head h2 {
   flex: 1;
-  font-size: 17px;
+  font-size: var(--text-body);
 }
 
 .feed-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .notice {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
-  padding: 10px 14px 14px;
+  padding: var(--space-5) var(--space-7) var(--space-7);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -340,9 +340,9 @@
 .notice-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-height: 36px;
-  font-size: 13px;
+  font-size: var(--text-small);
   color: var(--ink-2);
 }
 
@@ -363,7 +363,7 @@
 .notice-top .icon-btn {
   width: 36px;
   height: 36px;
-  margin-right: -8px;
+  margin-right: calc(-1 * var(--space-4));
 }
 
 .notice-title {
@@ -372,7 +372,7 @@
 }
 
 .notice-text {
-  font-size: 14px;
+  font-size: var(--text-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -380,8 +380,8 @@
 .notice-messages {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
+  gap: var(--space-2);
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -392,27 +392,27 @@
 .notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .notice-reply {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .notice-reply .input {
   flex: 1;
   min-width: 0;
   min-height: 38px;
-  padding: 6px 12px;
+  padding: var(--space-3) var(--space-6);
 }
 
 .feed-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 28px 16px;
+  gap: var(--space-6);
+  padding: var(--space-12) var(--space-8);
   border: 1px dashed var(--line);
   border-radius: var(--radius);
   color: var(--ink-2);
@@ -430,17 +430,17 @@
 .phone-options {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-9);
 }
 
 .phone-options h3 {
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--ink-2);
 }
 
 .phone-options .section {
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 /* ---- what plays, calls, texts, files, the camera (extras.js) ---- */
@@ -448,22 +448,22 @@
 .extra-empty {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .extra-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0 -8px;
+  gap: var(--space-1);
+  margin: 0 calc(-1 * var(--space-4));
 }
 
 .extra-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-6);
   min-height: 44px;
-  padding: 6px 8px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-s);
   color: inherit;
   font: inherit;
@@ -497,8 +497,8 @@ button.extra-row:hover {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-size: 14px;
+  gap: var(--space-1);
+  font-size: var(--text-small);
 }
 
 .extra-name {
@@ -520,17 +520,17 @@ button.extra-row:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
-  font-size: 13px;
+  gap: var(--space-2);
+  font-size: var(--text-small);
 }
 
 .extra-side .badge {
   min-width: 20px;
-  padding: 1px 6px;
+  padding: 1px var(--space-3);
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   text-align: center;
 }
@@ -540,7 +540,7 @@ button.extra-row:hover {
 .media-now {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-7);
 }
 
 .media-cover {
@@ -557,18 +557,18 @@ button.extra-row:hover {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .media-title {
-  font-size: 17px;
+  font-size: var(--text-body);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .media-artist,
 .media-app {
-  font-size: 14px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -580,7 +580,7 @@ button.extra-row:hover {
 .media-times {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -588,7 +588,7 @@ button.extra-row:hover {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-8);
 }
 
 .media-controls .media-main {
@@ -604,8 +604,8 @@ button.extra-row:hover {
 .call-now {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-7);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface-2);
@@ -620,11 +620,11 @@ button.extra-row:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: var(--space-2) var(--space-5);
 }
 
 .call-who {
-  font-size: 18px;
+  font-size: var(--text-subtitle);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -634,29 +634,29 @@ button.extra-row:hover {
 .sms-sheet {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
 }
 
 .sms-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: var(--space-2) var(--space-5);
 }
 
 .sms-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   max-height: min(60vh, 560px);
   overflow-y: auto;
-  padding-right: 4px;
+  padding-right: var(--space-2);
 }
 
 .sms {
   align-self: flex-start;
   max-width: 82%;
-  padding: 8px 12px;
+  padding: var(--space-4) var(--space-6);
   border-radius: 14px;
   background: var(--surface-2);
 }
@@ -676,14 +676,14 @@ button.extra-row:hover {
 }
 
 .sms-time {
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: var(--space-1);
+  font-size: var(--text-caption);
 }
 
 .sms-reply {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .sms-reply textarea {
@@ -697,7 +697,7 @@ button.extra-row:hover {
 .files-tools {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .files-tools .btn {
@@ -713,13 +713,13 @@ button.extra-row:hover {
   flex-direction: column;
   max-height: 420px;
   overflow-y: auto;
-  margin: 0 -8px;
+  margin: 0 calc(-1 * var(--space-4));
 }
 
 .files-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .files-open {
@@ -728,15 +728,15 @@ button.extra-row:hover {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--space-2) var(--space-5);
   min-height: 40px;
-  padding: 6px 8px;
+  padding: var(--space-3) var(--space-4);
   border: none;
   border-radius: var(--radius-s);
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-small);
   text-align: left;
   cursor: pointer;
 }
@@ -754,18 +754,18 @@ button.extra-row:hover {
 }
 
 .files-meta {
-  font-size: 12px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 
 .files-none {
-  padding: 8px;
+  padding: var(--space-4);
 }
 
 .files-sending {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .files-sending:empty {
@@ -783,7 +783,7 @@ button.extra-row:hover {
 .camera-view {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
 }
 
 .camera-frame {
@@ -808,7 +808,7 @@ button.extra-row:hover {
 .camera-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .camera-page .camera-picture {
@@ -823,7 +823,7 @@ button.extra-row:hover {
 
 /* A name in a sheet's head (a contact, a file) is said as it is written. */
 .sheet-name {
-  font-size: 17px;
+  font-size: var(--text-body);
   letter-spacing: normal;
   text-transform: none;
   overflow-wrap: anywhere;

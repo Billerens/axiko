@@ -9,7 +9,7 @@
   .plates {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .plates::-webkit-scrollbar {
@@ -23,17 +23,17 @@
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 12px;
+    gap: var(--space-6);
   }
 
   .game {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-5);
     min-width: 0;
     min-height: 150px;
-    padding: 14px;
+    padding: var(--space-7);
     border-radius: var(--radius);
     border: 1px solid var(--line);
     background: var(--surface);
@@ -70,18 +70,18 @@
 
   .game .name {
     font-weight: 600;
-    font-size: 16px;
+    font-size: var(--text-body);
     line-height: 1.25;
   }
 
   .game .line {
-    font-size: 14px;
+    font-size: var(--text-small);
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
   }
 
   .game .when {
-    font-size: 13px;
+    font-size: var(--text-small);
     color: var(--ink-3);
   }
 
@@ -96,7 +96,7 @@
   .game .marks {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-3);
   }
 
   .game .marks:empty,
@@ -107,15 +107,15 @@
   .game .text {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2);
     min-width: 0;
   }
 
   .flag {
     display: inline-block;
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-4);
     border-radius: 999px;
-    font-size: 12px;
+    font-size: var(--text-caption);
     font-weight: 600;
     background: var(--accent-soft);
     color: var(--accent);
@@ -130,7 +130,7 @@
     list-style: none;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: 44px;
     cursor: pointer;
   }
@@ -144,22 +144,22 @@
   }
 
   details.archive .cards {
-    margin-top: 10px;
+    margin-top: var(--space-5);
   }
 
   /* The cover screen of the Fold: one column of rows 64 px high. */
   @media (max-width: 419px) {
     .cards {
       grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
+      gap: var(--space-4);
     }
 
     .game {
       flex-direction: row;
       align-items: center;
       min-height: 64px;
-      padding: 8px 12px;
-      gap: 12px;
+      padding: var(--space-4) var(--space-6);
+      gap: var(--space-6);
     }
 
     .game .pic {
@@ -194,7 +194,7 @@
     <button class="icon-btn" id="settings" aria-label="Настройки Игротеки" data-icon="settings"></button>
   </header>
   <div class="plates" id="plates"></div>
-  <div id="sections" class="section" style="gap: 24px"></div>
+  <div id="sections" class="section" style="gap: var(--space-11)"></div>
 </main>
 <script src="/ui/kit/kit.js"></script>
 <script src="/modules/games/engine/big.js"></script>
@@ -320,7 +320,7 @@
     if (!list.length) {
       const empty = h('div', { class: 'card flat empty', id: 'empty' },
         h('p', {}, 'Игр пока нет. Скажите, во что хотите играть, — агент сделает. Или установите игру из axiko-store.'),
-        h('div', { style: 'margin-top: 14px' }, h('button', { class: 'btn primary', onclick: () => axiko.chat() }, 'Попросить агента')));
+        h('div', { style: 'margin-top: var(--space-7)' }, h('button', { class: 'btn primary', onclick: () => axiko.chat() }, 'Попросить агента')));
       box.replaceChildren(...[top, empty, below].filter(Boolean));
       renderModules();
       return;

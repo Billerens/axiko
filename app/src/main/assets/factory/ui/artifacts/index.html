@@ -8,7 +8,7 @@
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 12px;
+    gap: var(--space-6);
   }
 
   .card {
@@ -48,7 +48,7 @@
   }
 
   .card .text {
-    padding: 10px 44px 12px 12px;
+    padding: var(--space-5) 44px var(--space-6) var(--space-6);
   }
 
   .card .name {
@@ -57,9 +57,9 @@
   }
 
   .card .about {
-    margin-top: 2px;
+    margin-top: var(--space-1);
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .card .more {

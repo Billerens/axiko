@@ -1,7 +1,7 @@
 .chat-command-popup {
   flex: none;
   min-width: 0;
-  padding: 4px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
@@ -19,7 +19,7 @@
   align-content: center;
   min-height: 44px;
   min-width: 0;
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -30,17 +30,17 @@
 .chat-command-label, .chat-command-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-command-label { font-size: .87rem; }
 .chat-command-description, .chat-command-message { color: var(--ink-2); font-size: .76rem; }
-.chat-command-message { padding: 5px 8px; }
+.chat-command-message { padding: var(--space-3) var(--space-4); }
 .chat-search { flex: none; min-width: 0; color: var(--ink); }
-.chat-search-row { display: flex; gap: 4px; align-items: center; }
+.chat-search-row { display: flex; gap: var(--space-2); align-items: center; }
 .chat-search .chat-search-field { flex: 1; min-width: 0; }
 .chat-search .icon-btn { width: 36px; height: 40px; flex: none; }
 .chat-search .icon-btn:disabled { opacity: .35; }
 .chat-search-count { color: var(--ink-2); font-size: .73rem; text-align: center; white-space: nowrap; }
 .chat-search-result {
   max-height: 8em;
-  margin-block-start: 4px;
-  padding: 5px 8px;
+  margin-block-start: var(--space-2);
+  padding: var(--space-3) var(--space-4);
   overflow: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;

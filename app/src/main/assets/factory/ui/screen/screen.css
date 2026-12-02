@@ -4,15 +4,15 @@
   height: 100vh;
   height: 100dvh;
   box-sizing: border-box;
-  padding: 20px 16px 16px;
+  padding: var(--space-10) var(--space-8) var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
 }
 
 .cast-rate {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -58,7 +58,7 @@
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 12px;
+  padding: var(--space-6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -83,7 +83,7 @@
   position: absolute;
   width: 28px;
   height: 28px;
-  margin: -14px 0 0 -14px;
+  margin: calc(-1 * var(--space-7)) 0 0 calc(-1 * var(--space-7));
   border: 2px solid var(--accent);
   border-radius: 50%;
   background: var(--accent-soft);
@@ -98,8 +98,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 24px;
+  gap: var(--space-7);
+  padding: var(--space-11);
   text-align: center;
 }
 
@@ -109,7 +109,7 @@
 }
 
 .cast-title {
-  font-size: 18px;
+  font-size: var(--text-subtitle);
   font-weight: 600;
 }
 
@@ -122,7 +122,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 /* ---- the phone's keys ---- */
@@ -131,7 +131,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
+  gap: var(--space-5) var(--space-8);
 }
 
 .cast-bar[hidden] {
@@ -141,14 +141,14 @@
 .cast-keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .cast-type {
   flex: 1;
   min-width: 220px;
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .cast-type .input {
@@ -159,7 +159,7 @@
 .cast-control {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   font-weight: 600;
 }
 
@@ -171,7 +171,7 @@
 
 @media (max-width: 699px) {
   .cast-page {
-    padding: 12px 10px 10px;
+    padding: var(--space-6) var(--space-5) var(--space-5);
   }
 
   .cast-rate {
@@ -202,8 +202,8 @@
 /* ---- in the hub's side panel ---- */
 
 .cast-in-panel .cast-page {
-  padding: 10px;
-  gap: 10px;
+  padding: var(--space-5);
+  gap: var(--space-5);
 }
 
 .cast-in-panel .cast-page-only {
@@ -219,7 +219,7 @@
 }
 
 .cast-in-panel .cast-view {
-  padding: 6px;
+  padding: var(--space-3);
 }
 
 /* ---- settings of the cast ---- */
@@ -227,5 +227,5 @@
 .cast-options {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-7);
 }

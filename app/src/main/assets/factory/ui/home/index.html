@@ -6,10 +6,10 @@
 <link rel="stylesheet" href="/ui/kit/kit.css">
 <style>
   .hello {
-    padding-top: 12px;
+    padding-top: var(--space-6);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2);
   }
 
   .hello p {
@@ -22,13 +22,13 @@
 
   #mascot .mascot {
     width: 68px;
-    margin-top: 6px;
+    margin-top: var(--space-3);
   }
 
   .says {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-7);
   }
 
   .says .mascot {
@@ -38,14 +38,14 @@
   .ideas {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .idea {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
+    gap: var(--space-6);
+    padding: var(--space-7) var(--space-8);
     border: 1px dashed var(--line);
     border-radius: var(--radius);
     background: none;
@@ -62,10 +62,10 @@
 
   .agents {
     display: flex;
-    gap: 10px;
+    gap: var(--space-5);
     overflow-x: auto;
-    margin: 0 -16px;
-    padding: 2px 16px 8px;
+    margin: 0 calc(-1 * var(--space-8));
+    padding: var(--space-1) var(--space-8) var(--space-4);
     scrollbar-width: none;
   }
 
@@ -73,10 +73,10 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: var(--space-3);
     min-width: 140px;
     max-width: 200px;
-    padding: 12px 14px;
+    padding: var(--space-6) var(--space-7);
     border: 0;
     border-radius: var(--radius);
     background: var(--surface);
@@ -105,7 +105,7 @@
     display: grid;
     grid-template-columns: repeat(24, minmax(0, 1fr));
     grid-auto-rows: 10px;
-    column-gap: 10px;
+    column-gap: var(--space-5);
     row-gap: 0;
     grid-auto-flow: row dense;
   }
@@ -113,7 +113,7 @@
   .home-card {
     position: relative;
     min-width: 0;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-5);
     border-radius: var(--radius);
     background: var(--surface);
     overflow: hidden;
@@ -158,7 +158,7 @@
     right: 6px;
     width: 5px;
     height: 40px;
-    margin-top: -20px;
+    margin-top: calc(-1 * var(--space-10));
     border-radius: 3px;
     background: var(--accent);
   }
@@ -177,7 +177,7 @@
     bottom: 6px;
     width: 40px;
     height: 5px;
-    margin-left: -20px;
+    margin-left: calc(-1 * var(--space-10));
     border-radius: 3px;
     background: var(--accent);
   }
@@ -209,15 +209,15 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .resize-size {
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-4);
     border-radius: 8px;
     background: var(--surface-2);
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-caption);
     pointer-events: none;
   }
 </style>

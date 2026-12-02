@@ -141,7 +141,7 @@
     var close = null;
     var rows = [h('h3', {}, info.title)];
     if (name === 'passenger') {
-      rows.push(h('div', { class: 'g-big', style: 'font-size: 22px' }, info.text));
+      rows.push(h('div', { class: 'g-big', style: 'font-size: var(--text-title)' }, info.text));
       rows.push(h('div', { class: 'g-lines' }, info.signs.map(function (s) { return h('div', { class: 'g-line' }, h('span', { class: 'k' }, s)); })));
       rows.push(note('В поездке доход в играх ' + window.Fmt.mult(info.mult) + ', и офлайн тоже. Сундук — за поездку от ' + info.chestMin +
         ' мин, не больше ' + info.chestsPerDay + ' в день (сегодня ' + info.chestsToday + ').'));

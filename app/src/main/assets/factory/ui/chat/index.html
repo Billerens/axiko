@@ -19,30 +19,30 @@
   .bar {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 8px 6px 8px 10px;
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-3) var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--line);
   }
 
   @media (max-width: 360px) {
     .bar > .icon-btn { width: 36px; min-width: 36px; }
-    .bar .who { padding-inline: 2px; column-gap: 6px; }
+    .bar .who { padding-inline: var(--space-1); column-gap: var(--space-3); }
   }
 
   #chat-command-menu, #chat-search-panel { flex: none; }
-  #chat-command-menu { margin-inline: 8px; }
-  .chat-command-session { gap: 8px; }
+  #chat-command-menu { margin-inline: var(--space-4); }
+  .chat-command-session { gap: var(--space-4); }
   .chat-command-session strong { overflow-wrap: anywhere; }
   .chat-command-summary { white-space: pre-wrap; overflow-wrap: anywhere; }
 
   .who {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr);
-    column-gap: 10px;
+    column-gap: var(--space-5);
     align-items: center;
     flex: 1;
     min-width: 0;
-    padding: 4px 8px;
+    padding: var(--space-2) var(--space-4);
   }
 
   .who button {
@@ -78,8 +78,8 @@
   .who .model {
     display: flex;
     align-items: center;
-    gap: 2px;
-    font-size: 12px;
+    gap: var(--space-1);
+    font-size: var(--text-caption);
     line-height: 22px;
     color: var(--ink-3);
   }
@@ -105,14 +105,14 @@
   .models button {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     width: 100%;
-    padding: 11px 14px;
+    padding: var(--space-6) var(--space-7);
     border: 0;
     border-top: 1px solid var(--line);
     background: none;
     text-align: left;
-    font-size: 14px;
+    font-size: var(--text-small);
   }
 
   .models button:first-child {
@@ -127,27 +127,27 @@
   .queue {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin: 0 10px 6px;
+    gap: var(--space-2);
+    margin: 0 var(--space-5) var(--space-3);
     max-height: 30vh;
     overflow-y: auto;
   }
 
   .queue .head {
-    padding: 0 4px;
-    font-size: 12px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-caption);
     color: var(--ink-3);
   }
 
   .queue .item {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 6px 2px 6px 12px;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-1) var(--space-3) var(--space-6);
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--surface);
-    font-size: 14px;
+    font-size: var(--text-small);
   }
 
   .queue .text {
@@ -168,12 +168,12 @@
   .queue .how {
     flex: none;
     min-height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--space-5);
     border: 0;
     border-radius: 999px;
     background: var(--surface-2);
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .queue .how.steer {
@@ -188,16 +188,16 @@
   .log {
     flex: 1;
     overflow-y: auto;
-    padding: 16px 14px 8px;
+    padding: var(--space-8) var(--space-7) var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-5);
   }
 
   .me {
     align-self: flex-end;
     max-width: 86%;
-    padding: 10px 14px;
+    padding: var(--space-5) var(--space-7);
     border-radius: 18px 18px 4px 18px;
     background: var(--accent);
     color: var(--accent-ink);
@@ -206,20 +206,20 @@
 
   .it {
     align-self: stretch;
-    padding: 2px 4px;
+    padding: var(--space-1) var(--space-2);
   }
 
   .participant-author {
-    padding: 0 4px;
-    margin: 4px 0 -8px;
+    padding: 0 var(--space-2);
+    margin: var(--space-2) 0 calc(-1 * var(--space-4));
     color: var(--accent);
-    font-size: 12px;
+    font-size: var(--text-caption);
     font-weight: 650;
   }
 
   .participant-sheet .participant-row {
-    gap: 8px;
-    padding: 8px 10px;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
   }
 
   .participant-row .btn {
@@ -228,7 +228,7 @@
 
   .said {
     align-self: flex-start;
-    margin: -8px 0 0 -6px;
+    margin: calc(-1 * var(--space-4)) 0 0 calc(-1 * var(--space-3));
   }
 
   .said .icon-btn {
@@ -249,14 +249,14 @@
   .tool {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     align-self: flex-start;
     max-width: 100%;
-    padding: 6px 12px 6px 10px;
+    padding: var(--space-3) var(--space-6) var(--space-3) var(--space-5);
     border: 0;
     border-radius: 999px;
     background: var(--surface-2);
-    font-size: 13px;
+    font-size: var(--text-small);
     color: var(--ink-2);
     text-align: left;
   }
@@ -286,21 +286,21 @@
 
   .detail {
     align-self: stretch;
-    margin: -4px 0 0 10px;
-    padding: 8px 12px;
+    margin: calc(-1 * var(--space-2)) 0 0 var(--space-5);
+    padding: var(--space-4) var(--space-6);
     border-left: 2px solid var(--line);
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--text-caption);
     color: var(--ink-2);
     white-space: pre-wrap;
   }
 
   .fold {
     align-self: flex-start;
-    padding: 2px 6px;
+    padding: var(--space-1) var(--space-3);
     border: 0;
     background: none;
-    font-size: 13px;
+    font-size: var(--text-small);
     color: var(--ink-3);
   }
 
@@ -309,12 +309,12 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    padding: 12px 14px;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-7);
     border-radius: var(--radius-s);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: 14px;
+    font-size: var(--text-small);
   }
 
   .blank {
@@ -322,8 +322,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
-    padding: 16px;
+    gap: var(--space-7);
+    padding: var(--space-8);
     text-align: center;
   }
 
@@ -344,7 +344,7 @@
 
   .blank .chip {
     min-height: 40px;
-    padding: 8px 14px;
+    padding: var(--space-4) var(--space-7);
     border-radius: 14px;
     white-space: normal;
     text-align: left;
@@ -352,8 +352,8 @@
 
   .speech-preview {
     min-width: 0;
-    margin: 0 10px 6px;
-    padding: 8px 12px;
+    margin: 0 var(--space-5) var(--space-3);
+    padding: var(--space-4) var(--space-6);
     border-inline-start: 2px solid var(--accent);
     border-radius: 8px;
     background: var(--accent-soft);
@@ -361,7 +361,7 @@
 
   .speech-preview-label {
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .speech-preview-text {
@@ -375,8 +375,8 @@
   .composer {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
-    padding: 8px 10px 10px;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5) var(--space-5);
     border-top: 1px solid var(--line);
   }
 
@@ -385,7 +385,7 @@
     min-width: 0;
     min-height: 44px;
     max-height: 140px;
-    padding: 10px 14px;
+    padding: var(--space-5) var(--space-7);
     border: 1px solid var(--line);
     border-radius: 22px;
     background: var(--bg);
@@ -449,13 +449,13 @@
   .changed-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     width: 100%;
     min-height: 44px;
-    padding: 0 12px;
+    padding: 0 var(--space-6);
     border: 0;
     background: none;
-    font-size: 14px;
+    font-size: var(--text-small);
     color: var(--ink-2);
     text-align: left;
   }
@@ -468,20 +468,20 @@
   .changed-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 0 8px 8px;
+    gap: var(--space-1);
+    padding: 0 var(--space-4) var(--space-4);
   }
 
   .changed-file {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: 40px;
-    padding: 0 6px;
+    padding: 0 var(--space-3);
     border: 0;
     border-radius: 8px;
     background: none;
-    font-size: 13px;
+    font-size: var(--text-small);
     text-align: left;
   }
 
@@ -512,14 +512,14 @@
   .diff {
     margin: 0;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--text-caption);
     line-height: 1.5;
     white-space: pre-wrap;
   }
 
   /* A difference the way git shows it: added lines on green, removed on red, hunk headers apart. */
   .diff div {
-    padding: 0 8px;
+    padding: 0 var(--space-4);
   }
 
   .diff .plus {
@@ -533,7 +533,7 @@
   }
 
   .diff .hunk {
-    margin-top: 6px;
+    margin-top: var(--space-3);
     color: var(--accent);
     background: var(--surface-2);
   }
@@ -544,7 +544,7 @@
 
   .aside {
     align-self: center;
-    font-size: 13px;
+    font-size: var(--text-small);
     color: var(--ink-3);
   }
 
@@ -554,33 +554,33 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px 12px;
-    font-size: 13px;
+    gap: var(--space-4) var(--space-6);
+    font-size: var(--text-small);
     color: var(--ink-2);
   }
 
   .attach {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 10px;
-    padding: 4px 4px 4px 12px;
+    gap: var(--space-4);
+    margin: 0 var(--space-5);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
     border-radius: 12px;
     background: var(--accent-soft);
     color: var(--accent);
-    font-size: 14px;
+    font-size: var(--text-small);
   }
 
   .seen {
     align-self: flex-end;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-5);
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--accent);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .seen svg {
@@ -594,16 +594,16 @@
 
   /* What a step did, opened by a tap on its row: the lines a file gained and lost, the code, the pictures. */
   .detail pre {
-    margin: 6px 0 0;
+    margin: var(--space-3) 0 0;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--text-caption);
     line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   .detail .diff {
-    margin-top: 6px;
+    margin-top: var(--space-3);
     border-radius: var(--radius-s);
     overflow: hidden;
   }
@@ -612,7 +612,7 @@
     display: block;
     max-width: 100%;
     max-height: 60vh;
-    margin-top: 8px;
+    margin-top: var(--space-4);
     border-radius: var(--radius-s);
     border: 1px solid var(--line);
   }
@@ -623,18 +623,18 @@
     display: inline-flex;
   }
 
-  #chat-work-panel { padding: 3px 8px; border-bottom: 1px solid var(--line); }
+  #chat-work-panel { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
 
   .steps {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-5);
   }
 
   .step {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: var(--space-5);
     color: var(--ink-2);
   }
 
@@ -666,16 +666,16 @@
     align-self: stretch;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-left: 18px;
-    font-size: 13px;
+    gap: var(--space-3);
+    padding-left: var(--space-9);
+    font-size: var(--text-small);
   }
 
   .part {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 8px;
+    gap: var(--space-1) var(--space-4);
     width: 100%;
     padding: 0;
     border: 0;
@@ -687,7 +687,7 @@
 
   .part .model {
     flex: 0 1 auto;
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .part .open {
@@ -699,8 +699,8 @@
   .session-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-6);
     border-bottom: 1px solid var(--line);
   }
 
@@ -711,7 +711,7 @@
   }
 
   .session-about span {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   body.viewing-session .composer {
@@ -767,27 +767,27 @@
     align-self: stretch;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-9);
   }
 
   .ask .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .ask .actions .btn {
     flex: 1 1 0;
     min-width: fit-content;
-    padding: 0 10px;
-    font-size: 15px;
+    padding: 0 var(--space-5);
+    font-size: var(--text-small);
     white-space: nowrap;
   }
 
   .ask .question {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .ask .q {
@@ -797,9 +797,9 @@
   .ask .option {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-6);
     min-height: 44px;
-    padding: 6px 12px;
+    padding: var(--space-3) var(--space-6);
     border: 1px solid var(--line);
     border-radius: var(--radius-s);
   }
@@ -837,10 +837,10 @@
   .status {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 16px;
+    gap: var(--space-5);
+    padding: var(--space-4) var(--space-8);
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .status .spinner {
@@ -850,12 +850,12 @@
 
   .retry {
     min-width: 0;
-    margin: 0 10px 6px;
-    padding: 8px 12px;
+    margin: 0 var(--space-5) var(--space-3);
+    padding: var(--space-4) var(--space-6);
     border: 1px solid var(--line);
     border-radius: var(--radius-s);
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .retry.failed {
@@ -868,7 +868,7 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 6px 12px;
+    gap: var(--space-3) var(--space-6);
   }
 
   .retry-message {
@@ -876,7 +876,7 @@
   }
 
   .retry-partial {
-    margin-top: 5px;
+    margin-top: var(--space-3);
     color: var(--ink-2);
   }
 
@@ -889,7 +889,7 @@
   lit gill for each agent at it. */
   .status .mascot {
     width: 54px;
-    margin: -8px 0 -6px -6px;
+    margin: calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
   }
 
   /* The mascot on the edge of a card that waits for the owner: a question, a plan, a draft. */
@@ -911,12 +911,12 @@
   .fail .mascot {
     float: right;
     width: 52px;
-    margin: -6px -4px 0 8px;
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0 var(--space-4);
   }
 
   .changed-head .mascot {
     width: 42px;
-    margin: -10px 0 -10px -6px;
+    margin: calc(-1 * var(--space-5)) 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-3));
   }
 
   .changed-head .mascot:not([hidden]) + svg {
@@ -934,9 +934,9 @@
   .thought {
     align-self: stretch;
     border-left: 2px solid var(--line);
-    padding: 2px 0 2px 12px;
+    padding: var(--space-1) 0 var(--space-1) var(--space-6);
     color: var(--ink-3);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .thought summary {
@@ -946,7 +946,7 @@
   }
 
   .thought div {
-    margin-top: 6px;
+    margin-top: var(--space-3);
     white-space: pre-wrap;
   }
 
@@ -957,7 +957,7 @@
     display: none;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    padding: var(--space-11);
     border: 2px dashed var(--accent);
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -1223,7 +1223,7 @@
       h('div', { class: 'well' }, ui.mark(agent)),
       h('div', {},
         h('h3', {}, agent.id === 'axiko' ? 'Чем помочь?' : agent.title),
-        h('p', { class: 'muted small', style: 'margin-top: 4px' }, agent.id === 'axiko' ? hint : agent.description)),
+        h('p', { class: 'muted small', style: 'margin-top: var(--space-2)' }, agent.id === 'axiko' ? hint : agent.description)),
       agent.id === 'axiko' && h('div', { class: 'chips' },
         IDEAS.map(text => h('button', { class: 'chip', onclick: () => submit(text) }, text)))));
   }
@@ -1437,7 +1437,7 @@
     const list = h('div', { class: 'changed-list', hidden: true },
       files.map(file => h('button', { class: 'changed-file', onclick: async () => {
         const text = await axiko.native('draft.diff', draft.id, file.path);
-        ui.sheet([h('h3', { class: 'mono', style: 'font-size: 14px' }, ui.raw(file.path)),
+        ui.sheet([h('h3', { class: 'mono', style: 'font-size: var(--text-small)' }, ui.raw(file.path)),
           h('p', { class: 'small muted' }, 'Разница между приложением и черновиком.'), diffView(text)]);
       } },
         h('span', { class: 'kind ' + file.kind }, KINDS[file.kind]),
@@ -1621,7 +1621,7 @@
       files.map(file => h('button', { class: 'changed-file', onclick: () => showDiff(mark.snapshot, file) },
         h('span', { class: 'kind ' + file.kind }, KINDS[file.kind]),
         h('span', { class: 'grow truncate mono' }, file.path))),
-      h('div', { style: 'padding: 6px 6px 0' }, undo));
+      h('div', { style: 'padding: var(--space-3) var(--space-3) 0' }, undo));
     const head = h('button', { class: 'changed-head', onclick: () => { list.hidden = !list.hidden; } },
       fresh && ui.mascot('celebrating'), ui.icon('edit'), h('span', { class: 'grow' }, 'Изменено файлов: ' + files.length), ui.icon('down'));
     undo.onclick = async () => {
@@ -1630,7 +1630,7 @@
     };
     // The module's own checks, run by the app after the change: passed or not, with the lines on a tap.
     const checks = (mark.checks || []).map(item => {
-      const lines = h('pre', { class: 'mono', 'data-raw': '', hidden: true, style: 'white-space: pre-wrap; margin: 6px 12px 10px; font-size: 12px' }, item.text);
+      const lines = h('pre', { class: 'mono', 'data-raw': '', hidden: true, style: 'white-space: pre-wrap; margin: var(--space-3) var(--space-6) var(--space-5); font-size: var(--text-caption)' }, item.text);
       return h('div', {},
         h('button', { class: 'changed-head', onclick: () => { lines.hidden = !lines.hidden; } },
           h('span', { style: 'display: inline-flex; color: ' + (item.ok ? 'var(--ok)' : 'var(--danger)') }, ui.icon(item.ok ? 'check' : 'close')),
@@ -1644,7 +1644,7 @@
   async function showDiff(snapshot, file) {
     const text = await axiko.native('snap.diff', snapshot, file.path);
     ui.sheet([
-      h('h3', { class: 'mono', style: 'font-size: 14px' }, file.path),
+      h('h3', { class: 'mono', style: 'font-size: var(--text-small)' }, file.path),
       h('p', { class: 'small muted' }, 'Разница между состоянием до этого ответа и нынешним.'),
       diffView(text),
     ]);

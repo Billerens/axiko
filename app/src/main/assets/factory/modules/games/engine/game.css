@@ -27,7 +27,7 @@ body.g-body {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
   background: var(--bg);
-  font-size: 16px;
+  font-size: var(--text-body);
 }
 
 .g-app *,
@@ -39,9 +39,9 @@ body.g-body {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   min-height: 52px;
-  padding: 2px 4px 0;
+  padding: var(--space-1) var(--space-2) 0;
 }
 
 .g-bar .icon-btn {
@@ -53,7 +53,7 @@ body.g-body {
   flex: 1;
   min-width: 0;
   display: flex;
-  gap: 6px;
+  gap: var(--space-3);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -66,14 +66,14 @@ body.g-body {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 var(--space-6);
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: var(--text-small);
   white-space: nowrap;
 }
 
@@ -102,7 +102,7 @@ body.g-body {
   max-height: 30vh;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 2px 16px 8px;
+  padding: var(--space-1) var(--space-8) var(--space-4);
   font-variant-numeric: tabular-nums;
 }
 
@@ -111,7 +111,7 @@ body.g-body {
   min-height: 0;
   position: relative;
   overflow: auto;
-  padding: 0 16px;
+  padding: 0 var(--space-8);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -121,8 +121,8 @@ body.g-body {
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8) calc(var(--space-6) + env(safe-area-inset-bottom));
 }
 
 .g-actions:empty {
@@ -162,14 +162,14 @@ body.g-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-5);
   width: 100%;
   min-height: 56px;
-  padding: 6px 16px;
+  padding: var(--space-3) var(--space-8);
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--surface-2);
-  font-size: 16px;
+  font-size: var(--text-body);
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
@@ -183,7 +183,7 @@ body.g-body {
 
 .g-btn.small {
   min-height: 48px;
-  font-size: 15px;
+  font-size: var(--text-small);
 }
 
 .g-btn:disabled {
@@ -199,13 +199,13 @@ body.g-body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .g-btn .g-sub {
   display: block;
-  font-size: 14px;
+  font-size: var(--text-small);
   font-weight: 500;
   opacity: .8;
 }
@@ -215,7 +215,7 @@ body.g-body {
 .g-btns {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .g-btns > * {
@@ -236,11 +236,11 @@ body.g-body {
 
 .g-mark {
   display: inline-block;
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-4);
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -249,7 +249,7 @@ body.g-body {
 }
 
 .g-big {
-  font-size: 28px;
+  font-size: var(--text-display);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -.01em;
@@ -258,7 +258,7 @@ body.g-body {
 
 .g-rate {
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -266,11 +266,11 @@ body.g-body {
 .g-sheet {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-6);
 }
 
 .g-sheet h3 {
-  font-size: 19px;
+  font-size: var(--text-subtitle);
 }
 
 .g-import {
@@ -278,13 +278,13 @@ body.g-body {
   min-height: 120px;
   resize: vertical;
   font-family: var(--mono, monospace);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .g-lines {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .g-line {
@@ -292,9 +292,9 @@ body.g-body {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: var(--space-1) var(--space-6);
   min-height: 26px;
-  font-size: 15px;
+  font-size: var(--text-small);
 }
 
 /* A label keeps its words whole; the value takes the rest of the row and wraps there,
@@ -317,7 +317,7 @@ body.g-body {
 
 .g-note {
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: var(--text-small);
 }
 
 .g-progress {
@@ -337,16 +337,16 @@ body.g-body {
 .g-pick {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .g-pick > button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-6);
   width: 100%;
   min-height: 56px;
-  padding: 8px 14px;
+  padding: var(--space-4) var(--space-7);
   border-radius: var(--radius-s);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -374,9 +374,9 @@ body.g-body {
   z-index: 70;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-6);
   min-height: 56px;
-  padding: 10px 16px;
+  padding: var(--space-5) var(--space-8);
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -408,8 +408,8 @@ body.g-body {
 }
 
 .g-error {
-  margin: 16px;
-  padding: 16px;
+  margin: var(--space-8);
+  padding: var(--space-8);
   border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
@@ -424,8 +424,8 @@ body.g-body {
 
 /* A game with gestures keeps them this far from the side edges (system "back"). */
 .g-gestures {
-  margin-left: 8px;
-  margin-right: 8px;
+  margin-left: var(--space-4);
+  margin-right: var(--space-4);
   touch-action: none;
 }
 /* Read-only living scenery; game-specific controls remain in the existing panels. */

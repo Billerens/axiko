@@ -101,7 +101,10 @@ with `ui.raw(text)` so translation does not reinterpret it as interface copy. St
 defaults are English too; translations follow the [catalog-page format](marketplace/catalog-pages.md).
 
 Application-style screens use kit controls and theme variables (`--bg`, `--surface`, `--ink`,
-`--accent`, and related tokens). Avoid fixed colors that break dark or light themes. Provide
+`--accent`, and related tokens). Avoid fixed colors that break dark or light themes. Take font sizes
+from the seven steps `--text-tiny`, `--text-caption`, `--text-small`, `--text-body`, `--text-subtitle`,
+`--text-title` and `--text-display`, spacing from `--space-1` to `--space-13` (2–32px), and the
+font from `--font`: a theme that changes a step changes it on every screen. Provide
 readable labels, relevant keyboard controls and layouts for narrow phones and desktop.
 Specialized scenes and games may have their own visual language when the task requires it;
 ordinary application controls must remain usable.

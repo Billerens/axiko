@@ -1,13 +1,13 @@
 /* The field of «Искры»; the frame (bar, sheets, buttons) is engine/game.css. */
 .t-forges {
-  padding-top: 8px;
-  font-size: 17px;
+  padding-top: var(--space-4);
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
 .t-tip {
-  margin-top: 16px;
-  padding: 12px 14px;
+  margin-top: var(--space-8);
+  padding: var(--space-6) var(--space-7);
   border-radius: var(--radius-s);
   border: 1px solid var(--line);
   background: var(--surface);

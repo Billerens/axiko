@@ -15,15 +15,15 @@
   .models button {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     width: 100%;
-    padding: 11px 14px;
+    padding: var(--space-6) var(--space-7);
     border: 0;
     border-top: 1px solid var(--line);
     background: none;
     text-align: left;
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .models button:first-child {
@@ -36,7 +36,7 @@
 
   .value {
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .value.set {
@@ -62,21 +62,21 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: thin;
-    padding-block-end: 5px;
+    padding-block-end: var(--space-3);
   }
 
   .specialized-catalog {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    gap: 10px;
+    gap: var(--space-5);
   }
 
   .specialized-model {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-4);
     min-width: 0;
-    padding: 12px 14px;
+    padding: var(--space-6) var(--space-7);
     overflow-wrap: anywhere;
   }
 
@@ -88,7 +88,7 @@
   .specialized-model .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
     justify-content: flex-start;
     margin-top: auto;
   }
@@ -101,7 +101,7 @@
   .specialized-modes {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-3);
   }
 
   /* A row that cannot be used right now: a backup is being made. */
@@ -128,13 +128,13 @@
   .scale {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-6);
   }
 
   .scale .now {
     flex: 1;
     text-align: center;
-    font-size: 20px;
+    font-size: var(--text-subtitle);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
@@ -143,19 +143,19 @@
   .looks {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 10px;
+    gap: var(--space-5);
   }
 
   .looks button {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 12px 6px 10px;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-3) var(--space-5);
     border: 1px solid var(--line);
     border-radius: var(--radius-s);
     background: var(--surface);
-    font-size: 13px;
+    font-size: var(--text-small);
     line-height: 1.25;
     text-align: center;
   }
@@ -201,7 +201,7 @@
   .assistant-opacity {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     max-width: 100%;
   }
 
@@ -245,7 +245,7 @@
   }
 
   #update-details {
-    margin-top: 8px;
+    margin-top: var(--space-4);
   }
 
   #update-details summary {
@@ -257,7 +257,7 @@
     overflow: auto;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    margin: 6px 0 0;
+    margin: var(--space-3) 0 0;
   }
   #suspicions {
     scroll-margin-block-start: 66px;
@@ -290,19 +290,19 @@
   .suspicion-diff {
     max-height: min(45vh, 420px);
     overflow: auto;
-    padding: 12px;
+    padding: var(--space-6);
     border-radius: var(--radius-s);
     background: var(--bg);
     color: var(--ink);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    margin: 8px 0 0;
+    margin: var(--space-4) 0 0;
   }
 
   .suspicion-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
   }
 </style>
 <body>
@@ -678,7 +678,7 @@
           moduleStatus.textContent = error.message;
         } finally { toggle.disabled = false; }
       } });
-      return h('label', { class: 'row', style: 'align-items: flex-start; gap: 12px' },
+      return h('label', { class: 'row', style: 'align-items: flex-start; gap: var(--space-6)' },
         h('span', { class: 'grow', style: 'min-width: 0; overflow-wrap: anywhere' },
           h('strong', { class: 'mono' }, ui.raw(label)),
           h('span', { class: 'value' }, ui.raw(commandOrigin(entry))),
@@ -705,7 +705,7 @@
         if (module.background) states.push(ui.t('Запуск в фоне'));
         if (commands.length) states.push(ui.t('Команды · {} из {} включено',
           commands.filter(entry => entry.enabled && entry.available).length, commands.length));
-        return h('div', { class: 'row', style: 'gap: 12px; flex-wrap: wrap' },
+        return h('div', { class: 'row', style: 'gap: var(--space-6); flex-wrap: wrap' },
           h('span', { class: 'muted' }, ui.mark(module)),
           h('span', { class: 'grow', style: 'min-width: 120px; overflow-wrap: anywhere' },
             h('strong', {}, ui.raw(module.title)),
@@ -1289,8 +1289,8 @@
       return h('div', {},
         h('span', { class: 'grow' },
           h('div', { style: 'font-weight: 600' }, model.title,
-            model.installed && h('span', { class: 'badge', style: 'margin-left: 8px; background: var(--accent-soft); color: var(--accent)' }, 'скачана'),
-            model.embedding && h('span', { class: 'badge', style: 'margin-left: 8px' }, 'для памяти')),
+            model.installed && h('span', { class: 'badge', style: 'margin-left: var(--space-4); background: var(--accent-soft); color: var(--accent)' }, 'скачана'),
+            model.embedding && h('span', { class: 'badge', style: 'margin-left: var(--space-4)' }, 'для памяти')),
           note),
         action);
     }));
@@ -1519,7 +1519,7 @@
 
   function showSecure(state) {
     const web = axiko.platform === 'web';
-    const body = h('div', { style: 'display: flex; flex-direction: column; gap: 14px' });
+    const body = h('div', { style: 'display: flex; flex-direction: column; gap: var(--space-7)' });
     const agent = web ? navigator.userAgent : '';
     let system = /Mac OS|Macintosh/.test(agent) ? 'mac' : /Linux|X11/.test(agent) ? 'linux' : 'windows';
     const copy = async (text, said) => { try { await ui.copy(text); ui.toast(said); } catch (error) { ui.toast(error.message); } };
@@ -1584,7 +1584,7 @@
 
         const systems = h('select', { class: 'input' }, ...Object.keys(TRUST_SYSTEMS).map(key => h('option', { value: key, 'data-raw': '' }, TRUST_SYSTEMS[key])));
         systems.value = system;
-        const steps = h('ol', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' });
+        const steps = h('ol', { style: 'margin: 0; padding-left: var(--space-10); display: flex; flex-direction: column; gap: var(--space-3)' });
         const list2 = () => steps.replaceChildren(...TRUST_STEPS[system].map(step => h('li', {}, step)));
         systems.onchange = () => { system = systems.value; list2(); };
         list2();
@@ -1814,7 +1814,7 @@
       show('none');
     };
     const box = h('div', { class: 'field' }, h('span', {}, 'Ключ'),
-      h('div', { style: 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap' },
+      h('div', { style: 'display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap' },
         h('span', { class: 'grow' }, state), enter, forget));
     return { box, show, get state() { return current; } };
   }
@@ -1946,7 +1946,7 @@
       field('Название', name),
       field('Зачем', about),
       h('div', { class: 'field' }, h('span', {}, 'Описание OpenAPI'),
-        h('div', { style: 'display: flex; gap: 8px; align-items: center' }, h('span', { class: 'grow' }, spec), load),
+        h('div', { style: 'display: flex; gap: var(--space-4); align-items: center' }, h('span', { class: 'grow' }, spec), load),
         specState),
       field('Адрес API', url),
       field('Как передавать ключ', kind),

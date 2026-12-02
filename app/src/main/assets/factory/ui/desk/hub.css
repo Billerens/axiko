@@ -12,7 +12,7 @@
 
 body {
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--text-small);
 }
 
 button, input, select, textarea {
@@ -53,22 +53,22 @@ button svg.i, [data-icon] svg.i {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 26px 12px 17px;
+  padding: var(--space-12) var(--space-6) var(--space-9);
   background: transparent;
 }
 
 .brand-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 3px 21px;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-10);
 }
 
 .brand {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 11px;
+  gap: var(--space-6);
   min-width: 0;
   padding: 0;
   background: transparent;
@@ -100,7 +100,7 @@ button svg.i, [data-icon] svg.i {
 
 .brand-copy strong {
   overflow: hidden;
-  font-size: 21px;
+  font-size: var(--text-title);
   font-weight: 720;
   letter-spacing: -.04em;
   text-overflow: ellipsis;
@@ -108,7 +108,7 @@ button svg.i, [data-icon] svg.i {
 }
 
 .brand-copy > span {
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--desk-muted);
 }
 
@@ -119,7 +119,7 @@ button svg.i, [data-icon] svg.i {
   justify-content: center;
   width: 34px;
   height: 34px;
-  padding: 7px;
+  padding: var(--space-4);
   border-radius: 8px;
   background: transparent;
   color: var(--ink-2);
@@ -134,45 +134,45 @@ button svg.i, [data-icon] svg.i {
 .sidebar-search {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   width: 100%;
   min-height: 38px;
-  padding: 8px 10px;
-  margin-bottom: 18px;
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-9);
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg);
   color: var(--ink-2);
   text-align: left;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .sidebar-search kbd {
   margin-left: auto;
   color: var(--desk-muted);
-  font: 10px var(--mono);
+  font: var(--text-tiny) var(--mono);
   white-space: nowrap;
 }
 
 .primary-nav, .module-nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-2);
 }
 
 .nav-item {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-height: 40px;
   min-width: 0;
-  padding: 9px 11px;
+  padding: var(--space-5) var(--space-6);
   border-radius: 10px;
   background: transparent;
   color: var(--ink-2);
   text-align: left;
-  font-size: 12px;
+  font-size: var(--text-caption);
   transition: color 160ms ease, background-color 160ms ease;
 }
 
@@ -223,23 +223,23 @@ button svg.i, [data-icon] svg.i {
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
-  margin-right: -6px;
-  padding-right: 6px;
+  margin-right: calc(-1 * var(--space-3));
+  padding-right: var(--space-3);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
 
 .sidebar-modules {
-  margin-top: 20px;
+  margin-top: var(--space-10);
 }
 
 .modules-toggle {
   width: 100%;
   min-height: 32px;
-  gap: 8px;
-  padding-top: 6px;
-  padding-bottom: 6px;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
   border-radius: 8px;
   background: transparent;
   text-align: left;
@@ -269,15 +269,15 @@ button svg.i, [data-icon] svg.i {
 }
 
 .module-nav {
-  margin-top: 4px;
+  margin-top: var(--space-2);
 }
 
 .nav-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 11px 9px;
-  font-size: 10px;
+  padding: 0 var(--space-6) var(--space-5);
+  font-size: var(--text-tiny);
   font-weight: 650;
   letter-spacing: .1em;
   text-transform: uppercase;
@@ -285,20 +285,20 @@ button svg.i, [data-icon] svg.i {
 }
 
 .nav-count {
-  font: 11px var(--mono);
+  font: var(--text-caption) var(--mono);
   letter-spacing: 0;
 }
 
 .sidebar-note {
-  padding: 9px 11px;
+  padding: var(--space-5) var(--space-6);
   color: var(--desk-muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .sidebar-bottom {
   flex: none;
-  margin-top: 15px;
-  padding-top: 10px;
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
   border-top: 1px solid var(--line);
 }
 
@@ -309,10 +309,10 @@ button svg.i, [data-icon] svg.i {
 .connection {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-5);
   width: 100%;
-  margin-top: 10px;
-  padding: 10px 11px;
+  margin-top: var(--space-5);
+  padding: var(--space-5) var(--space-6);
   border: 1px solid var(--line);
   border-radius: 13px;
   color: var(--ink-2);
@@ -349,14 +349,14 @@ button svg.i, [data-icon] svg.i {
 }
 
 .connection-copy > span {
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 550;
 }
 
 .connection-copy > small {
   overflow: hidden;
   color: var(--desk-muted);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -375,10 +375,10 @@ button svg.i, [data-icon] svg.i {
 }
 
 .factory-switch {
-  padding: 4px 11px 0;
+  padding: var(--space-2) var(--space-6) 0;
   color: var(--desk-muted);
   background: transparent;
-  font-size: 10px;
+  font-size: var(--text-tiny);
   text-align: left;
 }
 
@@ -393,7 +393,7 @@ button svg.i, [data-icon] svg.i {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  margin: 12px 0;
+  margin: var(--space-6) 0;
   border: 1px solid var(--line);
   border-radius: 23px;
   background: var(--bg);
@@ -408,7 +408,7 @@ button svg.i, [data-icon] svg.i {
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
-  padding: 3px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
@@ -423,7 +423,7 @@ button svg.i, [data-icon] svg.i {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -455,7 +455,7 @@ button svg.i, [data-icon] svg.i {
 }
 
 .work-tabs-scroll.compact .work-tab:not(.on) .work-tab-open {
-  padding: 0 9px;
+  padding: 0 var(--space-5);
 }
 
 .work-tab {
@@ -504,14 +504,14 @@ button svg.i, [data-icon] svg.i {
 .work-tab-open {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-4);
   height: 30px;
-  padding: 0 2px 0 9px;
+  padding: 0 var(--space-1) 0 var(--space-5);
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -538,7 +538,7 @@ button svg.i, [data-icon] svg.i {
   justify-content: center;
   width: 22px;
   height: 22px;
-  margin: 0 4px 0 2px;
+  margin: 0 var(--space-2) 0 var(--space-1);
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -594,9 +594,9 @@ button svg.i, [data-icon] svg.i {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-6);
   min-height: 69px;
-  padding: 13px 25px;
+  padding: var(--space-7) var(--space-11);
   border-bottom: 1px solid var(--line);
 }
 
@@ -607,13 +607,13 @@ button svg.i, [data-icon] svg.i {
 
 .location-eyebrow {
   display: block;
-  margin-bottom: 2px;
-  font-size: 10px;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-tiny);
   color: var(--desk-muted);
 }
 
 .location h1 {
-  font-size: 18px;
+  font-size: var(--text-subtitle);
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -.015em;
@@ -623,21 +623,21 @@ button svg.i, [data-icon] svg.i {
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .phone-bar {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-height: 34px;
-  padding: 6px 11px;
+  padding: var(--space-3) var(--space-6);
   border: 1px solid var(--line);
   border-radius: 11px;
   background: transparent;
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
   transition: color 160ms ease, background-color 160ms ease;
 }
@@ -654,7 +654,7 @@ button svg.i, [data-icon] svg.i {
 .bar-mark {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   white-space: nowrap;
 }
 
@@ -674,10 +674,10 @@ button svg.i, [data-icon] svg.i {
 .chat-toggle {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-4);
   min-height: 34px;
-  margin-left: 6px;
-  padding: 6px 10px;
+  margin-left: var(--space-3);
+  padding: var(--space-3) var(--space-5);
   border: 1px solid var(--line);
   border-radius: 11px;
   background: transparent;
@@ -696,11 +696,11 @@ button svg.i, [data-icon] svg.i {
 }
 
 .draft-label, .factory-label {
-  padding: 3px 7px;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--line);
   border-radius: 5px;
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   white-space: nowrap;
 }
 
@@ -711,12 +711,12 @@ button svg.i, [data-icon] svg.i {
 .hub-notice {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 24px;
+  gap: var(--space-6);
+  padding: var(--space-5) var(--space-11);
   border-bottom: 1px solid var(--line);
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .hub-notice > span {
@@ -724,7 +724,7 @@ button svg.i, [data-icon] svg.i {
 }
 
 .hub-notice > button:not(.desk-icon) {
-  padding: 5px 0;
+  padding: var(--space-3) 0;
   background: transparent;
   text-decoration: underline;
   white-space: nowrap;
@@ -733,7 +733,7 @@ button svg.i, [data-icon] svg.i {
 .overview {
   flex: 1;
   min-height: 0;
-  padding: 24px 28px 22px;
+  padding: var(--space-11) var(--space-12) var(--space-11);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -745,21 +745,21 @@ button svg.i, [data-icon] svg.i {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-10);
   max-width: 1180px;
   min-height: 190px;
-  margin: 0 auto 22px;
-  padding: 6px 4px 12px;
+  margin: 0 auto var(--space-11);
+  padding: var(--space-3) var(--space-2) var(--space-6);
 }
 
 .intro-copy-group { position: relative; z-index: 1; }
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 20px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-10);
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   font-weight: 550;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -772,7 +772,7 @@ button svg.i, [data-icon] svg.i {
 }
 .overview-intro h2 {
   color: var(--ink);
-  font-size: clamp(32px, 3.1vw, 44px);
+  font-size: clamp(var(--text-display), 3.1vw, 44px);
   line-height: 1.08;
   letter-spacing: -.055em;
   text-transform: none;
@@ -782,9 +782,9 @@ button svg.i, [data-icon] svg.i {
 .overview-intro h2 > span { color: var(--desk-violet); }
 .intro-copy {
   max-width: 410px;
-  margin-top: 16px;
+  margin-top: var(--space-8);
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.7;
 }
 .idea-station {
@@ -798,9 +798,9 @@ button svg.i, [data-icon] svg.i {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   width: 100%;
-  padding: 0 8px 9px;
+  padding: 0 var(--space-4) var(--space-5);
   border: 1px solid transparent;
   border-radius: 24px;
   color: var(--ink);
@@ -854,15 +854,15 @@ and the frames made for the spark step back. */
 .create-prompt:hover .core-center.has-mascot, .create-prompt:focus-visible .core-center.has-mascot { transform: scale(1.06); }
 .create-prompt:hover .core-orbits, .create-prompt:focus-visible .core-orbits { transform: rotate(8deg) scale(1.025); }
 .create-prompt:hover .core-center, .create-prompt:focus-visible .core-center { transform: rotate(0deg) scale(1.06); border-color: var(--desk-violet); }
-.create-caption { display: flex; align-items: center; gap: 9px; }
-.create-caption strong { font-size: 12px; font-weight: 600; }
+.create-caption { display: flex; align-items: center; gap: var(--space-5); }
+.create-caption strong { font-size: var(--text-caption); font-weight: 600; }
 .create-caption svg.i { width: 15px; height: 15px; color: var(--desk-violet); }
 .hero-status {
   min-height: 15px;
   max-width: 100%;
   overflow: hidden;
   color: var(--desk-muted);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -870,9 +870,9 @@ and the frames made for the spark step back. */
 .quick-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-5);
   max-width: 1180px;
-  margin: 0 auto 30px;
+  margin: 0 auto var(--space-13);
 }
 .quick-card {
   --quick-tone: var(--desk-violet);
@@ -880,11 +880,11 @@ and the frames made for the spark step back. */
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 20px;
+  gap: var(--space-10);
   min-width: 0;
   min-height: 134px;
   overflow: hidden;
-  padding: 16px;
+  padding: var(--space-8);
   border: 1px solid color-mix(in srgb, var(--quick-tone) 18%, var(--line));
   border-radius: 18px;
   background: color-mix(in srgb, var(--quick-tone) 7%, var(--bg));
@@ -898,16 +898,16 @@ and the frames made for the spark step back. */
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 .quick-symbol { display: flex; flex: none; color: var(--quick-tone); }
 .quick-symbol svg.i { width: 19px; height: 19px; }
-.quick-tag { color: var(--ink-2); font-size: 9px; }
+.quick-tag { color: var(--ink-2); font-size: var(--text-tiny); }
 .quick-card-top > [data-icon="right"] { display: flex; margin-left: auto; color: var(--quick-tone); }
 .quick-card-top > [data-icon="right"] svg.i { width: 14px; height: 14px; }
-.quick-card-copy { position: relative; z-index: 1; padding-right: 20px; }
-.quick-card-copy strong { display: block; margin-bottom: 6px; color: var(--ink); font-size: 20px; font-weight: 630; letter-spacing: -.025em; }
-.quick-card-copy small { display: block; max-width: 170px; color: var(--ink-2); font-size: 10px; line-height: 1.5; }
+.quick-card-copy { position: relative; z-index: 1; padding-right: var(--space-10); }
+.quick-card-copy strong { display: block; margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-subtitle); font-weight: 630; letter-spacing: -.025em; }
+.quick-card-copy small { display: block; max-width: 170px; color: var(--ink-2); font-size: var(--text-tiny); line-height: 1.5; }
 .quick-art {
   position: absolute;
   right: -6px;
@@ -927,34 +927,34 @@ and the frames made for the spark step back. */
 .quick-card:hover .quick-art { opacity: .28; transform: translate(-3px, -3px) rotate(-3deg); }
 .quick-card:active { transform: translateY(0) scale(.99); }
 
-.recent-section, .catalog-section { max-width: 1180px; margin: 0 auto 28px; }
-.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 15px; }
-.section-heading h3 { font-size: 15px; font-weight: 620; letter-spacing: -.02em; }
-#module-count { display: inline-grid; min-width: 23px; height: 23px; margin-left: 7px; padding: 0 5px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink-2); font: 10px var(--mono); vertical-align: middle; place-items: center; }
-.text-action { display: inline-flex; align-items: center; gap: 6px; padding: 5px 0; color: var(--desk-muted); background: transparent; font-size: 11px; }
+.recent-section, .catalog-section { max-width: 1180px; margin: 0 auto var(--space-12); }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-7); margin-bottom: var(--space-8); }
+.section-heading h3 { font-size: var(--text-small); font-weight: 620; letter-spacing: -.02em; }
+#module-count { display: inline-grid; min-width: 23px; height: 23px; margin-left: var(--space-4); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: 7px; color: var(--ink-2); font: var(--text-tiny) var(--mono); vertical-align: middle; place-items: center; }
+.text-action { display: inline-flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; color: var(--desk-muted); background: transparent; font-size: var(--text-caption); }
 .text-action:hover { color: var(--ink); }
 .text-action svg.i { width: 14px; height: 14px; }
-.recent-list { display: flex; gap: 8px; overflow-x: auto; padding: 1px 0 5px; scrollbar-width: thin; }
-.recent-item { display: flex; flex: none; align-items: center; gap: 9px; max-width: 220px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink-2); background: var(--surface); text-align: left; font-size: 12px; transition: border-color 160ms ease, color 160ms ease; }
+.recent-list { display: flex; gap: var(--space-4); overflow-x: auto; padding: 1px 0 var(--space-3); scrollbar-width: thin; }
+.recent-item { display: flex; flex: none; align-items: center; gap: var(--space-5); max-width: 220px; padding: var(--space-5) var(--space-7); border: 1px solid var(--line); border-radius: 12px; color: var(--ink-2); background: var(--surface); text-align: left; font-size: var(--text-caption); transition: border-color 160ms ease, color 160ms ease; }
 .recent-item:hover { color: var(--ink); border-color: var(--desk-violet); }
 .recent-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-item > svg.i { color: var(--desk-violet); }
-.module-filter, .journal-search { display: flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 11px; color: var(--desk-muted); background: var(--surface); }
+.module-filter, .journal-search { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-6); border: 1px solid var(--line); border-radius: 11px; color: var(--desk-muted); background: var(--surface); }
 .module-filter { width: 188px; }
 .module-filter svg.i, .journal-search svg.i { width: 15px; height: 15px; }
-.module-filter input, .journal-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; }
+.module-filter input, .journal-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: var(--text-caption); }
 .module-filter:focus-within, .journal-search:focus-within { border-color: var(--accent); }
-.module-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.module-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-5); }
 .module-tile {
   --module-tone: var(--desk-violet);
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 15px;
+  gap: var(--space-8);
   min-width: 0;
   min-height: 144px;
-  padding: 17px;
+  padding: var(--space-9);
   border: 1px solid var(--line);
   border-radius: 17px;
   background: var(--surface);
@@ -983,52 +983,52 @@ and the frames made for the spark step back. */
 .module-symbol { display: grid; flex: none; place-items: center; width: 39px; height: 39px; border: 1px solid color-mix(in srgb, var(--module-tone) 15%, transparent); border-radius: 12px; color: var(--module-tone); background: color-mix(in srgb, var(--module-tone) 11%, var(--surface)); }
 .module-symbol svg.i, .module-symbol img { width: 23px; height: 23px; object-fit: contain; }
 .module-description { min-width: 0; }
-.module-description strong { display: block; margin: 0 0 5px; color: var(--ink); font-size: 13px; font-weight: 620; }
-.module-description small { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--ink-2); font-size: 11px; line-height: 1.5; }
-.empty-copy { grid-column: 1 / -1; padding: 24px 0; color: var(--ink-2); font-size: 13px; }
-.overview-foot { display: flex; justify-content: space-between; align-items: center; gap: 15px; max-width: 1180px; margin: 0 auto; padding-top: 16px; border-top: 1px solid var(--line); color: var(--desk-muted); font-size: 10px; }
+.module-description strong { display: block; margin: 0 0 var(--space-3); color: var(--ink); font-size: var(--text-small); font-weight: 620; }
+.module-description small { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.5; }
+.empty-copy { grid-column: 1 / -1; padding: var(--space-11) 0; color: var(--ink-2); font-size: var(--text-small); }
+.overview-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); max-width: 1180px; margin: 0 auto; padding-top: var(--space-8); border-top: 1px solid var(--line); color: var(--desk-muted); font-size: var(--text-tiny); }
 
 @container (max-width: 600px) {
-  .overview-intro { grid-template-columns: minmax(0, 1fr) 160px; gap: 6px; min-height: 190px; }
-  .overview-intro h2 { font-size: 34px; }
+  .overview-intro { grid-template-columns: minmax(0, 1fr) 160px; gap: var(--space-3); min-height: 190px; }
+  .overview-intro h2 { font-size: var(--text-display); }
   .axiko-core { width: 160px; height: 130px; }
   .core-center { width: 62px; height: 62px; border-radius: 21px; }
   .core-center svg.i { width: 34px; height: 34px; }
-  .intro-copy { font-size: 11px; }
+  .intro-copy { font-size: var(--text-caption); }
   .wide-break { display: none; }
-  .quick-card { gap: 18px; padding: 13px; min-height: 130px; }
+  .quick-card { gap: var(--space-9); padding: var(--space-7); min-height: 130px; }
   .quick-tag { display: none; }
-  .quick-card-copy strong { font-size: 18px; }
-  .quick-card-copy small { font-size: 10px; }
+  .quick-card-copy strong { font-size: var(--text-subtitle); }
+  .quick-card-copy small { font-size: var(--text-tiny); }
   .quick-art { width: 80px; height: 60px; opacity: .09; }
 }
 @container (max-width: 430px) {
-  .overview-intro { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 3px 0 3px; }
-  .overview-intro h2 { font-size: 34px; }
-  .eyebrow { margin-bottom: 16px; }
-  .intro-copy { font-size: 12px; max-width: 320px; }
+  .overview-intro { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); padding: var(--space-2) 0 var(--space-2); }
+  .overview-intro h2 { font-size: var(--text-display); }
+  .eyebrow { margin-bottom: var(--space-8); }
+  .intro-copy { font-size: var(--text-caption); max-width: 320px; }
   .idea-station { align-items: stretch; }
-  .create-prompt { flex-direction: row; gap: 13px; padding: 8px 12px; border-color: var(--line); border-radius: 15px; background: var(--surface); text-align: left; }
+  .create-prompt { flex-direction: row; gap: var(--space-7); padding: var(--space-4) var(--space-6); border-color: var(--line); border-radius: 15px; background: var(--surface); text-align: left; }
   .axiko-core { flex: none; width: 46px; height: 46px; }
   .core-orbits { display: none; }
   .core-center { width: 39px; height: 39px; border-radius: 14px; }
   .core-center svg.i { width: 25px; height: 25px; }
   .create-caption { flex: 1; justify-content: space-between; }
-  .create-caption strong { font-size: 13px; }
-  .hero-status { margin: 7px 0 0 13px; }
-  .quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-  .quick-card { align-items: stretch; gap: 12px; min-height: 125px; padding: 12px; border-radius: 16px; }
+  .create-caption strong { font-size: var(--text-small); }
+  .hero-status { margin: var(--space-4) 0 0 var(--space-7); }
+  .quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+  .quick-card { align-items: stretch; gap: var(--space-6); min-height: 125px; padding: var(--space-6); border-radius: 16px; }
   .quick-card-top { flex: none; }
   .quick-card-top > [data-icon="right"] { display: none; }
   .quick-symbol { display: grid; width: 29px; height: 29px; border-radius: 9px; background: color-mix(in srgb, var(--quick-tone) 10%, transparent); place-items: center; }
   .quick-card-copy { flex: 1; padding: 0; }
-  .quick-card-copy strong { margin-bottom: 4px; font-size: 15px; }
-  .quick-card-copy small { max-width: none; font-size: 9px; }
+  .quick-card-copy strong { margin-bottom: var(--space-2); font-size: var(--text-small); }
+  .quick-card-copy small { max-width: none; font-size: var(--text-tiny); }
   .quick-art { width: 62px; height: 48px; right: -12px; top: 1px; bottom: auto; opacity: .13; }
-  .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .module-tile { min-height: 143px; padding: 14px; gap: 12px; }
+  .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+  .module-tile { min-height: 143px; padding: var(--space-7); gap: var(--space-6); }
   .module-filter { width: 142px; }
-  .section-heading h3 { font-size: 14px; }
+  .section-heading h3 { font-size: var(--text-small); }
 }
 
 .screen-view {
@@ -1061,7 +1061,7 @@ and the frames made for the spark step back. */
 }
 
 .frame-stage.sized {
-  padding: 12px;
+  padding: var(--space-6);
   background: var(--surface);
 }
 
@@ -1083,12 +1083,12 @@ and the frames made for the spark step back. */
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 7px 12px;
+  padding: var(--space-4) var(--space-6);
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: var(--text-caption);
   pointer-events: none;
 }
 
@@ -1096,9 +1096,9 @@ and the frames made for the spark step back. */
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-height: 47px;
-  padding: 0 18px;
+  padding: 0 var(--space-9);
   border-bottom: 1px solid var(--line);
 }
 
@@ -1107,18 +1107,18 @@ and the frames made for the spark step back. */
   flex: 1;
   align-items: stretch;
   min-height: 46px;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .studio-tabs button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--desk-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .studio-tabs button:hover {
@@ -1138,12 +1138,12 @@ and the frames made for the spark step back. */
 .plain-action {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 8px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-radius: 8px;
   background: transparent;
   color: var(--desk-muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .plain-action:hover {
@@ -1165,18 +1165,18 @@ and the frames made for the spark step back. */
 .preview-path {
   min-width: 0;
   color: var(--desk-muted);
-  font: 11.5px var(--mono);
+  font: var(--text-caption) var(--mono);
   overflow-wrap: anywhere;
 }
 
 .size-controls {
   display: flex;
   flex: none;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .size-controls {
-  padding: 3px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--bg);
@@ -1185,13 +1185,13 @@ and the frames made for the spark step back. */
 .size-controls button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--desk-muted);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
 }
 
 .size-controls button svg.i {
@@ -1215,19 +1215,19 @@ and the frames made for the spark step back. */
 .editor-loading, .editor-error {
   max-width: 440px;
   margin: auto;
-  padding: 28px;
+  padding: var(--space-12);
   text-align: center;
 }
 
 .editor-error .plain-action {
   justify-content: center;
   min-height: 36px;
-  margin-top: 14px;
-  padding: 8px 13px;
+  margin-top: var(--space-7);
+  padding: var(--space-4) var(--space-7);
   border-radius: 10px;
   color: var(--desk-violet);
   background: var(--accent-soft);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .journal-view {
@@ -1241,8 +1241,8 @@ and the frames made for the spark step back. */
 .journal-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 18px 7px;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-9) var(--space-4);
 }
 
 .journal-search {
@@ -1251,28 +1251,28 @@ and the frames made for the spark step back. */
 
 .journal-toolbar select {
   min-width: 0;
-  padding: 7px 8px;
+  padding: var(--space-4) var(--space-4);
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .journal-meta {
-  padding: 0 18px 10px;
+  padding: 0 var(--space-9) var(--space-5);
   color: var(--desk-muted);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
 }
 
 #journal-lines {
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 8px 0 24px;
+  padding: var(--space-4) 0 var(--space-11);
   border-top: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink-2);
-  font: 12px/1.6 var(--mono);
+  font: var(--text-caption)/1.6 var(--mono);
   white-space: normal;
   overflow: auto;
 }
@@ -1280,8 +1280,8 @@ and the frames made for the spark step back. */
 .journal-line {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);
-  gap: 12px;
-  padding: 3px 18px;
+  gap: var(--space-6);
+  padding: var(--space-2) var(--space-9);
 }
 
 .journal-line:hover {
@@ -1290,7 +1290,7 @@ and the frames made for the spark step back. */
 
 .journal-tag {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 19px;
 }
 
@@ -1314,10 +1314,10 @@ and the frames made for the spark step back. */
 
 .journal-empty {
   margin: 0;
-  padding: 24px 18px;
+  padding: var(--space-11) var(--space-9);
   color: var(--desk-muted);
   font-family: var(--font, inherit);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .chat-divider, .screen-divider {
@@ -1357,7 +1357,7 @@ and the frames made for the spark step back. */
   min-width: 0;
   min-height: 0;
   background: var(--bg);
-  margin: 12px 12px 12px 0;
+  margin: var(--space-6) var(--space-6) var(--space-6) 0;
   border: 1px solid var(--line);
   border-radius: 23px;
   overflow: hidden;
@@ -1367,9 +1367,9 @@ and the frames made for the spark step back. */
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-height: 49px;
-  padding: 8px 12px 8px 17px;
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-9);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
@@ -1378,12 +1378,12 @@ and the frames made for the spark step back. */
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-4);
 }
 
 .chat-panel-head strong {
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 500;
 }
 
@@ -1398,9 +1398,9 @@ and the frames made for the spark step back. */
 .follow-option {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-3);
   color: var(--desk-muted);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   cursor: pointer;
 }
 
@@ -1430,7 +1430,7 @@ and the frames made for the spark step back. */
   grid-template-columns: var(--desk-sidebar) minmax(0, 1fr);
 }
 
-.desk.chat-hidden .workspace { margin-right: 12px; }
+.desk.chat-hidden .workspace { margin-right: var(--space-6); }
 
 .desk.chat-hidden .chat-panel, .desk.chat-hidden .chat-divider {
   display: none;
@@ -1461,7 +1461,7 @@ and the frames made for the spark step back. */
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin: 12px 0;
+  margin: var(--space-6) 0;
   border: 1px solid var(--line);
   border-radius: 23px;
   overflow: hidden;
@@ -1473,7 +1473,7 @@ and the frames made for the spark step back. */
 }
 
 .desk.chat-hidden .screen-panel {
-  margin-right: 12px;
+  margin-right: var(--space-6);
 }
 
 .screen-panel-mark {
@@ -1499,8 +1499,8 @@ and the frames made for the spark step back. */
 }
 
 .desk.compact .sidebar {
-  padding-right: 10px;
-  padding-left: 10px;
+  padding-right: var(--space-5);
+  padding-left: var(--space-5);
 }
 
 .desk.compact .brand-copy, .desk.compact .nav-label, .desk.compact .nav-count, .desk.compact .sidebar-search kbd, .desk.compact .connection-copy, .desk.compact .connection-action, .desk.compact .factory-switch, .desk.compact .nav-caption, .desk.compact .sidebar-note {
@@ -1509,8 +1509,8 @@ and the frames made for the spark step back. */
 
 .desk.compact .brand-row {
   flex-direction: column;
-  padding-bottom: 12px;
-  gap: 3px;
+  padding-bottom: var(--space-6);
+  gap: var(--space-2);
 }
 
 .desk.compact .brand {
@@ -1524,7 +1524,7 @@ and the frames made for the spark step back. */
 }
 
 .desk.compact .sidebar-modules {
-  margin-top: 17px;
+  margin-top: var(--space-9);
 }
 
 .desk.compact .nav-item.active::before {
@@ -1553,7 +1553,7 @@ and the frames made for the spark step back. */
   max-width: none;
   height: min(620px, calc(100dvh - 28px));
   max-height: none;
-  margin: 14px auto auto var(--start-left, auto);
+  margin: var(--space-7) auto auto var(--start-left, auto);
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -1571,13 +1571,13 @@ and the frames made for the spark step back. */
 }
 
 .start-group + .start-group {
-  margin-top: 16px;
+  margin-top: var(--space-8);
 }
 
 .start-group h3 {
-  margin: 4px 6px 8px;
+  margin: var(--space-2) var(--space-3) var(--space-4);
   color: var(--desk-muted);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   font-weight: 650;
   letter-spacing: .1em;
   text-transform: uppercase;
@@ -1586,7 +1586,7 @@ and the frames made for the spark step back. */
 .start-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .start-tile {
@@ -1598,17 +1598,17 @@ and the frames made for the spark step back. */
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-5);
   width: 100%;
   height: 100%;
   min-height: 88px;
-  padding: 12px 12px 11px;
+  padding: var(--space-6) var(--space-6) var(--space-6);
   border: 1px solid var(--line);
   border-radius: 12px;
   color: var(--ink-2);
   background: var(--bg);
   text-align: left;
-  font-size: 12px;
+  font-size: var(--text-caption);
   transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 
@@ -1677,8 +1677,8 @@ and the frames made for the spark step back. */
 .command-head {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 12px 14px;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-7);
   border-bottom: 1px solid var(--line);
 }
 
@@ -1689,26 +1689,26 @@ and the frames made for the spark step back. */
 .command-head input {
   flex: 1;
   min-width: 0;
-  padding: 6px 0;
+  padding: var(--space-3) 0;
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: 15px;
+  font-size: var(--text-small);
 }
 
 .command-results {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px;
+  padding: var(--space-6);
 }
 
 .command-result {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: var(--space-6);
   width: 100%;
-  padding: 10px 12px;
+  padding: var(--space-5) var(--space-6);
   border-radius: 9px;
   color: var(--ink-2);
   background: transparent;
@@ -1727,18 +1727,18 @@ and the frames made for the spark step back. */
 
 .command-result small {
   color: var(--desk-muted);
-  font-size: 10px;
+  font-size: var(--text-tiny);
 }
 
 .command-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 17px;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-9);
   border-top: 1px solid var(--line);
   color: var(--desk-muted);
-  font-size: 10px;
+  font-size: var(--text-tiny);
 }
 
 .command-foot kbd {
@@ -1756,13 +1756,13 @@ and the frames made for the spark step back. */
   right: 14px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 10px;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--ink-2);
   background: var(--surface);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .desk.stage, .desk.stage.screen-docked, .desk.stage.screen-docked.chat-hidden {
@@ -1780,7 +1780,7 @@ and the frames made for the spark step back. */
     --desk-sidebar: 210px;
     --desk-chat: 340px;
   }
-  .overview { padding: 20px 22px 18px; }
+  .overview { padding: var(--space-10) var(--space-11) var(--space-9); }
 }
 
 @media (min-width: 760px) and (max-width: 1020px) {
@@ -1789,15 +1789,15 @@ and the frames made for the spark step back. */
     --desk-chat: 330px;
   }
   .sidebar {
-    padding-right: 10px;
-    padding-left: 10px;
+    padding-right: var(--space-5);
+    padding-left: var(--space-5);
   }
   .brand-copy, .nav-label, .nav-count, .sidebar-search kbd, .connection-copy, .connection-action, .factory-switch, .nav-caption, #collapse-nav {
     display: none;
   }
   .brand-row {
     justify-content: center;
-    padding-bottom: 21px;
+    padding-bottom: var(--space-10);
   }
   .brand {
     flex: none;
@@ -1808,7 +1808,7 @@ and the frames made for the spark step back. */
     padding-left: 0;
   }
   .sidebar-modules {
-    margin-top: 17px;
+    margin-top: var(--space-9);
   }
   .sidebar .modules-toggle {
     display: flex;
@@ -1827,10 +1827,10 @@ and the frames made for the spark step back. */
     left: -10px;
   }
   .workspace-head {
-    padding-right: 18px;
-    padding-left: 18px;
+    padding-right: var(--space-9);
+    padding-left: var(--space-9);
   }
-  .overview { padding: 18px; }
+  .overview { padding: var(--space-9); }
 }
 
 @media (max-width: 759px) {
@@ -1852,8 +1852,8 @@ and the frames made for the spark step back. */
     inset: 0 auto 0 0;
     z-index: 51;
     width: min(280px, calc(100vw - 48px));
-    padding-right: 13px;
-    padding-left: 13px;
+    padding-right: var(--space-7);
+    padding-left: var(--space-7);
     background: var(--surface);
     transform: translateX(-100%);
     transition: transform .18s ease;
@@ -1879,8 +1879,8 @@ and the frames made for the spark step back. */
   }
   .desk .sidebar-search, .desk .nav-item, .desk .connection {
     justify-content: flex-start;
-    padding-right: 11px;
-    padding-left: 11px;
+    padding-right: var(--space-6);
+    padding-left: var(--space-6);
   }
   .desk .nav-item.active::before {
     left: -13px;
@@ -1888,25 +1888,25 @@ and the frames made for the spark step back. */
   .desk .brand-row {
     flex-direction: row;
     justify-content: flex-start;
-    padding-bottom: 21px;
+    padding-bottom: var(--space-10);
   }
   .workspace-head {
-    gap: 9px;
+    gap: var(--space-5);
     min-height: 65px;
-    padding: 10px 13px;
+    padding: var(--space-5) var(--space-7);
   }
   .desk .workspace, .desk.chat-hidden .workspace { margin: 0; border: 0; border-radius: 0; }
   .mobile-menu {
     display: inline-flex;
   }
   .command-dialog {
-    margin: 14px auto auto;
+    margin: var(--space-7) auto auto;
   }
   .location-eyebrow {
-    font-size: 9px;
+    font-size: var(--text-tiny);
   }
   .location h1 {
-    font-size: 16px;
+    font-size: var(--text-body);
   }
   .head-actions {
     gap: 0;
@@ -1915,23 +1915,23 @@ and the frames made for the spark step back. */
     display: none;
   }
   .phone-bar {
-    gap: 7px;
-    padding: 6px 8px;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
   }
   .chat-toggle {
-    padding: 6px 8px;
-    margin-left: 2px;
+    padding: var(--space-3) var(--space-4);
+    margin-left: var(--space-1);
   }
   .chat-toggle > span:not(:first-child) {
     display: none;
   }
-  .overview { padding: 20px 18px 18px; }
-  .overview-intro { margin-bottom: 17px; }
-  .quick-actions { margin-bottom: 25px; }
+  .overview { padding: var(--space-10) var(--space-9) var(--space-9); }
+  .overview-intro { margin-bottom: var(--space-9); }
+  .quick-actions { margin-bottom: var(--space-11); }
   .overview-foot {
     flex-direction: column;
     align-items: flex-start;
-    gap: 7px;
+    gap: var(--space-4);
   }
   .chat-divider, .chat-panel, .desk .screen-divider, .desk .screen-panel, .screen-toggle {
     display: none;
@@ -1947,27 +1947,27 @@ and the frames made for the spark step back. */
   }
   .desk .chat-panel { margin: 0; border: 0; border-radius: 0; }
   .chat-panel-head strong {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
   .studio-bar, .preview-bar {
-    padding-right: 10px;
-    padding-left: 10px;
+    padding-right: var(--space-5);
+    padding-left: var(--space-5);
   }
   .studio-tabs {
     gap: 0;
   }
   .studio-tabs button {
-    padding-right: 8px;
-    padding-left: 8px;
-    font-size: 11px;
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+    font-size: var(--text-caption);
   }
   .studio-tabs button svg.i {
     display: none;
   }
   .journal-toolbar {
-    gap: 5px;
-    padding-right: 10px;
-    padding-left: 10px;
+    gap: var(--space-3);
+    padding-right: var(--space-5);
+    padding-left: var(--space-5);
   }
   .journal-toolbar select {
     max-width: 110px;

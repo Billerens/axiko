@@ -8,7 +8,7 @@
   .note {
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
+    gap: var(--space-2);
   }
 
   .note-text {
@@ -19,9 +19,9 @@
   .note-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: var(--space-2) var(--space-5);
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--text-small);
   }
 
   .note-meta .gone {
@@ -56,7 +56,7 @@
 
   .pair {
     display: flex;
-    gap: 10px;
+    gap: var(--space-5);
     align-items: center;
     flex-wrap: wrap;
   }

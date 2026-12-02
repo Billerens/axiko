@@ -8,18 +8,18 @@
   .setting {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-6);
     min-height: 56px;
   }
 
   .setting .grow {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-1);
   }
 
   .setting .hint {
-    font-size: 13px;
+    font-size: var(--text-small);
     color: var(--ink-3);
   }
 
@@ -67,7 +67,7 @@
     <h1 id="title">Настройки</h1>
   </header>
   <p class="muted" id="about"></p>
-  <div id="groups" class="section" style="gap: 22px"></div>
+  <div id="groups" class="section" style="gap: var(--space-11)"></div>
 </main>
 <script src="/ui/kit/kit.js"></script>
 <script src="/modules/games/engine/big.js"></script>
@@ -147,7 +147,7 @@
     order.sort((a, b) => (b.game ? 1 : 0) - (a.game ? 1 : 0));
     const box = document.getElementById('groups');
     box.replaceChildren(...order.map(g => h('section', { class: 'section' }, h('h2', {}, g.name),
-      h('div', { class: 'card flat', style: 'padding: 4px 16px' }, groups[g.name].map(key => control(key, data.schema[key]))))));
+      h('div', { class: 'card flat', style: 'padding: var(--space-2) var(--space-8)' }, groups[g.name].map(key => control(key, data.schema[key]))))));
     if (data.game) {
       box.appendChild(h('button', { class: 'btn wide', onclick: () => axiko.open('modules/games/ui/settings.html') }, 'Настройки Игротеки'));
     }
