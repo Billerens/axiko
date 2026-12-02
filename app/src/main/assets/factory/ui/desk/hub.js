@@ -35,7 +35,9 @@
   // Screens the hub offers by itself: the phone as it is seen from a computer.
   const HUB_SCREENS = [
     { title: 'Телефон', icon: 'phone', open: 'ui/phone/index.html' },
-    { title: 'Экран', icon: 'cast', open: 'ui/screen/index.html' }
+    { title: 'Экран', icon: 'cast', open: 'ui/screen/index.html' },
+    { title: 'Терминал', icon: 'terminal', open: 'ui/terminal/index.html' },
+    { title: 'Рабочий стол', icon: 'desktop', open: 'ui/desktop/index.html' }
   ];
 
   function fanout(event) {
@@ -506,7 +508,7 @@
   function setIdentity(status) {
     state.factory = !!status.factory;
     $('brand-name').textContent = status.name || 'Axiko';
-    document.title = (status.name || 'Axiko') + ' — ваше пространство';
+    document.title = ui.t('{} — ваше пространство', status.name || 'Axiko');
     $('factory-label').hidden = !state.factory;
     $('factory-switch').textContent = state.factory ? 'Вернуться к своей версии' : 'Заводской интерфейс';
   }
@@ -820,7 +822,8 @@
   // ---- the phone's notifications shown by the computer --------------------------------------------
   // Turned on per browser in the phone's panel; the key is shared with it (see ui/phone/phone.js).
   const NOTICES_HERE = 'axiko.notices.here';
-  const noticeApps = { at: 0, muted: [], icons: new Map() };
+  const noticeApps = { icons: new Map() };
+  const panel = { at: 0, prefs: {} };
 
   function unwrap(value) {
     for (let i = 0; i < 3 && typeof value === 'string'; i++) {
@@ -830,16 +833,26 @@
     return value;
   }
 
+  function native(method, ...args) {
+    return T.rpc({ op: 'native', method, args: JSON.stringify(args) }).then(unwrap);
+  }
+
+  // What the owner arranged in the phone's panel (ui/phone/phone.js), kept on the phone.
+  async function panelPrefs(maxAge) {
+    if (Date.now() - panel.at > maxAge) {
+      panel.at = Date.now();
+      try {
+        const prefs = await native('pref.get', 'phone.panel');
+        panel.prefs = prefs && typeof prefs === 'object' ? prefs : {};
+      } catch (error) { /* the last ones stay */ }
+    }
+    return panel.prefs;
+  }
+
   // The apps the owner hid in the panel's feed are not shown here either.
   async function mutedApps() {
-    if (Date.now() - noticeApps.at > 60000) {
-      noticeApps.at = Date.now();
-      try {
-        const prefs = unwrap(await T.rpc({ op: 'native', method: 'pref.get', args: JSON.stringify(['phone.panel']) }));
-        noticeApps.muted = prefs && Array.isArray(prefs.muted) ? prefs.muted : [];
-      } catch (error) { /* the last list stays */ }
-    }
-    return noticeApps.muted;
+    const prefs = await panelPrefs(60000);
+    return Array.isArray(prefs.muted) ? prefs.muted.map(entry => entry && typeof entry === 'object' ? entry.id : entry) : [];
   }
 
   function appIcon(packageName) {
@@ -872,11 +885,132 @@
     } catch (error) { /* a browser that shows notifications only from a service worker */ }
   }
 
+  // ---- the phone at a glance: a status bar in the header -------------------------------------------
+  // The same state the phone's panel shows, asked every few seconds while the hub is in sight; a
+  // click opens the panel. Which marks are shown is chosen in the panel's settings (`bar`: hidden ids).
+  const bar = { status: null, count: null, beating: false, countTimer: null };
+  const BAR_SECONDS = 15;
+
+  function barShows(id) {
+    return !(Array.isArray(panel.prefs.bar) && panel.prefs.bar.includes(id));
+  }
+  function barMark(icon, text, kind) {
+    return h('span', { class: 'bar-mark' + (kind ? ' ' + kind : '') }, ui.icon(icon), text ? h('span', { 'data-raw': '' }, text) : null);
+  }
+  function renderBar() {
+    const node = $('phone-bar');
+    const status = bar.status;
+    const online = state.status && state.status.state === 'online';
+    if (!status || !status.battery || !online) { node.hidden = true; return; }
+    const marks = [];
+    const said = [];
+    const battery = status.battery;
+    if (barShows('battery') && battery.level !== undefined) {
+      const charging = battery.state === 'charging' || battery.state === 'full';
+      marks.push(barMark(charging ? 'bolt' : 'battery', ui.t('{}%', battery.level), battery.level <= 15 && !charging ? 'low' : charging ? 'ok' : ''));
+      said.push(ui.t(charging ? 'Заряд {}%, заряжается' : 'Заряд {}%', battery.level));
+    }
+    const network = status.network || {};
+    if (barShows('network')) {
+      if (network.kind === 'wifi') {
+        marks.push(barMark('wifi', '', network.online ? '' : 'low'));
+        said.push(network.wifi && network.wifi.name ? ui.t('Wi-Fi {}', network.wifi.name) : ui.t('Wi-Fi'));
+      } else if (network.kind === 'cellular') {
+        const type = network.cell && network.cell.type;
+        marks.push(barMark('globe', type || '', network.online ? '' : 'low'));
+        said.push(ui.t('Мобильная сеть'));
+      } else if (network.kind === 'ethernet') {
+        marks.push(barMark('globe', '', network.online ? '' : 'low'));
+        said.push(ui.t('Кабель'));
+      } else {
+        marks.push(barMark('globe', ui.t('Нет сети'), 'low'));
+        said.push(ui.t('Нет сети'));
+      }
+      if (network.online === false && network.kind !== 'none') said.push(ui.t('Без интернета'));
+    }
+    const sound = status.sound || {};
+    if (barShows('sound')) {
+      const filter = sound.dnd && sound.dnd.filter;
+      if (filter && filter !== 'all') {
+        marks.push(barMark('moon'));
+        said.push(ui.t('Не беспокоить'));
+      }
+      if (sound.ringer === 'silent' || sound.ringer === 'vibrate') {
+        marks.push(barMark('mute'));
+        said.push(ui.t(sound.ringer === 'silent' ? 'Звук выключен' : 'Вибрация'));
+      }
+    }
+    if (barShows('notices') && status.notices && bar.count) {
+      marks.push(barMark('bell', String(bar.count)));
+      said.push(ui.t('Уведомлений: {}', bar.count));
+    }
+    if (barShows('screen') && status.screen) {
+      if (status.screen.locked) {
+        marks.push(barMark('lock'));
+        said.push(ui.t('Телефон заблокирован'));
+      } else if (status.screen.on === false) {
+        marks.push(barMark('power'));
+        said.push(ui.t('Экран выключен'));
+      }
+    }
+    node.hidden = !marks.length;
+    node.replaceChildren(...marks);
+    const label = said.join(' · ');
+    node.title = label;
+    node.setAttribute('aria-label', ui.t('Телефон: {}', label));
+  }
+  async function countNotices() {
+    clearTimeout(bar.countTimer);
+    if (!bar.status || !bar.status.notices || !barShows('notices')) { bar.count = null; renderBar(); return; }
+    try {
+      const prefs = panel.prefs;
+      const muted = await mutedApps();
+      const active = await native('notices.active');
+      bar.count = (Array.isArray(active) ? active : [])
+        .filter(item => !muted.includes(item.package) && (prefs.ongoing || !item.ongoing)).length;
+    } catch (error) { /* the last count stays */ }
+    renderBar();
+  }
+  function scheduleCount() {
+    clearTimeout(bar.countTimer);
+    bar.countTimer = setTimeout(countNotices, 800);
+  }
+  function applyPhone(next) {
+    if (!next || !next.battery) return;
+    const noticesBefore = bar.status ? bar.status.notices : null;
+    bar.status = next;
+    renderBar();
+    if (noticesBefore !== next.notices) scheduleCount();
+  }
+  async function beatPhone() {
+    if (document.hidden || bar.beating || !state.status || state.status.state !== 'online') return;
+    bar.beating = true;
+    try {
+      await panelPrefs(BAR_SECONDS * 1000);
+      if (['battery', 'network', 'sound', 'notices', 'screen'].some(barShows)) {
+        applyPhone(await native('phone.watch', { seconds: BAR_SECONDS * 2, sensors: [] }));
+      } else {
+        bar.status = null;
+        renderBar();
+      }
+    } catch (error) { /* the bar keeps what it showed */ }
+    bar.beating = false;
+  }
+  $('phone-bar').addEventListener('click', () => openScreen('ui/phone/index.html'));
+  // The panel, open in the frame, says when its settings of the bar changed.
+  window.addEventListener('axiko.phone-bar', () => { panel.at = 0; beatPhone().then(countNotices); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) beatPhone(); });
+  setInterval(beatPhone, BAR_SECONDS * 1000);
   T.onStatus(onStatus);
+  T.onStatus(status => {
+    if (status.state === 'online') beatPhone(); else renderBar();
+  });
   T.subscribe(event => {
     if (!event || !event.event) return;
     fanout(event);
     if (event.event === 'notice') showNotice(event.data);
+    if (event.event === 'phone') applyPhone(unwrap(event.data));
+    if (event.event === 'notices') scheduleCount();
     if (['nav', 'modules', 'workspace.changed', 'desk.reconnected'].includes(event.event)) scheduleRefresh();
     if (event.event === 'tasks') refreshDataSource('tasks');
     if (event.event === 'agent' && event.data?.type === 'changes') scheduleRefresh();

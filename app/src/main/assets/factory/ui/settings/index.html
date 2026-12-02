@@ -1343,6 +1343,7 @@
         h('div', {}, h('span', { class: 'grow' }, 'Установлено',
           h('div', { class: 'value' }, 'Ubuntu 24.04, ' + state.arch + (state.running.length ? '. Работают: ' + state.running.join(', ') : ''))),
           h('span', { class: 'badge', style: 'background: var(--accent-soft); color: var(--accent)' }, 'готово')),
+        h('button', { onclick: () => axiko.open('ui/terminal/index.html') }, h('span', { class: 'grow' }, 'Открыть терминал'), ui.icon('right')),
         h('button', { onclick: async () => {
           if (!(await ui.confirm('Удалить Linux-окружение со всем, что в нём установлено? Данные модулей останутся.', 'Удалить', true))) return;
           ui.toast('Удаляю…');

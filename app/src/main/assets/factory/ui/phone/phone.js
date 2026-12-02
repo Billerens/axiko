@@ -35,9 +35,17 @@
   const SHOWN_SENSORS = ['light', 'pressure', 'proximity', 'temperature', 'humidity', 'hinge', 'compass', 'steps'];
   const RING_TIMES = [[30, '30 секунд'], [60, '1 минута'], [180, '3 минуты'], [600, '10 минут']];
   const PREF = 'phone.panel';
+  // The marks of the status bar in the hub's header (ui/desk/hub.js); `prefs.bar` lists the hidden ones.
+  const BAR_MARKS = [
+    ['battery', 'Заряд'],
+    ['network', 'Сеть'],
+    ['sound', 'Без звука и «Не беспокоить»'],
+    ['notices', 'Число уведомлений'],
+    ['screen', 'Блокировка и выключенный экран']
+  ];
 
   // What the owner arranged, kept on the phone so every browser shows the same panel.
-  const prefs = { order: [], hidden: [], sensors: null, ring: 60, ongoing: false, muted: [] };
+  const prefs = { order: [], hidden: [], sensors: null, ring: 60, ongoing: false, muted: [], bar: [] };
   const bodies = {};
   const sliders = {};
   const values = {};
@@ -63,10 +71,10 @@
       const raw = await axiko.native('pref.get', PREF);
       if (raw) Object.assign(prefs, JSON.parse(raw));
     } catch (error) { report(error, true); }
-    ['order', 'hidden', 'muted'].forEach(key => { if (!Array.isArray(prefs[key])) prefs[key] = []; });
+    ['order', 'hidden', 'muted', 'bar'].forEach(key => { if (!Array.isArray(prefs[key])) prefs[key] = []; });
   }
   function savePrefs() {
-    axiko.native('pref.set', PREF, JSON.stringify(prefs)).catch(report);
+    return axiko.native('pref.set', PREF, JSON.stringify(prefs)).catch(report);
   }
 
   // ---- how numbers are said ---------------------------------------------------------------
@@ -406,6 +414,24 @@
     event.currentTarget.focus();
     saveOrder();
   }
+  // Masonry: a card spans the 2px rows its height takes plus the gap under it (see phone.css).
+  const ROW = 2;
+  function fitCard(node) {
+    const gap = parseFloat(getComputedStyle($('cards')).columnGap) || 0;
+    const rows = Math.ceil((node.getBoundingClientRect().height + gap) / ROW);
+    const span = 'span ' + Math.max(rows, 1);
+    if (node.style.gridRowEnd !== span) node.style.gridRowEnd = span;
+  }
+  // Spans are set in the next frame: setting them inside the observer's own call makes the browser
+  // report a loop of undelivered notifications.
+  const unfitted = new Set();
+  const cardSizes = new ResizeObserver(entries => {
+    if (!unfitted.size) requestAnimationFrame(() => {
+      unfitted.forEach(node => { if (node.isConnected) fitCard(node); });
+      unfitted.clear();
+    });
+    entries.forEach(entry => unfitted.add(entry.target));
+  });
   function card(id) {
     const spec = CARDS.find(item => item.id === id);
     const body = bodies[id] || (bodies[id] = h('div', { class: 'pcard-body' }));
@@ -422,10 +448,12 @@
       body);
     grip.addEventListener('pointerdown', event => startDrag(event, node));
     grip.addEventListener('keydown', event => moveByKey(event, node));
+    cardSizes.observe(node);
     return node;
   }
   function buildCards() {
     CARDS.forEach(spec => { if (!bodies[spec.id]) bodies[spec.id] = h('div', { class: 'pcard-body' }); });
+    [...$('cards').children].forEach(node => cardSizes.unobserve(node));
     $('cards').replaceChildren(...order().filter(id => !prefs.hidden.includes(id)).map(card));
     const spare = CARDS.filter(spec => prefs.hidden.includes(spec.id));
     $('spare').hidden = !arranging || !spare.length;
@@ -615,6 +643,12 @@
       mutedTitle.hidden = !prefs.muted.length;
     };
     const mutedTitle = h('h3', {}, 'Скрытые приложения');
+    const marks = BAR_MARKS.map(([id, title]) => switchRow(title, !prefs.bar.includes(id), on => {
+      prefs.bar = prefs.bar.filter(item => item !== id);
+      if (!on) prefs.bar.push(id);
+      // The hub around this page shows the bar: it reads the settings anew.
+      savePrefs().then(() => { try { window.parent.dispatchEvent(new Event('axiko.phone-bar')); } catch (error) { /* not in the hub */ } });
+    }));
     ui.sheet(h('div', { class: 'phone-options' },
       h('h2', {}, 'Настройки панели'),
       h('div', { class: 'section' }, h('h3', {}, 'Уведомления'),
@@ -624,6 +658,7 @@
           renderFeed();
         }), hereRow()),
         mutedTitle, muted),
+      h('div', { class: 'section' }, h('h3', {}, 'Строка состояния в хабе'), h('div', { class: 'list' }, marks)),
       h('div', { class: 'section' }, h('h3', {}, 'Поиск телефона'),
         h('label', { class: 'field' }, h('span', {}, 'Звонить при поиске'), ring)),
       sensors.length ? h('div', { class: 'section' }, h('h3', {}, 'Датчики'), h('div', { class: 'list' }, sensors)) : null));

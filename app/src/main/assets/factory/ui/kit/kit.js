@@ -661,7 +661,9 @@
     shade: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M5 9h14M10 14l2 2 2-2"/>',
     power: '<path d="M12 3v9M7 6.3a8 8 0 1 0 10 0"/>',
     expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
-    touch: '<path d="M9 13V5.5a1.5 1.5 0 0 1 3 0V11l5.2 1.3a2 2 0 0 1 1.5 2.3l-.7 3.9A3 3 0 0 1 15 21h-3a3 3 0 0 1-2.4-1.2l-3.4-4.5a1.4 1.4 0 0 1 2.1-1.8z"/>'
+    touch: '<path d="M9 13V5.5a1.5 1.5 0 0 1 3 0V11l5.2 1.3a2 2 0 0 1 1.5 2.3l-.7 3.9A3 3 0 0 1 15 21h-3a3 3 0 0 1-2.4-1.2l-3.4-4.5a1.4 1.4 0 0 1 2.1-1.8z"/>',
+    terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+    desktop: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M2 13h20M8 21h8M12 17v4"/>'
   };
 
   function icon(name) {

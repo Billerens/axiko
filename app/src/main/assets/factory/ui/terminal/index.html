@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Терминал</title>
+<link rel="stylesheet" href="/ui/kit/kit.css">
+<link rel="stylesheet" href="/ui/terminal/vendor/xterm.css">
+<link rel="stylesheet" href="/ui/terminal/terminal.css">
+<body>
+<main class="term-page">
+  <header class="topbar">
+    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1>Терминал</h1>
+    <div class="term-tabs" id="tabs" role="tablist" aria-label="Открытые терминалы"></div>
+    <button class="icon-btn" id="add" aria-label="Новый терминал" title="Новый терминал" data-icon="plus" hidden></button>
+    <button class="icon-btn" id="options" aria-label="Настройки терминала" title="Настройки терминала" data-icon="settings"></button>
+  </header>
+  <section class="term-stage" id="stage" aria-label="Терминал Linux">
+    <div class="term-view" id="view"></div>
+    <div class="term-state" id="state" role="status" hidden></div>
+  </section>
+</main>
+<script src="/ui/kit/kit.js"></script>
+<script type="module" src="/ui/terminal/terminal.js"></script>
+</body>
+</html>

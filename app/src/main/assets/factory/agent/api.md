@@ -116,6 +116,7 @@ axiko.connections.list()   // API и серверы MCP: [{ type, id, name, abou
 axiko.connections.add({ type: 'api'|'mcp', name, about, url, auth: { kind, name }, spec, docs })   // по просьбе владельца; остальные не меняются
 axiko.connections.askKey(id)   // системное окно: владелец вводит ключ подключения; true — сохранён
 axiko.linux('python3 script.py') → { code, out }; axiko.linux.spawn(name, cmd) / .stop(name) / .alive(name) / .log(name)   // Ubuntu; данные модулей там в /axiko
+// Терминалы и рабочий стол Linux для страниц (ui/terminal, ui/desktop): native('linux.term.open', cols, rows) → {id, number}; linux.term.write(id, text); linux.term.read(id, from, waitMs) → {from, to, data (base64), exit?}; linux.term.resize / .close / .list; native('linux.desktop.status' | '.install' | '.start', w, h | '.stop')
 require('lib/memory').save(text, tags) / .search(query, limit) / .recent(limit)        // долгая память
 axiko.screen.read() → { app, package, outline }; axiko.screen.click(n) / .type(text, n) / .scroll(n) / .tap(x, y) / .back() / .openApp(name) / .shot()
 axiko.notifications.active() / .recent(limit) → [{ time, app, title, text, key, canReply, messages, … }]; .dismiss(key); .reply(key, text)

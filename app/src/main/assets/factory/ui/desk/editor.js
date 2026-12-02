@@ -2,6 +2,12 @@
 (function () {
   'use strict';
   var PREFIX = 'axiko.desk.buffer:';
+  /** A text put together here, in the interface's language (the kit translates what lands on the page by itself). */
+  function said(text) {
+    const ui = window.ui;
+    return ui ? ui.t.apply(null, arguments) : text.replace(/\{\}/g, () => '');
+  }
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (key) {
@@ -178,13 +184,13 @@
     }
     async function reloadActive() {
       var doc = selected(); if (!doc) return;
-      if (store.dirty(doc) && !window.confirm('Загрузить версию с телефона и отбросить несохранённые правки в ' + doc.path + '?')) return;
+      if (store.dirty(doc) && !window.confirm(said('Загрузить версию с телефона и отбросить несохранённые правки в {}?', doc.path))) return;
       try { doc.recovered = false; await store.reload(doc); persistAll(); }
       catch (error) { toast(error.message); }
     }
     function closeDoc(doc) {
       if (doc.saving) { toast('Дождитесь завершения сохранения'); return; }
-      if (store.dirty(doc) && !window.confirm('Закрыть ' + doc.path + ' без сохранения?')) return;
+      if (store.dirty(doc) && !window.confirm(said('Закрыть {} без сохранения?', doc.path))) return;
       // A pending/failed read has not offered the stored recovery text to the user yet.
       // Closing that tab must not silently discard an earlier editing session.
       var unreadRecovery = doc.loading || !!(doc.error && doc.revision === null && !doc.isNew);
@@ -310,7 +316,7 @@
     renderDocument(); refresh();
     return {
       openFile: openFile, refresh: refresh, hasUnsaved: hasUnsaved,
-      canLeave: function () { persistAll(); return !hasUnsaved() || window.confirm('Есть несохранённые правки. Они останутся в этом браузере. Продолжить?'); },
+      canLeave: function () { persistAll(); return !hasUnsaved() || window.confirm(said('Есть несохранённые правки. Они останутся в этом браузере. Продолжить?')); },
       dispose: function () {
         persistAll(); alive = false; clearTimeout(recoveryTimer); treeTicket++;
         document.removeEventListener('keydown', keydown); window.removeEventListener('beforeunload', beforeUnload);

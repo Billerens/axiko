@@ -27,10 +27,14 @@
   min-width: 0;
 }
 
+/* Masonry: rows of 2px, and every card spans as many as its height takes (phone.js sets it), so a
+   card goes up under the shortest one above instead of waiting for the tallest of its row. */
 .phone-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+  grid-auto-rows: 2px;
+  column-gap: 12px;
+  row-gap: 0;
   align-items: start;
 }
 

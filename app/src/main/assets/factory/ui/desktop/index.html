@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Рабочий стол</title>
+<link rel="stylesheet" href="/ui/kit/kit.css">
+<link rel="stylesheet" href="/ui/desktop/desktop.css">
+<body>
+<main class="desk-page">
+  <header class="topbar">
+    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1>Рабочий стол</h1>
+    <span class="desk-state-label" id="label"></span>
+    <button class="btn small" id="paste" hidden><span data-icon="clip"></span><span>Вставить буфер компьютера</span></button>
+    <button class="icon-btn" id="full" aria-label="На весь экран" title="На весь экран" data-icon="expand" hidden></button>
+    <button class="icon-btn" id="power" aria-label="Выключить рабочий стол" title="Выключить рабочий стол" data-icon="power" hidden></button>
+    <button class="icon-btn" id="options" aria-label="Настройки рабочего стола" title="Настройки рабочего стола" data-icon="settings"></button>
+  </header>
+  <section class="desk-stage" id="stage" aria-label="Рабочий стол Linux">
+    <div class="desk-screen" id="screen"></div>
+    <div class="desk-state" id="state" role="status" hidden></div>
+  </section>
+</main>
+<script src="/ui/kit/kit.js"></script>
+<script type="module" src="/ui/desktop/desktop.js"></script>
+</body>
+</html>

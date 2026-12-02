@@ -25,4 +25,6 @@ The APK bundles the components below. Each directory contains the upstream terms
 | Java llama.cpp 6.0.0 | [Source and Android build](https://github.com/bernardladenthin/java-llama.cpp), [license](Java-llama-cpp.txt) |
 | ONNX Runtime Android 1.23.2 | [Maven Android package](https://central.sonatype.com/artifact/com.microsoft.onnxruntime/onnxruntime-android/1.23.2), [Microsoft source](https://github.com/microsoft/onnxruntime), [license](onnxruntime-1.23.2/LICENSE), [third-party notices](onnxruntime-1.23.2/ThirdPartyNotices.txt). The Axiko build gives its native library a separate SONAME so it can coexist with the version used by sherpa-onnx. |
 | OPUS-MT | [On-device model sources and attribution](specialized-opus.md) |
+| xterm.js 6.0.0 and its fit addon 0.11.0 | [Tagged source](https://github.com/xtermjs/xterm.js/tree/6.0.0). The browser files and their MIT license are in the workspace's `ui/terminal/vendor/`. |
+| noVNC 1.7.0 with pako | [Tagged source](https://github.com/novnc/noVNC/tree/v1.7.0). The unminified source files, its MPL-2.0 license and the authors list are in the workspace's `ui/desktop/novnc/`; pako's MIT license is in `ui/desktop/novnc/vendor/pako/`. |
 | E5, MiniLM, and BGE | [On-device semantic model sources and attribution](specialized-embeddings.md) |

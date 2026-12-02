@@ -1,0 +1,76 @@
+/* The Linux desktop in a browser: the picture fills the page under a slim bar. */
+
+.desk-page {
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: 20px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.desk-state-label {
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.desk-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.desk-stage:focus-within {
+  border-color: var(--accent);
+}
+
+.desk-stage:fullscreen {
+  border: 0;
+  border-radius: 0;
+}
+
+.desk-screen {
+  position: absolute;
+  inset: 0;
+}
+
+.desk-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.desk-state[hidden] {
+  display: none;
+}
+
+.desk-state pre {
+  width: min(720px, 100%);
+  max-height: 40vh;
+  margin: 0;
+  overflow: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.desk-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}

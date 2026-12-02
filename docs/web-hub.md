@@ -124,8 +124,12 @@ The page asks `phone.watch` every 8 seconds while it is in sight and takes `phon
 sensors go (see `phone` in [native contracts](native-contracts.md)). The order of the cards, the
 hidden ones, the chosen sensors, the ringing time, whether ongoing notifications are shown and the
 apps left out of the feed are one setting on the phone (`phone.panel`), the same for every browser.
-The computer's own clipboard needs a secure page, which the hub is not yet: a text from the phone
-lands in the field, and is copied where the browser allows it.
+
+The hub's header carries a status bar of the same state: the charge, the network, silence and
+"do not disturb", the number of notifications in the shade (counted as the feed counts them) and a
+locked or dark screen. A click opens the panel. The hub asks `phone.watch` every 15 seconds while
+it is in sight and between the asks takes the `phone` and `notices` events. Which marks are shown
+is chosen in the panel's settings and kept in `phone.panel` as `bar`, the list of hidden ones.
 
 ## The phone's screen
 
@@ -142,6 +146,30 @@ The page stops reading the stream when it is out of sight. While a browser sees 
 notification on the phone says so; its "stop" shuts the screen until a browser asks again.
 Android asks about the capture every time it starts, shows protected windows (banking apps,
 passwords) as black, and may end the capture when the phone is locked.
+
+## Linux: terminal and desktop
+
+`ui/terminal/` gives the phone's Linux environment terminals in tabs (xterm.js). A terminal is a
+`bash -l` on a pseudo-terminal made inside Linux by `script`; Android's `stty` sets its size from
+outside, so full-screen programs follow the window. Terminals live on the phone: they keep running
+when the page closes, every browser sees the same ones, and a page that comes back reads what was
+printed meanwhile (the last 512 KB). The page reads by waiting (`linux.term.read` answers as soon
+as there is output), so it works over the hub's ordinary transport and inside the phone's app too,
+where Settings → Linux environment opens it. Ctrl+Shift+C and Ctrl+Shift+V copy and paste; the font
+size and the cursor are this browser's settings.
+
+`ui/desktop/` shows a desktop of that Linux: XFCE on TigerVNC's virtual screen, drawn by noVNC. The
+first visit offers to install it with apt (about 1 GB on the phone). The VNC server listens only on
+a Unix socket in the app's storage, and the X server asks for a cookie, so other apps on the phone
+cannot reach either; the hub carries the browser's WebSocket `/__axiko/desktop` to that socket,
+and only for a page of the hub itself (the `Origin` must match the `Host`). The desktop follows
+the window's size or is scaled down, by the page's settings; the computer's clipboard goes in by
+a button, and what is copied on the desktop comes into the computer's clipboard on a secure page.
+The desktop keeps running when the page closes; the power button turns it off.
+
+On x86_64 devices Android refuses some calls that glibc still makes there (`dup2`, `pipe`,
+`stat`…); the x86_64 PRoot that Axiko ships substitutes them (see
+`app/src/main/assets/licenses/proot/`).
 
 ## Transport and embedded pages
 

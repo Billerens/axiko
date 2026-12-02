@@ -391,6 +391,51 @@ button svg.i, [data-icon] svg.i {
   gap: 4px;
 }
 
+.phone-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.phone-bar[hidden] {
+  display: none;
+}
+
+.phone-bar:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.bar-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.phone-bar .bar-mark svg.i {
+  width: 16px;
+  height: 16px;
+}
+
+.bar-mark.low {
+  color: var(--danger);
+}
+
+.bar-mark.ok {
+  color: var(--desk-mint);
+}
+
 .chat-toggle {
   display: flex;
   align-items: center;
@@ -1090,7 +1135,7 @@ and the frames made for the spark step back. */
   padding-left: 10px;
 }
 
-.desk.compact .brand-copy, .desk.compact .nav-label, .desk.compact .nav-count, .desk.compact .sidebar-search kbd, .desk.compact .connection-copy, .desk.compact .connection-action, .desk.compact .factory-switch, .desk.compact .nav-caption {
+.desk.compact .brand-copy, .desk.compact .nav-label, .desk.compact .nav-count, .desk.compact .sidebar-search kbd, .desk.compact .connection-copy, .desk.compact .connection-action, .desk.compact .factory-switch, .desk.compact .nav-caption, .desk.compact .sidebar-note {
   display: none;
 }
 
@@ -1354,6 +1399,10 @@ and the frames made for the spark step back. */
   }
   .head-actions #stage-toggle {
     display: none;
+  }
+  .phone-bar {
+    gap: 7px;
+    padding: 6px 8px;
   }
   .chat-toggle {
     padding: 6px 8px;

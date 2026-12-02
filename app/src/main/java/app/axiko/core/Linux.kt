@@ -102,7 +102,8 @@ object Linux {
     }
 
     fun remove() {
-        running.values.forEach { it.destroy() }
+        Terminal.closeAll()
+        running.values.forEach(::end)
         running.clear()
         marker.delete()
         // Read-only directories of the image would stop a plain delete.
@@ -240,9 +241,33 @@ object Linux {
 
     // ---- running ------------------------------------------------------------------------------
 
-    private fun process(command: String): ProcessBuilder {
+    /** A command in the Linux environment, not started yet: bash as root there, output and errors together. */
+    @Volatile
+    private var groupsNamed = false
+
+    /**
+     * Every group Android gave the app gets a name in the image's /etc/group: the ids differ from
+     * device to device (the app's cache and shared groups among them), and a login shell
+     * complains about each nameless one.
+     */
+    private fun nameGroups() {
+        if (groupsNamed) return
+        groupsNamed = true
+        runCatching {
+            val ids = File("/proc/self/status").readLines().firstOrNull { it.startsWith("Groups:") }
+                ?.substringAfter(':')?.trim()?.split(' ', '\t')?.mapNotNull { it.toIntOrNull() }.orEmpty() +
+                android.system.Os.getgid()
+            val group = File(rootfs, "etc/group")
+            val known = group.readLines().mapNotNull { it.split(':').getOrNull(2)?.toIntOrNull() }.toSet()
+            val missing = ids.distinct().filter { it !in known }
+            if (missing.isNotEmpty()) group.appendText(missing.joinToString("") { "aid_$it:x:$it:root\n" })
+        }
+    }
+
+    internal fun process(command: String): ProcessBuilder {
         if (!installed) error("Linux-окружение не установлено. Откройте «Настройки» Axiko, раздел «Linux-окружение».")
         if (!supported) error("Linux-окружение не работает на этом устройстве: у него страницы памяти по 16 КБ, а встроенный PRoot собран под 4 КБ.")
+        nameGroups()
         val libs = App.instance.applicationInfo.nativeLibraryDir
         val tmp = File(base, "tmp").apply { mkdirs() }
         val shm = File(base, "shm").apply { mkdirs() }
@@ -289,7 +314,7 @@ object Linux {
         }.apply { isDaemon = true; start() }
         reader.join(timeoutMs)
         if (reader.isAlive) {
-            started.destroy()
+            end(started)
             reader.join(500)
             return Shell.Result(-1, output.toString() + "\n… команда остановлена: не уложилась в ${timeoutMs / 1000} с")
         }
@@ -304,7 +329,34 @@ object Linux {
     }
 
     fun stop(name: String) {
-        running.remove(name)?.destroy()
+        running.remove(name)?.let(::end)
+    }
+
+    /**
+     * Ends a PRoot and everything running under it. PRoot ignores SIGTERM (and on Android
+     * destroyForcibly() sends that same SIGTERM), and the programs it traces outlive it: daemons
+     * that left their parent included. So every process PRoot traces gets SIGKILL first — found by
+     * the TracerPid of /proc — and then PRoot itself.
+     */
+    internal fun end(process: Process) {
+        val pid = runCatching {
+            process.javaClass.getDeclaredField("pid").apply { isAccessible = true }.getInt(process)
+        }.getOrNull()
+        if (pid == null || pid <= 0 || !process.isAlive) {
+            process.destroy()
+            return
+        }
+        // Stopping PRoot first keeps it from starting more while its programs go.
+        android.os.Process.sendSignal(pid, 19 /* SIGSTOP */)
+        File("/proc").listFiles { file -> file.name.all(Char::isDigit) }.orEmpty().forEach { entry ->
+            val tracer = runCatching {
+                File(entry, "status").useLines { lines -> lines.firstOrNull { it.startsWith("TracerPid:") } }
+                    ?.substringAfter(':')?.trim()?.toIntOrNull()
+            }.getOrNull()
+            if (tracer == pid) android.os.Process.sendSignal(entry.name.toInt(), android.os.Process.SIGNAL_KILL)
+        }
+        android.os.Process.sendSignal(pid, android.os.Process.SIGNAL_KILL)
+        process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     fun alive(name: String): Boolean = running[name]?.isAlive == true

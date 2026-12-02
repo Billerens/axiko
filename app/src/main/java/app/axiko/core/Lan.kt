@@ -55,6 +55,7 @@ object Lan {
 
     /** Speech recorded in a browser, for the phone to recognize: 16-bit samples, 16 kHz, one channel. */
     private const val LISTEN_PATH = "/__axiko/listen"
+    private const val DESKTOP_PATH = "/__axiko/desktop"
     private const val LISTEN_RATE = 16_000
     private const val LISTEN_SECONDS = 60
     private const val LISTEN_BODY_LIMIT = LISTEN_RATE * 2 * LISTEN_SECONDS
@@ -580,7 +581,8 @@ object Lan {
         socket.use {
             socket.soTimeout = 30_000
             val out = socket.getOutputStream()
-            val request = read(BufferedInputStream(socket.getInputStream())) ?: return
+            val input = BufferedInputStream(socket.getInputStream())
+            val request = read(input) ?: return
             val address = socket.inetAddress?.hostAddress.orEmpty()
 
             // The root's certificate is for anyone to take: it says nothing that a visit by HTTPS does not show.
@@ -667,6 +669,22 @@ object Lan {
                 request.path == SCREEN_PATH && request.method == "GET" -> {
                     socket.soTimeout = 0
                     app.axiko.sense.Cast.stream(out)
+                }
+                // The Linux desktop: the browser's WebSocket goes on to the VNC server (see Desktop).
+                request.path == DESKTOP_PATH -> {
+                    val key = request.headers["sec-websocket-key"]
+                    val origin = request.headers["origin"]?.substringAfter("://")
+                    when {
+                        !request.headers["upgrade"].equals("websocket", ignoreCase = true) || key == null ->
+                            send(out, "426 Upgrade Required", "text/plain", ByteArray(0), "Upgrade: websocket\r\n")
+                        // A page of another site may open a WebSocket with the owner's cookie: only the hub's own is let through.
+                        origin == null || origin != request.headers["host"] -> send(out, "403 Forbidden", "text/plain", ByteArray(0))
+                        else -> {
+                            socket.soTimeout = 0
+                            val offered = request.headers["sec-websocket-protocol"].orEmpty().split(',').map { it.trim() }
+                            Desktop.bridge(WebSocket.open(input, out, key, offered.firstOrNull { it == "binary" }))
+                        }
+                    }
                 }
                 request.path == "/__axiko/events" -> {
                     out.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n".toByteArray())

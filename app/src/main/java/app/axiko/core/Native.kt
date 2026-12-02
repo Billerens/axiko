@@ -280,6 +280,37 @@ object Native {
         "linux.alive" -> Linux.alive(args.getString(0))
         "linux.log" -> Linux.log(args.getString(0), args.optInt(1, 40))
 
+        // Terminals of the Linux environment for pages (see Terminal): open, type, read by waiting.
+        "linux.term.list" -> Terminal.list()
+        "linux.term.open" -> Terminal.open(args.optInt(0, 80), args.optInt(1, 24))
+        "linux.term.write" -> {
+            Terminal.write(args.getString(0), args.getString(1))
+            true
+        }
+        "linux.term.read" -> Terminal.read(args.getString(0), args.optLong(1, 0), args.optLong(2, 20_000))
+        "linux.term.resize" -> {
+            Terminal.resize(args.getString(0), args.getInt(1), args.getInt(2))
+            true
+        }
+        "linux.term.close" -> {
+            Terminal.close(args.getString(0))
+            true
+        }
+
+        // The Linux desktop (see Desktop): XFCE on a virtual screen, shown in the hub.
+        "linux.desktop.status" -> Desktop.status()
+        "linux.desktop.install" -> {
+            // Minutes of apt: the answer comes now, the progress and the end as "linux.desktop" events.
+            Thread({ runCatching { Desktop.install() } }, "desktop-install").start()
+            true
+        }
+        "linux.desktop.start" -> Desktop.start(args.optInt(0, 1600), args.optInt(1, 900))
+        "linux.desktop.stop" -> {
+            Desktop.stop()
+            true
+        }
+        "linux.desktop.log" -> Desktop.log()
+
         // The app in a browser on the same network: {on, running, port, addresses}.
         "lan.status" -> Lan.status()
         "lan.set" -> {
