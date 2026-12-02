@@ -5,7 +5,9 @@
   const $ = id => document.getElementById(id);
   const h = ui.h;
   const desk = $('desk');
-  const frame = $('page');
+  // The frame written in the page; the shown tab's frame carries the id "page".
+  const firstFrame = $('page');
+  let frame = firstFrame;
   const chatFrame = $('chat');
   const narrow = window.matchMedia('(max-width: 759px)');
   const state = { mode: 'app', tab: 'code', path: '', modules: [], nav: [], pins: [], tasks: [], recent: [], factory: false, status: null };
@@ -30,6 +32,11 @@
   let frameLoadingTimer = null;
   let frameNavigation = null;
   let frameNavigationId = 0;
+  // Screens open in the workspace, each in a frame of its own that keeps its state while another is shown.
+  // Only so many keep a live page; the rest load again when they are shown.
+  const LIVE_TABS = 6;
+  const tabs = [];
+  let activeTab = null;
   let noticeKind = '';
   let routeApplied = false;
   const subscribers = new Set();
@@ -131,6 +138,18 @@
     syncFrameLoading();
     visibilityChanged();
   }
+  // A request typed for the owner: the chat opens with it and sends it (the studio asks about code this way).
+  let chatDraft = null;
+  function askChat(text, send) {
+    chatDraft = { text: String(text || ''), send: send !== false };
+    setChat(true);
+    deliverChatDraft();
+  }
+  function deliverChatDraft() {
+    if (!chatDraft || !chatReady || typeof chatFrame.contentWindow?.__axikoEmit !== 'function') return;
+    chatFrame.contentWindow.__axikoEmit('chat.draft', chatDraft);
+    chatDraft = null;
+  }
   // The phone's screen can sit in a panel of its own beside the workspace, like the chat.
   const SCREEN = 'ui/screen/index.html';
   function screenDocked() { return desk.classList.contains('screen-docked'); }
@@ -154,6 +173,7 @@
       if (!loaded) screenFrame.src = '/' + SCREEN + '?panel=1';
       // One picture of the phone at a time: the screen leaves the workspace for the panel.
       if (state.mode === 'app' && plainPath(state.path) === SCREEN) overview();
+      tabs.filter(tab => plainPath(tab.path) === SCREEN).forEach(closeTab);
     } else if (loaded) {
       // A page left in a hidden panel would go on reading the phone's picture.
       screenFrame.src = 'about:blank';
@@ -224,7 +244,12 @@
     }, 15000);
   }
   function frameReady(sourceWindow, path) {
-    if (sourceWindow !== frame.contentWindow) return false;
+    if (sourceWindow !== frame.contentWindow) {
+      const behind = tabs.find(tab => tab.el && tab.el.contentWindow === sourceWindow);
+      if (!behind) return false;
+      behind.nav = Object.assign(behind.nav || {}, { ready: true, previousDocument: null });
+      return true;
+    }
     const expected = documentPath(frame.dataset.route);
     if (!expected || documentPath(path) !== expected) return false;
     try {
@@ -262,6 +287,119 @@
     const path = frame.dataset.route || state.path;
     if (path) setFrame(path, true);
   }
+
+  // ---- tabs of the workspace -----------------------------------------------------------------------
+  function makeFrame() {
+    const element = document.createElement('iframe');
+    element.className = 'page-frame';
+    element.title = ui.t('Экран модуля');
+    element.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen; microphone');
+    element.setAttribute('allowfullscreen', '');
+    element.hidden = true;
+    watchFrame(element);
+    $('frame-stage').append(element);
+    return element;
+  }
+  /** Shows the screen in its tab: the tab it already has, or a new one next to the shown tab. */
+  function showTab(path, options) {
+    // The same page with another query (a section of the settings) is the same tab.
+    const page = value => String(value).split(/[?#]/)[0];
+    let tab = tabs.find(item => item.path === path) || tabs.find(item => page(item.path) === page(path));
+    if (!tab && options && options.replace && activeTab) tab = activeTab;
+    if (!tab) {
+      tab = { path, el: null, nav: null, used: 0 };
+      const at = activeTab ? tabs.indexOf(activeTab) + 1 : tabs.length;
+      tabs.splice(at, 0, tab);
+    }
+    tab.path = path;
+    activateTab(tab);
+  }
+  function activateTab(tab) {
+    if (activeTab && activeTab !== tab && activeTab.el) {
+      activeTab.nav = frameNavigation;
+      activeTab.el.hidden = true;
+    }
+    activeTab = tab;
+    tab.used = Date.now();
+    if (!tab.el) {
+      // The first tab takes the frame that is already in the page.
+      const spare = firstFrame.dataset.route || tabs.some(item => item.el === firstFrame) ? null : firstFrame;
+      tab.el = spare || makeFrame();
+      tab.nav = null;
+    }
+    const named = document.getElementById('page');
+    if (named && named !== tab.el) named.removeAttribute('id');
+    tab.el.id = 'page';
+    tab.el.hidden = false;
+    frame = tab.el;
+    frameNavigation = tab.nav;
+    if (frame.dataset.route !== tab.path) setFrame(tab.path);
+    else syncFrameLoading();
+    unloadIdleTabs();
+    saveTabs();
+    renderTabs();
+    visibilityChanged();
+  }
+  /** Pages behind the shown one beyond the limit are let go; their tabs stay and load again. */
+  function unloadIdleTabs() {
+    const live = tabs.filter(tab => tab.el && tab !== activeTab).sort((a, b) => b.used - a.used);
+    live.slice(Math.max(0, LIVE_TABS - 1)).forEach(dropFrame);
+  }
+  function dropFrame(tab) {
+    if (!tab.el) return;
+    if (tab.el === firstFrame) {
+      tab.el.hidden = true;
+      tab.el.removeAttribute('src');
+      delete tab.el.dataset.route;
+    } else tab.el.remove();
+    tab.el = null;
+    tab.nav = null;
+  }
+  function closeTab(tab) {
+    const at = tabs.indexOf(tab);
+    if (at < 0) return;
+    tabs.splice(at, 1);
+    dropFrame(tab);
+    if (tab === activeTab) {
+      activeTab = null;
+      const next = tabs[at] || tabs[at - 1];
+      if (next && state.mode === 'app' && state.path) openScreen(next.path, { replace: false });
+      else if (state.mode === 'app') overview();
+    }
+    saveTabs();
+    renderTabs();
+  }
+  function saveTabs() {
+    writeLocal('tabs', tabs.map(tab => tab.path));
+  }
+  function renderTabs() {
+    const strip = $('work-tabs');
+    const shown = state.mode === 'app' && tabs.length > 0 && !desk.classList.contains('stage');
+    strip.hidden = !shown;
+    desk.classList.toggle('has-tabs', shown);
+    if (!shown) return;
+    strip.replaceChildren(...tabs.map(tab => {
+      const on = tab === activeTab && !!state.path;
+      const title = titleOf(tab.path);
+      const open = h('button', { class: 'work-tab-open', role: 'tab', 'aria-selected': String(on), title },
+        mark({ open: tab.path, icon: iconOf(tab.path), title }), h('span', { class: 'work-tab-title' }, title));
+      open.addEventListener('click', () => openScreen(tab.path));
+      open.addEventListener('auxclick', event => { if (event.button === 1) { event.preventDefault(); closeTab(tab); } });
+      const close = h('button', { class: 'work-tab-close', title: ui.t('Закрыть вкладку'), 'aria-label': ui.t('Закрыть вкладку {}', title) });
+      close.append(ui.icon('close'));
+      close.addEventListener('click', () => closeTab(tab));
+      return h('div', { class: 'work-tab' + (on ? ' on' : '') }, open, close);
+    }));
+    strip.querySelector('.work-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function restoreTabs() {
+    const saved = readLocal('tabs', []);
+    if (!Array.isArray(saved)) return;
+    saved.forEach(path => {
+      try { path = validPath(path); } catch (error) { return; }
+      if (!tabs.some(tab => tab.path === path)) tabs.push({ path, el: null, nav: null, used: 0 });
+    });
+  }
   function openScreen(path, options) {
     options = options || {};
     try { path = validPath(path); } catch (error) { notice(error.message); return false; }
@@ -270,7 +408,7 @@
     state.mode = options.studio ? 'studio' : 'app';
     if (options.studio) state.tab = 'preview';
     stage(false);
-    setFrame(path);
+    showTab(path, options);
     if (!options.restore) remember(path);
     if (!options.noHistory) saveRoute(!!options.replace);
     renderView();
@@ -296,7 +434,7 @@
     state.tab = tab || 'code';
     if (state.tab === 'preview' && !state.path) {
       state.path = 'ui/home/index.html';
-      setFrame(state.path);
+      showTab(state.path);
     }
     stage(false);
     if (!options || !options.noHistory) saveRoute(false);
@@ -349,10 +487,15 @@
         await Promise.all([
           editorAsset('/ui/desk/editor.css', true),
           window.AxikoEditorModel ? Promise.resolve() : editorAsset('/ui/desk/editor-model.js', false),
-          window.AxikoCodeMirror ? Promise.resolve() : editorAsset('/ui/desk/vendor/codemirror.js', false)
+          window.AxikoCodeMirror ? Promise.resolve() : editorAsset('/ui/desk/vendor/codemirror.js', false),
+          window.AxikoStudio ? Promise.resolve() : editorAsset('/ui/desk/studio.js', false)
         ]);
         if (typeof window.AxikoCodeMirror?.create !== 'function') {
           forgetEditorScript('/ui/desk/vendor/codemirror.js', 'AxikoCodeMirror');
+          throw new Error('Редактор не загрузился. Повторите попытку.');
+        }
+        if (typeof window.AxikoStudio?.diff !== 'function') {
+          forgetEditorScript('/ui/desk/studio.js', 'AxikoStudio');
           throw new Error('Редактор не загрузился. Повторите попытку.');
         }
         if (typeof window.AxikoEditorModel?.create !== 'function') {
@@ -366,7 +509,7 @@
         throw new Error('Редактор не загрузился. Повторите попытку.');
       }
       try {
-        editor = window.AxikoEditor.mount($('studio-editor'), { rpc: payload => T.rpc(payload), open: openEditorPreview, toast });
+        editor = window.AxikoEditor.mount($('studio-editor'), { rpc: (payload, options) => T.rpc(payload, options), open: openEditorPreview, ask: askChat, toast });
         if (!editor) throw new Error('Редактор не открылся. Повторите попытку.');
       } catch (error) {
         forgetEditorScript('/ui/desk/editor.js', 'AxikoEditor');
@@ -433,6 +576,7 @@
     }
     const activeView = isStudio ? (isPreview ? 'screen-view' : state.tab === 'code' ? 'studio-view' : 'journal-view') : showScreen ? 'screen-view' : 'overview';
     enterView($(activeView), activeView + (showScreen ? ':' + state.path : ''));
+    renderTabs();
     syncFrameLoading();
     visibilityChanged();
   }
@@ -452,7 +596,10 @@
     chat: setChat,
     stage,
     dock: on => setScreenDock(on !== false),
-    openFile: openEditorFile
+    openFile: openEditorFile,
+    ask: askChat,
+    // A page inside the hub reports its console here; the studio keeps what its preview says.
+    pageLog: entry => { if (editor && typeof editor.pageLog === 'function') editor.pageLog(entry); }
   };
   window.dispatchEvent(new Event('axiko-desk-ready'));
 
@@ -716,14 +863,53 @@
     if (pinned) box.scrollTop = box.scrollHeight;
   }
 
+  // Sections of the settings screen, opened straight from the menu.
+  const SETTINGS_TABS = [['models', 'Модели'], ['agents', 'Агенты'], ['voice', 'Голос'], ['assistant', 'Ассистент'], ['look', 'Вид'],
+    ['phone', 'Телефон'], ['links', 'Связи'], ['modules', 'Модули'], ['system', 'Система']];
+  // Themes and routines live on the phone: read when the menu opens.
+  const menuExtras = { themes: [], routines: [], at: 0 };
+  async function loadMenuExtras() {
+    if (Date.now() - menuExtras.at < 30000) return;
+    menuExtras.at = Date.now();
+    const [themes, routines] = await Promise.all([
+      native('theme.list').catch(() => null),
+      T.rpc({ op: 'eval', draft: null, code: 'require("lib/routines").list().map(function (r) { return { id: r.id, title: r.title, on: r.enabled !== false }; })' }).catch(() => null)
+    ]);
+    if (Array.isArray(themes)) menuExtras.themes = themes;
+    if (Array.isArray(routines)) menuExtras.routines = routines;
+    if ($('command-dialog').open && $('command-input').value.trim()) renderCommands();
+  }
+  async function restartModule(item) {
+    const path = 'modules/' + item.id + '/main.js';
+    try {
+      const started = await T.rpc({ op: 'eval', draft: null, code: '(function () { var files = require("lib/axiko").files; if (!files.exists(' + JSON.stringify(path) + ')) return false; ' +
+        'var m = require(' + JSON.stringify(path) + '); if (typeof m.stop === "function") m.stop(); if (typeof m.start === "function") { m.start(); return true; } return false; })()' });
+      tabs.filter(tab => plainPath(tab.path).startsWith('modules/' + item.id + '/') && tab.el).forEach(tab => {
+        if (tab === activeTab) reloadFrame(); else dropFrame(tab);
+      });
+      toast(started ? ui.t('Модуль «{}» запущен заново', item.title) : ui.t('Экраны модуля «{}» загружены заново', item.title));
+    } catch (error) { toast(error.message); }
+  }
   function commands() {
     return [
       { title: 'Обзор', icon: 'grid', kind: 'Раздел', run: overview },
       { title: 'Студия: файлы и код', icon: 'code', kind: 'Действие', run: () => studio('code') },
       { title: 'Студия: журнал', icon: 'list', kind: 'Действие', run: () => studio('journal') },
-      { title: 'Поговорить с агентом', icon: 'message', kind: 'Действие', run: () => setChat(true) }
+      { title: 'Поговорить с агентом', icon: 'message', kind: 'Действие', run: () => setChat(true) },
+      { title: 'Экран телефона в панели справа', icon: 'cast', kind: 'Действие', run: () => setScreenDock(!screenDocked()) }
     ].concat(sections().map(item => ({ title: item.title, icon: item, kind: 'Раздел', run: () => openScreen(item.route) })),
-      state.modules.map(item => ({ title: item.title, icon: item, kind: 'Модуль', run: () => openScreen(item.entry) })));
+      SETTINGS_TABS.map(([id, title]) => ({ title: ui.t('Настройки: {}', ui.t(title)), icon: 'settings', kind: 'Раздел', run: () => openScreen('ui/settings/index.html?tab=' + id) })),
+      state.modules.map(item => ({ title: item.title, icon: item, kind: 'Модуль', run: () => openScreen(item.entry) })),
+      state.modules.map(item => ({ title: ui.t('Перезапустить: {}', item.title), icon: 'refresh', kind: 'Модуль', run: () => restartModule(item) })),
+      [{ id: '', name: ui.t('Исходный вид') }].concat(menuExtras.themes).map(theme => ({
+        title: ui.t('Тема: {}', theme.name || theme.id), icon: 'moon', kind: theme.active ? 'Сейчас' : 'Тема',
+        run: () => native('theme.set', theme.id).then(() => { menuExtras.at = 0; toast(ui.t('Тема «{}» надета', theme.name || theme.id)); }).catch(error => toast(error.message))
+      })),
+      menuExtras.routines.map(routine => ({
+        title: ui.t('Рутина: {}', routine.title), icon: 'bolt', kind: 'Запустить',
+        run: () => T.rpc({ op: 'eval', draft: null, code: 'spawn(function () { require("lib/routines").run(' + JSON.stringify(routine.id) + ', "запуск из хаба"); }); true' })
+          .then(() => toast(ui.t('Рутина «{}» выполняется. Ответ придёт уведомлением.', routine.title))).catch(error => toast(error.message))
+      })));
   }
   // The menu: every section and module as tiles, each of which can be pinned to the sidebar.
   function startTile(item) {
@@ -769,6 +955,7 @@
     else $('command-dialog').style.setProperty('--start-left', Math.round($('sidebar').getBoundingClientRect().right + 6) + 'px');
     $('command-input').value = '';
     renderCommands();
+    loadMenuExtras();
     if (!$('command-dialog').open) $('command-dialog').showModal();
     $('command-results').scrollTop = 0;
     $('command-input').focus();
@@ -917,18 +1104,33 @@
   });
   window.addEventListener('hashchange', restoreRoute);
   window.addEventListener('popstate', restoreRoute);
-  frame.addEventListener('load', () => {
-    try {
-      const actual = frame.contentWindow.location;
-      const candidate = validPath(actual.pathname + actual.search + actual.hash);
-      // A late load from the previous document cannot finish a newer navigation.
-      if (frameNavigation && !frameNavigation.ready && documentPath(candidate) !== documentPath(frame.dataset.route)) return;
-      if (state.path && candidate !== state.path) { state.path = candidate; frame.dataset.route = candidate; saveRoute(true); renderView(); }
-      frameReady(frame.contentWindow, candidate);
-    } catch (error) { /* about:blank during creation */ }
-    visibilityChanged();
-  });
-  chatFrame.addEventListener('load', () => { chatReady = true; if (chatAgent) setChat(true, chatAgent); visibilityChanged(); });
+  function watchFrame(element) {
+    element.addEventListener('load', () => {
+      try {
+        const actual = element.contentWindow.location;
+        const candidate = validPath(actual.pathname + actual.search + actual.hash);
+        const tab = tabs.find(item => item.el === element);
+        if (element !== frame) {
+          // A tab behind the shown one followed a link of its own.
+          if (tab && candidate !== tab.path) { tab.path = candidate; element.dataset.route = candidate; saveTabs(); renderTabs(); }
+          frameReady(element.contentWindow, candidate);
+          return;
+        }
+        // A late load from the previous document cannot finish a newer navigation.
+        if (frameNavigation && !frameNavigation.ready && documentPath(candidate) !== documentPath(frame.dataset.route)) return;
+        if (state.path && candidate !== state.path) {
+          state.path = candidate; frame.dataset.route = candidate;
+          if (tab) { tab.path = candidate; saveTabs(); }
+          saveRoute(true); renderView();
+        }
+        frameReady(frame.contentWindow, candidate);
+      } catch (error) { /* about:blank during creation */ }
+      visibilityChanged();
+    });
+  }
+  watchFrame(frame);
+  restoreTabs();
+  chatFrame.addEventListener('load', () => { chatReady = true; if (chatAgent) setChat(true, chatAgent); visibilityChanged(); setTimeout(deliverChatDraft, 300); });
   document.addEventListener('visibilitychange', () => { syncFrameLoading(); visibilityChanged(); if (!document.hidden) { refreshData(); readJournal(); } });
   window.addEventListener('desk.file.saved', () => scheduleRefresh());
   ['overview', 'screen-view', 'studio-view', 'journal-view'].forEach(id => {
@@ -958,6 +1160,48 @@
       if (hero) heroMascot = figure;
     });
   }
+  // ---- telling the owner, outside the browser, that the agent is done or waits ----------------------
+  const AGENT_NOTIFY = 'agentNotify';
+  function notifyAvailable() { return 'Notification' in window && window.isSecureContext; }
+  function renderAgentNotify() {
+    const button = $('agent-notify');
+    if (!notifyAvailable()) { button.hidden = true; return; }
+    const on = readLocal(AGENT_NOTIFY, false) && Notification.permission === 'granted';
+    button.hidden = false;
+    button.setAttribute('aria-pressed', String(on));
+    button.classList.toggle('on', on);
+    const title = Notification.permission === 'denied' ? ui.t('Уведомления для этой страницы запрещены в браузере') :
+      on ? ui.t('Не сообщать о работе агента') : ui.t('Сообщать, когда агент закончит или будет ждать ответа');
+    button.title = title;
+    button.setAttribute('aria-label', title);
+  }
+  async function toggleAgentNotify() {
+    if (!notifyAvailable()) return;
+    if (readLocal(AGENT_NOTIFY, false) && Notification.permission === 'granted') {
+      writeLocal(AGENT_NOTIFY, false);
+    } else {
+      const answer = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+      writeLocal(AGENT_NOTIFY, answer === 'granted');
+    }
+    renderAgentNotify();
+  }
+  function agentNotice(event) {
+    if (!notifyAvailable() || Notification.permission !== 'granted' || !readLocal(AGENT_NOTIFY, false)) return;
+    if (!document.hidden && document.hasFocus()) return;
+    let title = null, body = '';
+    if (event.type === 'idle' && !event.more) title = ui.t('Агент закончил');
+    else if (event.type === 'ask') { title = ui.t('Агент ждёт ответа'); body = event.form && event.form.title || ''; }
+    else if (event.type === 'error') { title = ui.t('Агент остановился с ошибкой'); body = event.message || event.text || ''; }
+    if (!title) return;
+    try {
+      // Every tab of the hub hears the same event: one tag keeps one notification.
+      const shown = new Notification(title, { body: String(body), tag: 'axiko-agent', icon: '/ui/desk/icon-192.png' });
+      shown.onclick = () => { window.focus(); setChat(true); shown.close(); };
+    } catch (error) { /* a browser that shows notifications only from a service worker */ }
+  }
+  $('agent-notify').addEventListener('click', toggleAgentNotify);
+  renderAgentNotify();
+
   function followAgent(event) {
     if (!heroMascot) return;
     clearTimeout(cheer);
@@ -1167,7 +1411,7 @@
     if (['nav', 'modules', 'workspace.changed', 'desk.reconnected'].includes(event.event)) scheduleRefresh();
     if (event.event === 'tasks') refreshDataSource('tasks');
     if (event.event === 'agent' && event.data?.type === 'changes') scheduleRefresh();
-    if (event.event === 'agent' && event.data) followAgent(event.data);
+    if (event.event === 'agent' && event.data) { followAgent(event.data); agentNotice(event.data); }
     if (event.event === 'mascot') ui.mascot.ready(true).then(drawMascot);
     if (event.event === 'ui.opened' && $('follow-agent').checked) {
       const path = typeof event.data === 'string' ? event.data : event.data?.path;

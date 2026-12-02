@@ -10,7 +10,7 @@
   <header class="topbar">
     <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
     <h1>Телефон</h1>
-    <button class="btn small" id="arrange"><span data-icon="grid"></span><span id="arrange-label">Расположить</span></button>
+    <button class="btn small" id="arrange" title="Расположить" aria-label="Расположить"><span data-icon="grid"></span><span id="arrange-label">Расположить</span></button>
     <button class="icon-btn" id="options" aria-label="Настройки панели" data-icon="settings"></button>
   </header>
   <div class="chips phone-switch" id="switch">
@@ -36,6 +36,8 @@
   </div>
 </main>
 <script src="/ui/kit/kit.js"></script>
+<script src="/ui/phone/camera.js"></script>
+<script src="/ui/phone/extras.js"></script>
 <script src="/ui/phone/phone.js"></script>
 </body>
 </html>

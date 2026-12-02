@@ -126,7 +126,8 @@ const server = http.createServer((req, res) => {
       editorMode = 'valid';
       await p.locator('.editor-error button').click();
       await p.waitForFunction(() => document.querySelector('.ae-code .cm-line')?.textContent === 'contents of b.js');
-      assert.deepEqual(reads.slice(currentReads).map(item => ({ path: item.path, draft: item.draft })), [{ path: 'b.js', draft: 'd2' }]);
+      // The studio also reads the library's description once for its hints.
+      assert.deepEqual(reads.slice(currentReads).filter(item => item.path !== 'agent/api.md').map(item => ({ path: item.path, draft: item.draft })), [{ path: 'b.js', draft: 'd2' }]);
       assert.equal(count('editor.css') - initialCss, 1);
       assert.equal(count('editor-model.js') - initialModel, mode === 'missing-model' ? 2 : 1);
       assert.equal(count('editor.js') - initialEditor, mode === 'missing-model' ? 1 : 2);

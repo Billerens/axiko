@@ -84,7 +84,12 @@ The single factory source lives in `app/src/main/assets/factory/ui/desk/`:
 index.html       hub.css          hub.js
 transport.js     client.js
 editor-model.js  editor.js        editor.css
+studio.js        manifest.webmanifest
+icon.svg         icon-192.png     icon-512.png
 ```
+
+The manifest and icons are the only files served before sign-in, always from the factory
+copy, so a browser can install the hub as an app; they carry nothing of the owner's.
 
 `Workspace.installFactory` places it under device `files/axiko/ui/desk/`. Fresh working and
 factory copies are identical. Updates replace untouched files and preserve local changes.
@@ -99,7 +104,21 @@ not overwrite personal files: it opens a usable interface for repairing them.
 The overview exposes modules, games, tasks and Studio. Navigation reads `ui/nav.json` while
 keeping system sections and modules accessible independently of a customized Home screen.
 The chat can remain beside the current activity; a narrow layout switches between them.
-Ctrl/Cmd+K opens quick navigation. Routes support browser back/forward.
+Ctrl/Cmd+K opens quick navigation. Routes support browser back/forward. Besides sections and
+modules the menu lists settings sections (`ui/settings/index.html?tab=id`), module restarts
+(`stop` and `start` of the module's `main.js`, then its open screens reload), themes
+(`theme.list`, `theme.set`) and routines (`lib/routines` `run` in the background); themes and
+routines are read when the menu opens, at most every 30 s.
+
+Screens open in workspace tabs. Each tab keeps its own frame, so switching back keeps the
+page's state; at most six frames stay loaded, older tabs reload when shown again. The shown
+tab's frame has the id `page`. The same page with another query (a settings section) reuses
+its tab. Tabs are kept in this browser and a middle click closes one.
+
+The bell in the chat header turns on browser notifications when the agent finishes, waits for
+an answer or stops with an error; they appear only while the hub is out of focus and need a
+secure context. Files dropped on the chat are attached to the request. Embedded tools put a
+text into the chat with `axikoDesk.ask(text, send)`, delivered as the `chat.draft` event.
 
 Agent navigation changes the user's screen only when Follow is enabled. A game's
 `axiko.stage` request affects the browser hub, not the phone. Browser visibility follows the
@@ -118,6 +137,18 @@ the device, and carry the actions: volumes and "do not disturb", the flashlight,
 found, a text or a link sent to the phone, the clipboard both ways. Beside them is the feed of the
 phone's notifications: what is in the shade now and what was seen lately, by app, with the
 notification's own buttons, a reply, dismissal and "open on the phone".
+
+More cards bring the rest of the phone to the computer. "Now playing" shows the track, its cover
+and position with play, pause, next, previous, seeking and the media volume. "Calls" shows the
+call going on (answered or declined from here once the phone allows it) and the call log;
+"Messages" lists SMS threads, opens one as a conversation and sends a reply or a new text from the
+phone's number. "Phone files" walks the phone's shared storage: a file goes down to the computer
+or opens in the browser, files dropped on the card or picked go up into the folder it shows, in
+parts (`POST /__axiko/phone-file?path=&offset=&last=1`, 8 MB each; `GET` with `path` sends a
+file down), and folders are made, renamed and deleted. "Camera" shows the phone's camera live,
+front or back, takes a snapshot to the computer, goes full screen, or opens as its own screen
+(`ui/phone/camera.html`). Files and the camera are cards of the hub only. Each card that needs a
+permission asks for it on the phone.
 
 The page asks `phone.watch` every 8 seconds while it is in sight and takes `phone`,
 `phone.sensors` and `notices` events in between; hidden, it asks nothing, and the phone lets its
@@ -204,6 +235,26 @@ The editor accepts UTF-8 text up to 2 MiB and only edits workspace code, not `da
 write takes a snapshot and uses a temporary file plus rename. Preview preserves draft context;
 previewing the hub itself opens a separate tab rather than recursively framing the hub.
 Log polling runs only while the log section is visible.
+
+The studio's tools, all in `editor.js` and `studio.js`:
+
+- Preview beside the code: the screen of the open file in a frame of phone, tablet or full
+  width, reloaded after each save. Its console (`client.js` forwards `console.*` and uncaught
+  errors to `axikoDesk.pageLog`) lists entries with a link to the file and line.
+- Search in all files (Ctrl+Shift+F, case and regular-expression switches) runs on the phone
+  through `op: 'eval'` and skips `data/`, `.history/`, `node_modules/` and files over 1 MB;
+  Ctrl+P goes to a file, Ctrl+G to a line.
+- File history compares the editor's text with the saved version, each snapshot state
+  (`snap.versions`, `snap.file`) and the factory copy (`files.factory`), and restores one into
+  the editor without saving.
+- Ask the agent: "Explain" sends the selection or file to the chat; "Change" asks
+  `lib/ai` (role `studio.code`) for a new fragment and shows it as a diff before applying.
+- Hints complete `axiko.*`, `ui.*`, native operations and `lib/` names from `agent/api.md`.
+  JavaScript, JSON and CSS are checked for syntax errors; saving one asks first.
+- The engine console runs code in Rhino and shows the result as JSON.
+- "New module" writes `module.json`, `ui/index.html` and `main.js` from a template.
+
+Layout choices (preview, its width, the panel) are kept in this browser.
 
 Operations use `POST /__axiko/rpc`:
 

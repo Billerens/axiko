@@ -949,8 +949,30 @@
     margin-top: 6px;
     white-space: pre-wrap;
   }
+
+  .drop-zone {
+    position: fixed;
+    inset: 10px;
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    color: var(--ink);
+    font-weight: 600;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .dropping .drop-zone {
+    display: flex;
+  }
 </style>
 <body>
+<div class="drop-zone" aria-hidden="true">Отпустите файлы, чтобы приложить их к просьбе</div>
 <header class="bar">
   <div class="who">
     <button class="well" id="mark" aria-label="Выбрать агента"></button>
@@ -3165,6 +3187,40 @@
   axiko.on('chat.commands.changed', () => slashCommands?.invalidate());
   axiko.on('modules', () => slashCommands?.invalidate());
   axiko.on('chat.agent', id => switchTo(id));
+  // A request another screen prepared (the studio asks about code): sent at once, or left to finish.
+  axiko.on('chat.draft', draft => {
+    if (!draft || typeof draft.text !== 'string') return;
+    if (draft.send) { submit(draft.text).catch(error => ui.toast(error.message)); return; }
+    input.value = draft.text;
+    grow();
+    input.focus();
+  });
+  // Files dragged from the computer onto the chat are attached to the next request.
+  let dragDepth = 0;
+  const carriesFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+  document.addEventListener('dragenter', event => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    dragDepth++;
+    document.body.classList.add('dropping');
+  });
+  document.addEventListener('dragover', event => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  document.addEventListener('dragleave', event => {
+    if (!carriesFiles(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove('dropping');
+  });
+  document.addEventListener('drop', event => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('dropping');
+    attachFiles({ files: event.dataTransfer.files, value: '' });
+  });
   // The first time the chat is opened it is shown around.
   const showAround = () => ui.tour.offer('chat', [
     { target: '#input', title: 'Просьба', text: 'Сюда пишут, что сделать, изменить или узнать. Пока идёт работа, можно писать ещё — сообщение дойдёт между шагами.' },

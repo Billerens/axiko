@@ -15,6 +15,9 @@
   var forceVisibility = false;
   var rootPath = /^\/(?:ui\/desk\/(?:index\.html)?)?$/.test(location.pathname);
   if (rootPath) window.__axikoTransportRoot = true;
+  // What a page inside the hub writes to its console, and the errors it meets, also go to the hub:
+  // the studio shows them under a preview and opens the file at the line.
+  if (!rootPath) forwardConsole();
 
   function ancestors() {
     var result = [], current = window;
@@ -36,6 +39,45 @@
       if (chain[i].axikoDesk && typeof chain[i].axikoDesk.rpc === 'function' && typeof chain[i].axikoDesk.subscribe === 'function') return chain[i].axikoDesk;
     }
     return null;
+  }
+
+  function forwardConsole() {
+    var at = /(https?:\/\/[^\s()]+):(\d+):(\d+)/;
+    function caller(stack) {
+      var lines = String(stack || '').split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        var found = at.exec(lines[i]);
+        if (found && found[1].indexOf('client.js') < 0) return { file: found[1], line: Number(found[2]), column: Number(found[3]) };
+      }
+      return {};
+    }
+    function shown(value) {
+      if (typeof value === 'string') return value;
+      if (value instanceof Error) return value.name + ': ' + value.message;
+      try { var text = JSON.stringify(value); return text === undefined ? String(value) : text; } catch (_) { return String(value); }
+    }
+    function send(level, values, place) {
+      var host = desk();
+      if (!host || typeof host.pageLog !== 'function') return;
+      try {
+        host.pageLog({ source: window, level: level, text: values.map(shown).join(' '), file: place.file || '', line: place.line || 0, column: place.column || 0, time: Date.now() });
+      } catch (_) { /* the hub went away */ }
+    }
+    ['log', 'info', 'warn', 'error', 'debug'].forEach(function (level) {
+      var original = console[level];
+      console[level] = function () {
+        send(level, Array.prototype.slice.call(arguments), caller(new Error().stack));
+        return original.apply(console, arguments);
+      };
+    });
+    window.addEventListener('error', function (event) {
+      if (!event.message) return;
+      send('error', [event.message], { file: event.filename, line: event.lineno, column: event.colno });
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event.reason;
+      send('error', [reason instanceof Error ? reason.message : reason], caller(reason && reason.stack));
+    });
   }
 
   function available() {

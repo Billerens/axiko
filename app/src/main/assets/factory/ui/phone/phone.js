@@ -18,6 +18,9 @@
     { id: 'sensors', title: 'Датчики', icon: 'gauge' },
     { id: 'device', title: 'Устройство', icon: 'phone' }
   ];
+  // What plays, calls, texts, files and the camera live in extras.js.
+  const EXTRAS = window.PhoneExtras;
+  if (EXTRAS) CARDS.push(...EXTRAS.cards);
   const SENSORS = {
     light: { title: 'Освещённость', unit: '{} лк', digits: 0 },
     pressure: { title: 'Давление', unit: '{} гПа', digits: 1 },
@@ -59,6 +62,10 @@
   let ringerNode = null;
   let dndSelect = null;
   let feedTimer = null;
+  if (EXTRAS) {
+    EXTRAS.start({ report: (error, quiet) => report(error, quiet), prefs: prefs, savePrefs: () => savePrefs() });
+    Object.assign(bodies, EXTRAS.bodies);
+  }
 
   function report(error, quiet) {
     // The shell names the Java class before its words: "java.lang.IllegalStateException: …".
@@ -468,6 +475,9 @@
     arranging = on;
     document.body.classList.toggle('arranging', on);
     $('arrange-label').textContent = on ? 'Готово' : 'Расположить';
+    // On a narrow screen the button is its icon alone, and still says what it is.
+    $('arrange').title = ui.t(on ? 'Готово' : 'Расположить');
+    $('arrange').setAttribute('aria-label', $('arrange').title);
     $('arrange').classList.toggle('primary', on);
     buildCards();
   }
@@ -677,6 +687,7 @@
     if (Array.isArray(next.sensors)) sensorList = next.sensors;
     if (next.values) Object.assign(values, next.values);
     renderAll();
+    if (EXTRAS) EXTRAS.status(next);
     if (noticesBefore !== status.notices) loadFeed();
   }
   let beating = false;
@@ -688,6 +699,7 @@
       apply(await axiko.native('phone.watch', { seconds: 20, sensors: prefs.hidden.includes('sensors') ? [] : shownSensors() }));
     } catch (error) { report(error, true); }
     beating = false;
+    if (EXTRAS) EXTRAS.beat();
     // The first answer says which sensors there are; only then can they be asked for.
     if (!known && shownSensors().length && !prefs.hidden.includes('sensors')) beat();
   }

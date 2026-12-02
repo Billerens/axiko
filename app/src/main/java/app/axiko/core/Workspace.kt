@@ -330,6 +330,38 @@ object Workspace {
         return out
     }
 
+    /**
+     * The states one file had in the snapshots, newest first and each state once: `[{id, time, label, size}]`.
+     * A state equal to the file as it is now is left out; `limit` keeps the list short.
+     */
+    @Synchronized
+    fun versions(path: String, limit: Int = 60): JSONArray {
+        SnapshotStore.validatePath(path)
+        val live = liveFiles()[path]?.let { sha256(it) }
+        val seenHashes = HashSet<String>()
+        live?.let { seenHashes.add(it) }
+        val all = historyStore.snapshots()
+        val out = JSONArray()
+        for (index in all.length() - 1 downTo 0) {
+            if (out.length() >= limit) break
+            val meta = all.getJSONObject(index)
+            val entry = runCatching { historyStore.read(meta.getString("id")).files[path] }.getOrNull() ?: continue
+            if (!seenHashes.add(entry.hash)) continue
+            out.put(JSONObject().put("id", meta.getString("id")).put("time", meta.getLong("time"))
+                .put("label", meta.optString("label")).put("size", entry.size))
+        }
+        return out
+    }
+
+    /** The text one file had in that snapshot. */
+    @Synchronized
+    fun versionText(id: String, path: String): String {
+        SnapshotStore.validatePath(path)
+        val file = historyStore.content(historyStore.read(id), path)
+        require(file.length() <= MAX_DIFF_FILE) { "Файл слишком большой для показа: ${file.length()} байт." }
+        return file.readText()
+    }
+
     /** How one file differs from its state in the snapshot, the way git shows it. */
     @Synchronized
     fun diff(id: String, path: String): String {

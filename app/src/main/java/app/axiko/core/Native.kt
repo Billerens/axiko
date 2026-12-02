@@ -63,7 +63,7 @@ object Native {
         "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
         "models.specialized", "widget.faces", "widget.live", "widget.zones", "widget.pin", "widget.notes", "artifacts.live", "share.in", "outside.calls", "emit.scripts",
         "artifacts", "location", "places", "ble", "nfc", "calendar", "triggers.battery", "triggers.bluetooth",
-        "phone", "notice.actions", "screen.cast",
+        "phone", "notice.actions", "screen.cast", "phone.files", "phone.messages", "phone.media", "phone.camera",
     )
 
     fun call(method: String, args: JSONArray): Any? = when (method) {
@@ -412,6 +412,25 @@ object Native {
         "phone.send" -> app.axiko.sense.Phone.send(args.getString(0))
         "phone.clip.get" -> app.axiko.sense.Phone.clipGet()
         "phone.clip.set" -> app.axiko.sense.Phone.clipSet(args.getString(0))
+        // The phone's shared storage, texts, calls, media and camera for the panel in the browser
+        // (sense/PhoneFiles.kt, Messages.kt, Media.kt, PhoneCamera.kt). Files go down and up by the LAN
+        // route /__axiko/phone-file, the camera's picture comes by /__axiko/camera.
+        "phone.files.list" -> app.axiko.sense.PhoneFiles.list(args.optString(0), args.optBoolean(1, false))
+        "phone.files.mkdir" -> app.axiko.sense.PhoneFiles.mkdir(args.getString(0))
+        "phone.files.remove" -> app.axiko.sense.PhoneFiles.remove(args.getString(0))
+        "phone.files.rename" -> app.axiko.sense.PhoneFiles.rename(args.getString(0), args.getString(1))
+        "phone.sms.threads" -> app.axiko.sense.Messages.threads(args.optInt(0, 30))
+        "phone.sms.thread" -> app.axiko.sense.Messages.thread(args.getLong(0), args.optInt(1, 80))
+        "phone.sms.send" -> app.axiko.sense.Messages.send(args.getString(0), args.getString(1))
+        "phone.calls.recent" -> app.axiko.sense.Messages.calls(args.optInt(0, 30))
+        "phone.calls.now" -> app.axiko.sense.Messages.call()
+        "phone.calls.answer" -> app.axiko.sense.Messages.answer()
+        "phone.calls.end" -> app.axiko.sense.Messages.end()
+        "phone.media.now" -> app.axiko.sense.Media.now()
+        // ("toggle" | "play" | "pause" | "next" | "previous" | "stop")
+        "phone.media.act" -> app.axiko.sense.Media.act(args.getString(0))
+        "phone.media.seek" -> app.axiko.sense.Media.seek(args.getLong(0))
+        "phone.camera.status" -> app.axiko.sense.PhoneCamera.status()
         // The app's own notifications (axiko.notify): options in, the id out.
         "notify" -> Notify.post(args.optJSONObject(0) ?: JSONObject().put("text", args.optString(0)))
         "notify.cancel" -> {
@@ -666,6 +685,10 @@ object Native {
         // What a turn changed, file by file, against the snapshot taken before it.
         "snap.changes" -> Workspace.changes(args.getString(0))
         "snap.diff" -> Workspace.diff(args.getString(0), args.getString(1))
+        // One file through time, for the studio: its states in the snapshots and as the app shipped it.
+        "snap.versions" -> Workspace.versions(args.getString(0), args.optInt(1, 60))
+        "snap.file" -> Workspace.versionText(args.getString(0), args.getString(1))
+        "files.factory" -> Workspace.factoryText(App.instance, args.getString(0))
         // Tokens and money by day and by agent; the daily limit lives in the "budget.daily" setting.
         "usage.summary" -> Usage.summary(args.optInt(0, 7))
 
@@ -854,6 +877,7 @@ object Native {
             "assistant" -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
             "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + App.instance.packageName))
             "app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + App.instance.packageName))
+            "files" -> Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + App.instance.packageName))
             else -> throw IllegalArgumentException("Нет такого раздела: $which")
         }
         App.instance.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

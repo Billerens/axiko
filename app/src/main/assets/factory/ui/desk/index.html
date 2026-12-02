@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Axiko — ваше пространство</title>
+<link rel="manifest" href="/ui/desk/manifest.webmanifest">
+<link rel="icon" href="/ui/desk/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/ui/desk/icon-192.png">
+<meta name="theme-color" content="#101010">
 <script>window.__axikoTransportRoot = true;</script>
 <link rel="stylesheet" href="/ui/kit/kit.css">
 <link rel="stylesheet" href="/ui/desk/hub.css">
@@ -46,6 +50,7 @@
         <button class="chat-toggle" id="chat-toggle" aria-pressed="true"><span data-icon="message"></span><span>Чат</span></button>
       </div>
     </header>
+    <div class="work-tabs" id="work-tabs" role="tablist" aria-label="Открытые экраны" hidden></div>
     <div class="hub-notice" id="hub-notice" role="status" hidden><span id="hub-notice-text"></span><button id="hub-retry">Повторить</button><button class="desk-icon" id="notice-close" aria-label="Скрыть сообщение" data-icon="close"></button></div>
     <div class="studio-bar" id="studio-bar" hidden>
       <div class="studio-tabs" role="tablist" aria-label="Инструменты студии">
@@ -90,7 +95,7 @@
       <section class="catalog-section"><div class="section-heading"><h3>Ваши модули <span id="module-count"></span></h3><label class="module-filter"><span data-icon="search"></span><input id="module-filter" type="search" placeholder="Найти модуль" aria-label="Найти модуль"></label></div><div class="module-grid" id="module-grid"><p class="empty-copy">Загружаю ваши модули…</p></div></section>
       <footer class="overview-foot"><span>Axiko живёт на вашем телефоне</span><button class="text-action" data-route="ui/settings/index.html">Настроить под себя<span data-icon="right"></span></button></footer>
     </section>
-    <section class="screen-view" id="screen-view" aria-label="Экран приложения" hidden><div class="frame-stage" id="frame-stage"><iframe id="page" title="Экран модуля" allow="clipboard-read; clipboard-write; fullscreen; microphone" allowfullscreen></iframe></div><div class="frame-loading" id="frame-loading" role="status" hidden>Открываю экран…</div></section>
+    <section class="screen-view" id="screen-view" aria-label="Экран приложения" hidden><div class="frame-stage" id="frame-stage"><iframe id="page" class="page-frame" title="Экран модуля" allow="clipboard-read; clipboard-write; fullscreen; microphone" allowfullscreen></iframe></div><div class="frame-loading" id="frame-loading" role="status" hidden>Открываю экран…</div></section>
     <section class="studio-view" id="studio-view" aria-label="Файлы" hidden><div id="studio-editor"></div></section>
     <section class="journal-view" id="journal-view" aria-label="Журнал" hidden>
       <div class="journal-toolbar"><label class="journal-search"><span data-icon="search"></span><input id="journal-search" type="search" placeholder="Поиск в журнале" aria-label="Поиск в журнале"></label><select id="journal-level" aria-label="Уровень сообщений"><option value="all">Все уровни</option><option value="error">Ошибки</option><option value="warning">Предупреждения</option></select><button class="desk-icon" id="journal-refresh" title="Обновить журнал" aria-label="Обновить журнал" data-icon="refresh"></button><button class="desk-icon" id="journal-download" title="Скачать журнал" aria-label="Скачать журнал" data-icon="download"></button></div>
@@ -101,7 +106,7 @@
   <div class="screen-divider" id="screen-divider" role="separator" tabindex="0" aria-label="Ширина панели экрана" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="720" aria-valuenow="360"></div>
   <aside class="screen-panel" id="screen-panel" aria-label="Экран телефона"><div class="chat-panel-head"><div><span class="screen-panel-mark" data-icon="cast"></span><strong>Экран телефона</strong></div><button class="desk-icon" id="screen-expand" title="Открыть в рабочей области" aria-label="Открыть экран в рабочей области" data-icon="expand"></button><button class="desk-icon" id="screen-close" title="Убрать панель" aria-label="Убрать панель экрана" data-icon="close"></button></div><iframe id="screen-frame" title="Экран телефона" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe></aside>
   <div class="chat-divider" id="chat-divider" role="separator" tabindex="0" aria-label="Ширина чата" aria-orientation="vertical" aria-valuemin="300" aria-valuemax="640" aria-valuenow="380"></div>
-  <aside class="chat-panel" id="chat-panel" aria-label="Разговор с агентом"><div class="chat-panel-head"><div><span class="chat-presence"></span><strong>Рядом с вами</strong></div><label class="follow-option" title="Открывать экраны, которые проверяет агент"><input id="follow-agent" type="checkbox"><span>Следовать</span></label><button class="desk-icon" id="chat-close" aria-label="Скрыть чат" data-icon="close"></button></div><iframe id="chat" title="Чат с агентом" allow="clipboard-read; clipboard-write; microphone"></iframe></aside>
+  <aside class="chat-panel" id="chat-panel" aria-label="Разговор с агентом"><div class="chat-panel-head"><div><span class="chat-presence"></span><strong>Рядом с вами</strong></div><label class="follow-option" title="Открывать экраны, которые проверяет агент"><input id="follow-agent" type="checkbox"><span>Следовать</span></label><button class="desk-icon agent-notify" id="agent-notify" aria-pressed="false" data-icon="bell" hidden></button><button class="desk-icon" id="chat-close" aria-label="Скрыть чат" data-icon="close"></button></div><iframe id="chat" title="Чат с агентом" allow="clipboard-read; clipboard-write; microphone"></iframe></aside>
 </div>
 <dialog class="command-dialog" id="command-dialog" aria-label="Меню"><form method="dialog" class="command-head"><span data-icon="search"></span><input id="command-input" type="search" placeholder="Модуль, раздел или действие…" aria-label="Поиск по Axiko" autocomplete="off"><button class="desk-icon" aria-label="Закрыть меню" data-icon="close"></button></form><div id="command-results" class="command-results"></div><div class="command-foot"><span>Стрелки — выбрать · Enter — открыть</span><kbd>Esc</kbd></div></dialog>
 <script src="/ui/kit/kit.js"></script>

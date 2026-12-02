@@ -104,6 +104,7 @@ object Phone {
         .put("torch", JSONObject().put("has", torchId() != null).put("on", torchOn))
         .put("ringing", ringing)
         .put("notices", Notices.on)
+        .put("call", runCatching { Messages.call() }.getOrNull() ?: JSONObject.NULL)
 
     private fun battery(): JSONObject {
         val out = JSONObject()
@@ -364,6 +365,11 @@ object Phone {
         worker = handler
         val heard = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == TelephonyManager.ACTION_PHONE_STATE_CHANGED) {
+                    Messages.heard(intent)
+                    dirty = true
+                    return
+                }
                 if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
                     // Voltage makes the system repeat this every few seconds; only what a panel shows is news.
                     val sign = listOf(BatteryManager.EXTRA_LEVEL, BatteryManager.EXTRA_STATUS, BatteryManager.EXTRA_PLUGGED)
@@ -387,6 +393,7 @@ object Phone {
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(WifiManager.RSSI_CHANGED_ACTION)
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED)
         }
         app.registerReceiver(heard, filter, null, handler, Context.RECEIVER_EXPORTED)
         val callback = object : ConnectivityManager.NetworkCallback() {

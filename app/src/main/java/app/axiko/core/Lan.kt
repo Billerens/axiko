@@ -48,6 +48,8 @@ object Lan {
     private const val FACTORY_COOKIE = "axiko_factory"
     private const val AUDIO_PATH = "/__axiko/audio"
     private const val SCREEN_PATH = "/__axiko/screen"
+    private const val PHONE_FILE_PATH = "/__axiko/phone-file"
+    private const val CAMERA_PATH = "/__axiko/camera"
     private const val SIGNIN_PATH = "/__axiko/signin"
     private const val SIGNOUT_PATH = "/__axiko/signout"
     private const val PAIR_PATH = "/__axiko/pair"
@@ -458,7 +460,9 @@ object Lan {
                         "css" -> "text/css; charset=utf-8"
                         "js", "mjs" -> "text/javascript; charset=utf-8"
                         "json" -> "application/json; charset=utf-8"
+                        "webmanifest" -> "application/manifest+json; charset=utf-8"
                         "svg" -> "image/svg+xml"
+                        "png" -> "image/png"
                         else -> "application/octet-stream"
                     }
                     send(out, "200 OK", type, if (type.startsWith("text/html")) injectClient(bytes) else bytes, extra)
@@ -516,6 +520,13 @@ object Lan {
         }
     }
 
+    private val INSTALL_ASSETS = mapOf(
+        "/ui/desk/manifest.webmanifest" to "application/manifest+json; charset=utf-8",
+        "/ui/desk/icon.svg" to "image/svg+xml",
+        "/ui/desk/icon-192.png" to "image/png",
+        "/ui/desk/icon-512.png" to "image/png",
+    )
+
     private const val SIGNIN_HEADERS = "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
         "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; " +
         "connect-src 'self'; form-action 'self'; base-uri 'none'\r\n"
@@ -535,6 +546,14 @@ object Lan {
                 cookieHeader(access.open(label, address, "key"), secure) + factoryHeader(recovery) +
                     "Location: " + (if (recovery == null) "/" else "/?factory=$recovery") + "\r\n")
             return
+        }
+        // What a browser needs to install the hub as an app: the factory's name and icon, nothing of the owner's.
+        INSTALL_ASSETS[request.path]?.let { type ->
+            val bytes = runCatching { App.instance.assets.open("factory" + request.path).use { it.readBytes() } }.getOrNull()
+            if (bytes != null) {
+                send(out, "200 OK", type, bytes, "Cache-Control: max-age=86400\r\n")
+                return
+            }
         }
         when {
             request.path == AUDIO_PATH || request.path == LISTEN_PATH -> audioError(out, "401 Unauthorized", "Нужно войти снова.")
@@ -669,6 +688,33 @@ object Lan {
                 request.path == SCREEN_PATH && request.method == "GET" -> {
                     socket.soTimeout = 0
                     app.axiko.sense.Cast.stream(out)
+                }
+                // The phone's camera, frame after frame, for as long as the browser looks (see PhoneCamera).
+                request.path == CAMERA_PATH && request.method == "GET" -> {
+                    socket.soTimeout = 0
+                    app.axiko.sense.PhoneCamera.stream(out, request.query["facing"])
+                }
+                // A file of the phone's shared storage down to the browser (see PhoneFiles).
+                request.path == PHONE_FILE_PATH && request.method == "GET" -> {
+                    socket.soTimeout = 0
+                    app.axiko.sense.PhoneFiles.serve(out, request.query["path"].orEmpty(), request.query["inline"] == "1")
+                }
+                // A part of a file from the browser; only the hub's own pages may send one.
+                request.path == PHONE_FILE_PATH && request.method == "POST" -> {
+                    val origin = request.headers["origin"]?.substringAfter("://")
+                    if (origin != null && origin != request.headers["host"]) {
+                        send(out, "403 Forbidden", "text/plain", ByteArray(0))
+                    } else {
+                        val answer = runCatching {
+                            app.axiko.sense.PhoneFiles.receive(
+                                request.query["path"].orEmpty(),
+                                request.query["offset"]?.toLongOrNull() ?: 0L,
+                                request.query["last"] == "1",
+                                request.body,
+                            )
+                        }.fold({ JSONObject().put("ok", true).put("result", it) }, { JSONObject().put("error", Engine.describe(it)) })
+                        send(out, "200 OK", "application/json; charset=utf-8", answer.toString().toByteArray())
+                    }
                 }
                 // The Linux desktop: the browser's WebSocket goes on to the VNC server (see Desktop).
                 request.path == DESKTOP_PATH -> {

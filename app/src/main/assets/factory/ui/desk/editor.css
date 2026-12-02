@@ -850,9 +850,796 @@ button.ae-crumb:hover {
   display: none !important;
 }
 
+/* ---- the explorer's two views: files and search ---- */
+
+.ae-side-tabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ae-side-tab {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3, #707070);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ae-side-tab:hover {
+  color: var(--ink, #ededed);
+}
+
+.ae-side-tab.on {
+  background: var(--surface-2, #252525);
+  color: var(--ink, #ededed);
+}
+
+.ae-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ae-search-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 6px;
+}
+
+.ae-search-form .ae-field {
+  flex: 1;
+}
+
+.ae-flag {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3, #707070);
+  font: 12px/1 var(--mono, ui-monospace, monospace);
+}
+
+.ae-flag:hover {
+  color: var(--ink, #ededed);
+}
+
+.ae-flag[aria-pressed="true"] {
+  border-color: var(--accent, #8b7cff);
+  background: var(--accent-soft, #2b2550);
+  color: var(--ink, #ededed);
+}
+
+.ae-search-note {
+  margin: 2px 16px 8px;
+}
+
+.ae-results {
+  flex: 1;
+  min-height: 0;
+  padding: 0 6px 16px;
+  overflow: auto;
+}
+
+.ae-result-group {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 6px;
+}
+
+.ae-result-file,
+.ae-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink, #ededed);
+  text-align: left;
+}
+
+.ae-result-file {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ae-result-file small {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3, #707070);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.ae-result-file:hover,
+.ae-result:hover {
+  background: var(--surface-2, #252525);
+}
+
+.ae-result {
+  align-items: baseline;
+  padding-left: 30px;
+  color: var(--ink-2, #a6a6a6);
+  font: 12px/1.45 var(--mono, ui-monospace, monospace);
+}
+
+.ae-result-line {
+  flex: none;
+  min-width: 2.5em;
+  color: var(--ink-3, #707070);
+  text-align: right;
+}
+
+.ae-result-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ae-result-text mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent, #8b7cff) 38%, transparent);
+  color: var(--ink, #ededed);
+}
+
+.ae-count {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2, #252525);
+  color: var(--ink-2, #a6a6a6);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.ae-count:empty {
+  display: none;
+}
+
+/* ---- the code and the preview side by side ---- */
+
+.ae-work {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.ae-divider {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.ae-divider:hover,
+.ae-divider:focus-visible,
+.ae-dragging .ae-divider:active {
+  outline: 0;
+  background: color-mix(in srgb, var(--accent, #8b7cff) 45%, transparent);
+}
+
+.ae-divider-row {
+  width: auto;
+  height: 6px;
+  margin: -3px 0;
+  cursor: row-resize;
+}
+
+.ae-dragging {
+  user-select: none;
+}
+
+.ae-dragging iframe {
+  pointer-events: none;
+}
+
+.ae-preview,
+.axiko-editor:not(.ae-previewing) .ae-work > .ae-divider {
+  display: none;
+}
+
+.ae-previewing .ae-preview {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--ae-preview, 440px);
+  min-width: 0;
+  border-left: 1px solid var(--line, #2e2e2e);
+  background: var(--surface, #1a1a1a);
+}
+
+.ae-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--line, #2e2e2e);
+}
+
+.ae-preview-head .ae-chips {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  margin: 2px 6px 0 -6px;
+  padding: 0;
+  background: none;
+}
+
+.ae-preview-name {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--ink-2, #a6a6a6);
+  font: 12px/1.4 var(--mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+
+.ae-chips {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg, #101010);
+}
+
+.ae-chip {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3, #707070);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ae-chip[aria-pressed="true"] {
+  background: var(--surface-2, #252525);
+  color: var(--ink, #ededed);
+}
+
+.ae-preview-stage {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  padding: 10px;
+  overflow: auto;
+  background: var(--bg, #101010);
+}
+
+.ae-preview-frame {
+  flex: none;
+  width: min(100%, var(--ae-frame, 390px));
+  height: 100%;
+  border: 1px solid var(--line, #2e2e2e);
+  border-radius: 12px;
+  background: var(--bg, #101010);
+}
+
+.axiko-editor [data-size] {
+  white-space: nowrap;
+}
+
+/* ---- the console under the code ---- */
+
+.ae-panel,
+.axiko-editor:not(.ae-panel-open) .ae-main > .ae-divider-row {
+  display: none;
+}
+
+.ae-panel-open .ae-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  height: var(--ae-panel, 220px);
+  min-height: 0;
+  border-top: 1px solid var(--line, #2e2e2e);
+  background: var(--surface, #1a1a1a);
+}
+
+.ae-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 38px;
+  padding: 4px 6px 4px 8px;
+}
+
+.ae-panel-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.ae-panel-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3, #707070);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ae-panel-tab.on {
+  background: var(--surface-2, #252525);
+  color: var(--ink, #ededed);
+}
+
+.ae-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ae-log {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 0 8px;
+  overflow: auto;
+  font: 12px/1.5 var(--mono, ui-monospace, monospace);
+}
+
+.ae-log-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line, #2e2e2e) 55%, transparent);
+  color: var(--ink, #ededed);
+}
+
+.ae-log-mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-3, #707070);
+  transform: translateY(-1px);
+}
+
+.ae-log-row[data-level="warn"] {
+  background: color-mix(in srgb, #f2b880 9%, transparent);
+}
+
+.ae-log-row[data-level="warn"] .ae-log-mark {
+  background: #f2b880;
+}
+
+.ae-log-row[data-level="error"] {
+  background: color-mix(in srgb, var(--danger, #ff7b72) 10%, transparent);
+  color: var(--ink, #ededed);
+}
+
+.ae-log-row[data-level="error"] .ae-log-mark {
+  background: var(--danger, #ff7b72);
+}
+
+.ae-log-row[data-level="input"] {
+  color: var(--ink-2, #a6a6a6);
+}
+
+.ae-log-row[data-level="input"] .ae-log-mark,
+.ae-log-row[data-level="result"] .ae-log-mark {
+  background: var(--accent, #8b7cff);
+}
+
+.ae-log-row[data-level="busy"] {
+  color: var(--ink-3, #707070);
+}
+
+.ae-log-note {
+  color: var(--ink-3, #707070);
+  font-family: var(--font, system-ui);
+  font-size: 11.5px;
+}
+
+.ae-log-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ae-log-place {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent, #8b7cff);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ae-log-place:hover {
+  background: var(--surface-2, #252525);
+}
+
+.ae-eval-form {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line, #2e2e2e);
+}
+
+.ae-prompt {
+  padding-bottom: 7px;
+  color: var(--accent, #8b7cff);
+  font: 600 13px/1 var(--mono, ui-monospace, monospace);
+}
+
+.ae-eval {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  max-height: 160px;
+  padding: 7px 10px;
+  border: 1px solid var(--line, #2e2e2e);
+  border-radius: 8px;
+  outline: 0;
+  background: var(--bg, #101010);
+  color: var(--ink, #ededed);
+  font: 12px/1.45 var(--mono, ui-monospace, monospace);
+  resize: none;
+}
+
+.ae-eval:focus {
+  border-color: var(--accent, #8b7cff);
+}
+
+/* ---- the status line's buttons ---- */
+
+.ae-status-button,
+.ae-problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2, #a6a6a6);
+  font-size: 11.5px;
+}
+
+.ae-status-button:hover,
+.ae-problems:hover {
+  background: var(--surface-2, #252525);
+  color: var(--ink, #ededed);
+}
+
+.ae-status-button[aria-pressed="true"] {
+  color: var(--ink, #ededed);
+}
+
+.ae-status .ae-status-button svg.i,
+.ae-status .ae-problems svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.ae-problems {
+  color: var(--danger, #ff7b72);
+}
+
+/* ---- going to a file ---- */
+
+.ae-quick {
+  width: min(620px, 92vw);
+  margin-top: 12vh;
+  padding: 10px;
+  border: 1px solid var(--line, #2e2e2e);
+  border-radius: 14px;
+  background: var(--surface, #1a1a1a);
+  color: var(--ink, #ededed);
+}
+
+.ae-quick::backdrop {
+  background: rgba(0, 0, 0, .45);
+}
+
+.ae-quick .ae-field {
+  height: 40px;
+}
+
+.ae-quick .ae-field input {
+  font-size: 14px;
+}
+
+.ae-quick-note {
+  margin: 8px 6px 2px;
+  color: var(--ink-3, #707070);
+  font-size: 12px;
+}
+
+.ae-quick-note:empty {
+  display: none;
+}
+
+.ae-quick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 52vh;
+  margin-top: 6px;
+  overflow: auto;
+}
+
+.ae-quick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink, #ededed);
+  font-size: 13px;
+  text-align: left;
+}
+
+.ae-quick-item small {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3, #707070);
+  overflow-wrap: anywhere;
+}
+
+.ae-quick-item svg.i {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3, #707070);
+}
+
+.ae-quick-item:hover,
+.ae-quick-item[aria-selected="true"] {
+  background: var(--surface-2, #252525);
+}
+
+/* ---- the history of a file, a change from the agent ---- */
+
+.ae-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ae-dialog-head h2 {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.ae-dialog-head .ae-tool {
+  margin: -6px -8px 0 0;
+}
+
+.ae-history-grid {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 14px;
+  height: 58vh;
+  margin-top: 14px;
+}
+
+.ae-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ae-version {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink, #ededed);
+  font-size: 13px;
+  text-align: left;
+}
+
+.ae-version small {
+  color: var(--ink-3, #707070);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.ae-version:hover {
+  background: var(--surface, #1a1a1a);
+}
+
+.ae-version[aria-selected="true"] {
+  border-color: var(--accent, #8b7cff);
+  background: var(--surface, #1a1a1a);
+}
+
+.ae-history-view {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line, #2e2e2e);
+  border-radius: 10px;
+  background: var(--surface, #1a1a1a);
+}
+
+.ae-fix .ae-history-view {
+  max-height: 50vh;
+  margin-top: 12px;
+}
+
+.ae-history-note {
+  margin: 0;
+  color: var(--ink-2, #a6a6a6);
+  font-size: 12.5px;
+}
+
+.ae-task {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #2e2e2e);
+  border-radius: 10px;
+  outline: 0;
+  background: var(--surface, #1a1a1a);
+  color: var(--ink, #ededed);
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+
+.ae-task:focus {
+  border-color: var(--accent, #8b7cff);
+}
+
+.st-diff {
+  min-width: max-content;
+  padding: 6px 0;
+  font: 12px/1.55 var(--mono, ui-monospace, monospace);
+}
+
+.st-diff-row {
+  display: grid;
+  grid-template-columns: 3.5em 3.5em 1.5em auto;
+  color: var(--ink-2, #a6a6a6);
+}
+
+.st-diff-row.add {
+  background: color-mix(in srgb, var(--ok, #6fcf97) 14%, transparent);
+  color: var(--ink, #ededed);
+}
+
+.st-diff-row.del {
+  background: color-mix(in srgb, var(--danger, #ff7b72) 14%, transparent);
+  color: var(--ink, #ededed);
+}
+
+.st-diff-no {
+  padding-right: 8px;
+  color: var(--ink-3, #707070);
+  text-align: right;
+  user-select: none;
+}
+
+.st-diff-sign {
+  color: var(--ink-3, #707070);
+  user-select: none;
+}
+
+.st-diff-text {
+  padding-right: 16px;
+  white-space: pre;
+}
+
+.st-diff-skip {
+  padding: 4px 12px;
+  color: var(--ink-3, #707070);
+  font-family: var(--font, system-ui);
+  font-size: 11.5px;
+}
+
+/* ---- a small menu under a button ---- */
+
+.ae-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  max-width: min(340px, 92vw);
+  padding: 6px;
+  border: 1px solid var(--line, #2e2e2e);
+  border-radius: 12px;
+  background: var(--surface, #1a1a1a);
+}
+
+.ae-menu button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink, #ededed);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ae-menu button:hover,
+.ae-menu button:focus-visible {
+  outline: 0;
+  background: var(--surface-2, #252525);
+}
+
+.ae-menu small {
+  color: var(--ink-3, #707070);
+  font-size: 11.5px;
+}
+
+.ae-split[aria-pressed="true"] {
+  background: var(--accent-soft, #2b2550);
+  color: var(--ink, #ededed);
+}
+
 /* ---- narrow windows: the explorer comes over the code ---- */
 
+@media (max-width: 1100px) {
+  .ae-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 700px) {
+  .ae-split,
+  .ae-previewing .ae-preview,
+  .ae-work > .ae-divider {
+    display: none !important;
+  }
+
+  .ae-history-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .ae-versions {
+    max-height: 22vh;
+  }
+
   .axiko-editor {
     position: relative;
     grid-template-columns: minmax(0, 1fr);

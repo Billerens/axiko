@@ -399,6 +399,104 @@ button svg.i, [data-icon] svg.i {
   background: var(--bg);
 }
 
+/* Screens open in the workspace, one tab each. */
+.work-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 14px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.work-tabs[hidden] {
+  display: none;
+}
+
+.work-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 240px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: var(--ink-2);
+}
+
+.work-tab:hover {
+  background: var(--surface);
+}
+
+.work-tab.on {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.work-tab-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.work-tab-open .mark,
+.work-tab-open > svg.i,
+.work-tab-open > img {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+.work-tab-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.work-tab-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.work-tab-close svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.work-tab-close:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.work-tab-open:focus-visible,
+.work-tab-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .workspace-head {
   display: flex;
   flex: none;
@@ -859,7 +957,7 @@ and the frames made for the spark step back. */
   overflow: auto;
 }
 
-#page {
+.page-frame {
   display: block;
   flex: 1;
   width: 100%;
@@ -874,7 +972,11 @@ and the frames made for the spark step back. */
   background: var(--surface);
 }
 
-.frame-stage.sized #page {
+.page-frame[hidden] {
+  display: none;
+}
+
+.frame-stage.sized .page-frame {
   flex: none;
   width: var(--preview-width);
   min-width: var(--preview-width);
@@ -1194,6 +1296,10 @@ and the frames made for the spark step back. */
 
 .chat-presence {
   background: var(--accent);
+}
+
+.agent-notify.on {
+  color: var(--accent);
 }
 
 .follow-option {
@@ -1572,7 +1678,7 @@ and the frames made for the spark step back. */
 
 .desk.stage .workspace { margin: 0; border: 0; border-radius: 0; }
 
-.desk.stage .sidebar, .desk.stage .chat-panel, .desk.stage .chat-divider, .desk.stage .screen-panel, .desk.stage .screen-divider, .desk.stage .workspace-head, .desk.stage .studio-bar, .desk.stage .preview-bar {
+.desk.stage .sidebar, .desk.stage .chat-panel, .desk.stage .chat-divider, .desk.stage .screen-panel, .desk.stage .screen-divider, .desk.stage .workspace-head, .desk.stage .studio-bar, .desk.stage .preview-bar, .desk.stage .work-tabs {
   display: none !important;
 }
 
