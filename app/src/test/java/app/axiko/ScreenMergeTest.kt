@@ -90,6 +90,35 @@ class ScreenMergeTest {
         assertTrue(result.diff.contains("@@ -2102,1 +2102,1 @@\n-end marker\n+end handler"))
     }
 
+    @Test fun dictionaryGetsTheMissingFactoryWordsAndKeepsLocalTranslations() {
+        val local = "{\r\n  \"Привет\": \"Hi there\",\r\n  \"Свой\": \"Mine\"\r\n}\r\n"
+        val factory = "{\n  \"Привет\": \"Hello\",\n  \"Новое\": \"New \\\"one\\\"\",\n  \"Новое\": \"New\",\n  \"Ещё\": \"More\"\n}\n"
+        val result = ScreenMerge.dictionary(local, factory)
+        assertEquals(
+            "{\r\n  \"Привет\": \"Hi there\",\r\n  \"Свой\": \"Mine\",\r\n  \"Новое\": \"New \\\"one\\\"\",\r\n  \"Ещё\": \"More\"\r\n}\r\n",
+            result.text,
+        )
+        assertTrue(result.diff.contains("+  \"Ещё\": \"More\""))
+        assertThrows(IllegalArgumentException::class.java) { ScreenMerge.dictionary(result.text, factory) }
+        assertThrows(IllegalArgumentException::class.java) { ScreenMerge.dictionary("{\"a\": ", factory) }
+    }
+
+    @Test fun dictionaryMergesTheShippedEnglishTable() {
+        val factory = java.io.File("src/main/assets/factory/ui/i18n/en.json").readText()
+        val lines = factory.trimEnd().lines()
+        val local = (lines.take(lines.size - 400).joinToString("\n").trimEnd(',') + "\n}\n")
+            .replace("\"Suspicion\"", "\"Doubt\"")
+        val merged = ScreenMerge.dictionary(local, factory).text
+        assertEquals(keys(factory), keys(merged))
+        val added = merged.lines().count { line -> KEY.containsMatchIn(line) } - local.lines().count { line -> KEY.containsMatchIn(line) }
+        assertEquals(keys(factory).size - keys(local).size, added)
+        assertTrue(merged.contains("\"Подозрение\": \"Doubt\""))
+        assertTrue(merged.startsWith(local.trimEnd().dropLast(1).trimEnd()))
+    }
+
+    private val KEY = Regex("^\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:")
+    private fun keys(text: String): Set<String> = text.lines().mapNotNull { KEY.find(it)?.groupValues?.get(1) }.toSet()
+
     private fun proposal(vararg edits: Pair<String, String>): String = JSONObject()
         .put("edits", JSONArray(edits.map { (find, replace) -> JSONObject().put("find", find).put("replace", replace) }))
         .toString()

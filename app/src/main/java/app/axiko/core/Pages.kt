@@ -485,6 +485,11 @@ class Bridge(val web: WebView, val name: String) : WebViewCompat.WebMessageListe
                 if (changed) activity.reloadPages()
             }
         }
+        // A translation table merges on the phone without a model and is shown before it is applied.
+        if (method == "suspicions.merge" && ScreenMerge.isDictionary(args.optString(0))) {
+            finish(true)
+            return
+        }
         val dialog = when (method) {
             "suspicions.dismiss" -> Triple("Снять подозрение?",
                 "Axiko скроет отметку для текущей заводской версии экрана. Рабочая версия сохранится.",

@@ -3158,18 +3158,19 @@
       review.panel.replaceChildren(actual, h('p', { class: 'value' }, 'Снять подозрение или изменить экран можно в Axiko на телефоне.'));
       return;
     }
-    const mergeAction = pending ? h('p', { class: 'value', role: 'status' }, 'Агент готовит объединение…') :
+    const dictionary = /^ui\/i18n\/[^/]+\.json$/.test(review.entry.path);
+    const mergeAction = pending ? h('p', { class: 'value', role: 'status' }, dictionary ? 'Собираю недостающие слова…' : 'Агент готовит объединение…') :
       ready ? h('section', { class: 'section' },
-        h('h3', {}, 'Предложение агента'),
+        h('h3', {}, dictionary ? 'Недостающие слова' : 'Предложение агента'),
         h('p', { class: 'value' }, 'Рабочая версия → объединённая'),
         suspicionDiff(merge.diff, 'Предлагаемые изменения'),
         h('button', { type: 'button', class: 'btn primary', onclick: () => changeSuspicion(review, 'applyMerge', merge.id) },
           'Применить объединение')) :
         h('div', { class: 'section' }, merge?.status === 'failed' &&
           h('p', { class: 'value', role: 'status' }, merge.error || 'Агенту не удалось объединить экран.'),
-          h('p', { class: 'value' }, 'Настроенная модель получит сравнение только этого экрана.'),
+          !dictionary && h('p', { class: 'value' }, 'Настроенная модель получит сравнение только этого экрана.'),
           h('div', {}, h('button', { type: 'button', class: 'btn primary', onclick: () => changeSuspicion(review, 'merge') },
-            'Объединить агентом')));
+            dictionary ? 'Добавить недостающие слова' : 'Объединить агентом')));
     review.panel.replaceChildren(actual, mergeAction,
       h('div', { class: 'suspicion-actions' },
         h('button', { type: 'button', class: 'btn', onclick: () => changeSuspicion(review, 'restore') },

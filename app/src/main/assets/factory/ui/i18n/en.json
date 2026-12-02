@@ -2612,5 +2612,16 @@
   "Axiko: не удалось прочитать событие: {}": "Axiko: could not read an event: {}",
   "Свернуть": "Collapse",
   "Телефон, 344 точки": "Phone, 344 points",
-  "Планшет, 690 точек": "Tablet, 690 points"
+  "Планшет, 690 точек": "Tablet, 690 points",
+  "Собираю недостающие слова…": "Collecting the missing words…",
+  "Недостающие слова": "Missing words",
+  "Добавить недостающие слова": "Add the missing words",
+  "Ответ модели не похож на набор правок.": "The model's reply is not a set of edits.",
+  "Агент не предложил правок для этого файла.": "The agent proposed no edits for this file.",
+  "Агент предложил слишком много правок сразу.": "The agent proposed too many edits at once.",
+  "Одна из правок модели составлена неверно.": "One of the model's edits is malformed.",
+  "Рабочий словарь не читается как JSON.": "The working dictionary is not valid JSON.",
+  "Заводской словарь не читается как JSON.": "The factory dictionary is not valid JSON.",
+  "В рабочем словаре уже есть все заводские слова.": "The working dictionary already has every factory word.",
+  "Не удалось объединить словари.": "Could not merge the dictionaries."
 }
