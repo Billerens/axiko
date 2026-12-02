@@ -5,6 +5,13 @@ exports.name = 'routine_set';
 exports.description = 'Завести, изменить или убрать рутину — то, что агент делает сам: по расписанию или когда что-то происходит на телефоне. ' +
   'Владелец говорит словами («каждое утро в 8 — сводка дня», «когда приходит уведомление от банка — запиши трату»), вы переводите это в when и do. ' +
   'В do пишите задание так, как дали бы его агенту в чате, со всем нужным: что сделать, откуда взять, что считать результатом. ' +
+  'mode: "agent" — при срабатывании агент получает do и решает сам (для того, что требует понимания); ' +
+  '"script" — выполняется script, без модели (для заранее известного: записать, переключить, отправить, посчитать); ' +
+  '"hybrid" — script, который зовёт агента через think(вопрос) только там, где без понимания не обойтись. ' +
+  'Что решается правилом, делайте script или hybrid: это мгновенно и бесплатно. ' +
+  'script — тело функции (event, routine, axiko, say, think): event = { kind: "schedule"|"notification"|"event"|"manual", name, data, at }, ' +
+  'у уведомления data = { app, package, title, text }; say(text) — уведомление владельцу; return "текст" — тоже уведомление, ничего не вернуть — промолчать. ' +
+  'Проверьте код через js_eval перед сохранением, не выполняя необратимого. ' +
   'Без id заводится новая; с id меняется существующая (routine_list покажет их).';
 exports.parameters = {
   type: 'object',
@@ -32,7 +39,9 @@ exports.parameters = {
       },
       required: ['kind']
     },
-    do: { type: 'string', description: 'Что сделать, когда сработает' },
+    do: { type: 'string', description: 'Что сделать, когда сработает: задание агенту или, для script и hybrid, описание того, что делает код' },
+    mode: { type: 'string', enum: ['agent', 'script', 'hybrid'], description: 'Кто выполняет: агент, код или код с агентом; по умолчанию agent' },
+    script: { type: 'string', description: 'Код для mode script и hybrid' },
     agent: { type: 'string', description: 'Кто выполняет; по умолчанию основной агент' },
     enabled: { type: 'boolean', description: 'false — выключить, не удаляя' },
     remove: { type: 'boolean', description: 'true — удалить рутину с этим id' }
@@ -45,7 +54,7 @@ exports.run = function (args) {
     routines.remove(args.id);
     return 'Рутина удалена.';
   }
-  if (args.id && !args.title && !args.when && !args.do && args.enabled !== undefined) {
+  if (args.id && !args.title && !args.when && !args.do && !args.mode && args.script === undefined && args.enabled !== undefined) {
     routines.enable(args.id, args.enabled);
     return args.enabled ? 'Рутина включена.' : 'Рутина выключена.';
   }

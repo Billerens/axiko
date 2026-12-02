@@ -1,7 +1,17 @@
-// Routines: things an agent does by itself — on a schedule, or when something happens on the
+// Routines: things the app does by itself — on a schedule, or when something happens on the
 // phone. The owner describes one in plain words; it is kept as
 //
-//   { id, title, when, do, agent, enabled, last: { at, ok, text } }
+//   { id, title, when, mode, do, script, agent, enabled, last: { at, ok, text, agent } }
+//
+//   mode: 'agent'  — the agent gets `do` and works it out (the default);
+//         'script' — `script` runs in the engine, no model at all;
+//         'hybrid' — `script` runs and calls the agent with think(question) only when it needs to.
+//   script: the body of a function of (event, routine, axiko, say, think):
+//         event   what set it off: { kind: 'schedule' | 'notification' | 'event' | 'manual', name, data, at }
+//                 (data: the notification { app, package, title, text } or the event's own fields)
+//         say(text)        a notification to the owner under the routine's title
+//         think(question)  hybrid only: the routine's agent gets `do`, the event and the question; returns its answer
+//         return a text to send it to the owner as a notification; nothing — stay silent.
 //
 //   when: { kind: 'daily', at: '08:00', days: [1, 2, 3, 4, 5] }   days: 1 = Monday … 7 = Sunday; none = every day
 //         { kind: 'every', minutes: 60 }
@@ -16,8 +26,9 @@
 //         { kind: 'event', name: 'call', state: 'ringing' | 'offhook' | 'idle', number: 'часть номера' }   a call rings, is answered, ends
 //   do:   what to do, as one would ask the agent in the chat
 //
-// When a routine fires, the agent gets `do` together with what set it off (the notification, the
-// time), works in a conversation of its own, and its answer goes to the owner as a notification.
+// When an agent routine fires, the agent gets `do` together with what set it off (the notification,
+// the time), works in a conversation of its own, and its answer goes to the owner as a notification.
+// write(id) asks the routine's agent to write `script` from `do`; it saves it with routine_set.
 var axiko = require('lib/axiko');
 var ai = require('lib/ai');
 
@@ -27,13 +38,24 @@ var lastFired = {};
 var listening = {};
 var EVENTS = ['power', 'headset', 'network', 'screen', 'bluetooth', 'battery', 'place', 'calendar', 'nfc', 'sms', 'call'];
 var CALLS = { ringing: 'входящий звонок', offhook: 'разговор', idle: 'звонок завершён' };
+var MODES = ['agent', 'script', 'hybrid'];
 var batteryLevel;
 var batteryLow = false;
+// Code being written by an agent right now, and what the last writing came to: { id: { at, ok, text } }.
+var writing = {};
+var wrote = {};
 
 function load() { return axiko.files.readJson(PATH, []); }
 function save(list) { axiko.files.writeJson(PATH, list); emit('routines', null); }
 
-exports.list = load;
+/** The routines, with `writing` and `wrote` for code an agent is writing or has written. */
+exports.list = function () {
+  return load().map(function (routine) {
+    if (writing[routine.id]) routine.writing = true;
+    if (wrote[routine.id]) routine.wrote = wrote[routine.id];
+    return routine;
+  });
+};
 
 function placeTitle(id) {
   try {
@@ -65,22 +87,64 @@ function describe(when) {
 }
 exports.describe = describe;
 
-/** Runs the routine now; cause says what set it off. Returns the agent's answer. */
-function run(id, cause) {
+function intro(routine, cause) {
+  return 'Это рутина «' + routine.title + '»: вы выполняете её сами, владелец сейчас не в чате и ответить на вопросы не может.\n' +
+    'Что её запустило: ' + (cause || 'расписание') + '.\n\nЧто сделать: ' + routine.do + '\n\n';
+}
+
+/** The routine's code as a function of (event, routine, axiko, say, think); throws on a syntax error. */
+function compile(script) {
+  return new Function('event', 'routine', 'axiko', 'say', 'think', String(script || ''));
+}
+
+/** Runs the routine's script; returns { text, agent } — agent: whether think() was called. */
+function runScript(routine, cause, event) {
+  if (!String(routine.script || '').trim()) throw new Error('У рутины ещё нет кода');
+  var used = false;
+  function say(text) {
+    axiko.notify({ title: routine.title, text: String(text), open: 'ui/routines/index.html' });
+  }
+  function think(question) {
+    if (routine.mode !== 'hybrid') throw new Error('think() есть только у рутины «алгоритм + агент»');
+    used = true;
+    var task = intro(routine, cause) + 'Алгоритм рутины спрашивает: ' + String(question || '') + '\n\n' +
+      'Ответ вернётся алгоритму, а не владельцу: ответьте ровно на вопрос, без вступлений.';
+    return String(ai.run(routine.agent || 'axiko', task) || '').trim();
+  }
+  var copy = JSON.parse(JSON.stringify({ id: routine.id, title: routine.title, when: routine.when, do: routine.do }));
+  var result = compile(routine.script)(event, copy, axiko, say, think);
+  return { text: result === undefined || result === null ? '' : String(result).trim(), agent: used };
+}
+
+/**
+ * Runs the routine now; cause says in words what set it off, event is the same as data
+ * ({ kind, name, data }; by hand when absent). Returns the answer that went to the owner.
+ */
+function run(id, cause, event) {
   var routine = load().filter(function (item) { return item.id === id; })[0];
   if (!routine) throw new Error('Нет рутины ' + id);
-  var task = 'Это рутина «' + routine.title + '»: вы выполняете её сами, владелец сейчас не в чате и ответить на вопросы не может.\n' +
-    'Что её запустило: ' + (cause || 'расписание') + '.\n\nЧто сделать: ' + routine.do + '\n\n' +
-    'Ваш ответ уйдёт владельцу уведомлением: напишите его коротко и по делу. Если сообщать нечего — ответьте одним словом «ничего».';
-  var outcome = { at: Date.now(), ok: true, text: '' };
+  var mode = MODES.indexOf(routine.mode) >= 0 ? routine.mode : 'agent';
+  var happened = event || { kind: 'manual' };
+  happened.at = happened.at || Date.now();
+  var outcome = { at: Date.now(), ok: true, text: '', agent: mode === 'agent' };
   try {
-    outcome.text = String(ai.run(routine.agent || 'axiko', task) || '').trim();
+    if (mode === 'agent') {
+      var task = intro(routine, cause) +
+        'Ваш ответ уйдёт владельцу уведомлением: напишите его коротко и по делу. Если сообщать нечего — ответьте одним словом «ничего».';
+      outcome.text = String(ai.run(routine.agent || 'axiko', task) || '').trim();
+    } else {
+      var made = runScript(routine, cause, happened);
+      outcome.text = made.text;
+      outcome.agent = made.agent;
+    }
   } catch (error) {
     outcome.ok = false;
     outcome.text = String(error && error.message ? error.message : error);
   }
   var list = load();
-  list.forEach(function (item) { if (item.id === id) item.last = { at: outcome.at, ok: outcome.ok, text: outcome.text.slice(0, 600) }; });
+  list.forEach(function (item) {
+    if (item.id === id) item.last = { at: outcome.at, ok: outcome.ok, text: outcome.text.slice(0, 600), agent: outcome.agent };
+  });
   save(list);
   if (!outcome.ok) axiko.notify({ title: 'Рутина «' + routine.title + '» не выполнена', text: outcome.text, open: 'ui/routines/index.html' });
   else if (outcome.text && !/^ничего[.!]?$/i.test(outcome.text)) axiko.notify({ title: routine.title, text: outcome.text, open: 'ui/routines/index.html' });
@@ -88,12 +152,12 @@ function run(id, cause) {
 }
 exports.run = run;
 
-function fire(routine, cause) {
+function fire(routine, cause, event) {
   var now = Date.now();
   if (now - (lastFired[routine.id] || 0) < QUIET_MS) return;
   lastFired[routine.id] = now;
   spawn(function () {
-    try { run(routine.id, cause); } catch (error) { console.error('routine ' + routine.id + ': ' + error); }
+    try { run(routine.id, cause, event); } catch (error) { console.error('routine ' + routine.id + ': ' + error); }
   });
 }
 
@@ -143,7 +207,7 @@ function arm() {
       var now = load().filter(function (item) { return item.id === routine.id; })[0];
       if (!now || !now.enabled) return;
       if (now.when.kind === 'daily' && now.when.days && now.when.days.length && now.when.days.indexOf(today()) < 0) return;
-      fire(now, 'расписание, ' + describe(now.when));
+      fire(now, 'расписание, ' + describe(now.when), { kind: 'schedule' });
     });
   });
   Object.keys(native('job.list')).forEach(function (key) {
@@ -161,7 +225,7 @@ function arm() {
         var from = (notice.app || '') + ' ' + (notice.package || '');
         var said = (notice.title || '') + ' ' + (notice.text || '');
         if (has(from, when.app) && has(said, when.contains)) {
-          fire(routine, 'уведомление от «' + (notice.app || notice.package || '') + '»: ' + said.trim().slice(0, 800));
+          fire(routine, 'уведомление от «' + (notice.app || notice.package || '') + '»: ' + said.trim().slice(0, 800), { kind: 'notification', data: notice });
         }
       });
     }, 'routines');
@@ -183,7 +247,7 @@ function arm() {
         if (!routine.enabled || when.kind !== 'event' || when.name !== name) return;
         if (name === 'battery') news.crossed = news.before > Number(when.level) && data.level <= Number(when.level);
         if (!wanted(name, when, data, news)) return;
-        fire(routine, 'событие ' + name + ': ' + JSON.stringify(data));
+        fire(routine, 'событие ' + name + ': ' + JSON.stringify(data), { kind: 'event', name: name, data: data });
       });
     }, 'routines');
   });
@@ -206,6 +270,10 @@ exports.set = function (routine) {
     throw new Error('Для батареи: state "low" или level от 1 до 99');
   }
   if (when.kind === 'event' && when.name === 'place' && !when.place) throw new Error('Для места нужен place — id места');
+  if (routine.mode !== undefined && MODES.indexOf(routine.mode) < 0) throw new Error('mode: agent, script или hybrid');
+  if (routine.script) {
+    try { compile(routine.script); } catch (error) { throw new Error('Ошибка в коде: ' + (error && error.message ? error.message : error)); }
+  }
   var list = load();
   var saved = null;
   if (routine.id) list.forEach(function (item) { if (item.id === routine.id) saved = item; });
@@ -217,10 +285,60 @@ exports.set = function (routine) {
   saved.when = when;
   saved.do = routine.do;
   saved.agent = routine.agent || saved.agent || 'axiko';
+  saved.mode = routine.mode || saved.mode || 'agent';
+  if (routine.script !== undefined) saved.script = String(routine.script || '');
   if (routine.enabled !== undefined) saved.enabled = Boolean(routine.enabled);
   save(list);
   arm();
   return saved;
+};
+
+function writeTask(routine) {
+  var hybrid = routine.mode === 'hybrid';
+  return 'Напишите код для рутины «' + routine.title + '» (id ' + routine.id + '). Срабатывает: ' + describe(routine.when) + '.\n' +
+    'Режим: ' + (hybrid ? 'алгоритм + агент' : 'алгоритм, без модели') + '.\nЧто она должна делать: ' + routine.do + '\n\n' +
+    'Код — тело функции (event, routine, axiko, say, think); он выполняется в движке так же, как js_eval: есть require(...), native(...), ' +
+    'Packages и всё из справки agent/api.md. event: { kind: "schedule" | "notification" | "event" | "manual", name, data, at }; ' +
+    'у уведомления data = { app, package, title, text }, у события — его поля из справки. ' +
+    'say(text) — уведомление владельцу; return "текст" — тоже уведомление; ничего не вернуть — промолчать.\n' +
+    (hybrid
+      ? 'think(вопрос) спрашивает агента рутины и возвращает его ответ строкой. Зовите его только там, где без понимания не обойтись ' +
+        '(разобрать свободный текст, решить неочевидное); всё, что решается правилом, делайте кодом.\n'
+      : 'Модели здесь нет: всё решается кодом.\n') +
+    (routine.script ? 'Сейчас код такой:\n' + routine.script + '\n' : '') +
+    '\nПроверьте код через js_eval на выдуманном event, но то, что нельзя отменить (отправить, удалить, позвонить), на проверке не выполняйте. ' +
+    'Сохраните код инструментом routine_set: { id: "' + routine.id + '", script: "…" }. Ответьте одной фразой: что код делает.';
+}
+
+/**
+ * Asks the main agent to write the routine's code from its `do`, in the background. Returns false
+ * when it is already being written; list() shows `writing`, then `wrote` with the agent's answer.
+ */
+exports.write = function (id) {
+  var routine = load().filter(function (item) { return item.id === id; })[0];
+  if (!routine) throw new Error('Нет рутины ' + id);
+  if (writing[id]) return false;
+  writing[id] = true;
+  delete wrote[id];
+  emit('routines', null);
+  spawn(function () {
+    var result = { at: Date.now(), ok: true, text: '' };
+    try {
+      result.text = String(ai.run('axiko', writeTask(routine)) || '').trim();
+      var now = load().filter(function (item) { return item.id === id; })[0];
+      if (!now || !String(now.script || '').trim()) {
+        result.ok = false;
+        result.text = result.text || 'Код не сохранён';
+      }
+    } catch (error) {
+      result.ok = false;
+      result.text = String(error && error.message ? error.message : error);
+    }
+    delete writing[id];
+    wrote[id] = result;
+    emit('routines', null);
+  });
+  return true;
 };
 
 exports.enable = function (id, on) {

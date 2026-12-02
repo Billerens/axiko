@@ -534,6 +534,39 @@ check('routines: set, armed, removed', function () {
   expect(!routines.list().some(function (item) { return item.id === made.id; }), 'рутина не удалилась');
 });
 
+check('memory: a note is corrected, given a term and forgotten', function () {
+  var memory = require('lib/memory');
+  var id = memory.save('Проверочная запись: владелец держит кактус по имени Кузя.', 'проверка', 'axiko');
+  try {
+    expect(memory.similar('Проверочная запись: владелец держит кактус по имени Кузя.', 1).some(memory.duplicate), 'повтор не узнан');
+    memory.save('Проверочная запись: кактуса владельца зовут Фёдор.', 'проверка', 'axiko', { replaces: id, until: '2000-01-01' });
+    var note = memory.get(id);
+    expect(note.text.indexOf('Фёдор') >= 0, 'запись не заменена');
+    expect(!memory.search('кактус Фёдор').some(function (row) { return row.id === id; }), 'истёкшая запись нашлась');
+    expect(memory.search('кактус Фёдор', 8, { all: true }).some(function (row) { return row.id === id; }), 'истёкшая запись потерялась');
+  } finally {
+    memory.remove(id);
+  }
+  expect(!memory.get(id), 'запись не стёрлась');
+});
+
+check('routines: an algorithm runs without the model', function () {
+  var routines = require('lib/routines');
+  var made = routines.set({ title: 'Проверочный алгоритм', mode: 'script', when: { kind: 'daily', at: '03:34' }, do: 'вернуть тип события',
+    // «ничего» is not sent to the owner: the check leaves no notification behind.
+    script: 'return event.kind === "notification" ? "ничего" : "не то событие";' });
+  try {
+    routines.run(made.id, 'проверка', { kind: 'notification', data: { app: 'x', text: 'y' } });
+    var last = routines.list().filter(function (item) { return item.id === made.id; })[0].last;
+    expect(last.ok && last.text === 'ничего' && !last.agent, 'алгоритм не выполнился: ' + JSON.stringify(last));
+    var bad = false;
+    try { routines.set({ id: made.id, title: 'x', mode: 'script', when: { kind: 'daily', at: '03:34' }, do: 'y', script: 'return (' }); } catch (error) { bad = true; }
+    expect(bad, 'принят код с ошибкой');
+  } finally {
+    routines.remove(made.id);
+  }
+});
+
 check('drafts: a rework stays apart until taken', function () {
   var D = P.core.Drafts.INSTANCE;
   var files = require('lib/axiko').files;

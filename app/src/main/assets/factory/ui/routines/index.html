@@ -122,6 +122,29 @@
     color: var(--danger);
   }
 
+  .code {
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow-x: auto;
+    tab-size: 2;
+  }
+
+  .wrote {
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .wrote.bad {
+    color: var(--danger);
+  }
+
+  .wrote:empty {
+    display: none;
+  }
+
   .last-head {
     font-size: 13px;
     color: var(--ink-2);
@@ -136,7 +159,7 @@
   </header>
 
   <section class="section">
-    <p class="muted small">То, что ассистент делает сам: по расписанию или когда на телефоне что-то происходит. Опишите словами — он заведёт.</p>
+    <p class="muted small">То, что приложение делает само: по расписанию или когда на телефоне что-то происходит. Опишите словами — агент заведёт.</p>
     <div class="row">
       <input class="input grow" id="wish" placeholder="Каждое утро в 8 — сводка дня">
       <button class="btn primary" id="create">Завести</button>
@@ -197,8 +220,17 @@
     call: [['number', 'Номер', 'Любой номер']],
   };
 
+  // Who carries a routine out: [mode, label, icon].
+  const MODES = [
+    ['agent', 'Агент', 'bot'],
+    ['script', 'Алгоритм', 'code'],
+    ['hybrid', 'Алгоритм + агент', 'spark'],
+  ];
+
   let places = [];
   let agents = [];
+  // While a sheet is open: what it does with a fresh list of routines.
+  let sheetWatch = null;
 
   const label = (list, value) => {
     const found = list.find(item => item[0] === value);
@@ -250,17 +282,26 @@
   }
 
   function edit(routine) {
-    const fresh = !routine;
+    let fresh = !routine;
     const source = routine || { title: '', do: '', when: { kind: 'daily', at: '08:00' }, agent: 'axiko' };
     const draft = Object.assign({ at: '08:00', minutes: 60, name: 'power', level: 20 }, source.when);
     if (draft.name === 'battery' && draft.state !== 'low') draft.state = '';
     let unit = draft.minutes >= 60 && draft.minutes % 60 === 0 ? 60 : 1;
     let agent = source.agent || 'axiko';
+    let mode = source.mode || 'agent';
+    let writing = Boolean(source.writing);
 
     const title = h('input', { class: 'input', value: source.title, placeholder: 'Утренняя сводка' });
     const task = h('textarea', { class: 'input', rows: 6, placeholder: 'Что сделать — так, как попросили бы в чате' });
     task.value = source.do;
+    const taskName = h('span', {});
+    const code = h('textarea', { class: 'input code', rows: 12, spellcheck: false, autocapitalize: 'off', placeholder: 'return \'Готово\';' });
+    code.value = source.script || '';
+    const wrote = h('div', { class: 'small wrote', 'data-raw': '' });
+    const writeButton = h('button', { type: 'button', class: 'btn soft', onclick: () => writeCode() });
+    const codeField = h('div', { class: 'field' }, h('span', {}, 'Код'), code, wrote, writeButton);
     const box = h('div', { class: 'when-box' });
+    const modeBox = h('div');
     const agentBox = h('div');
 
     function words(field, text, placeholder) {
@@ -365,10 +406,32 @@
       if (draft.kind === 'notification') parts.push(...notification());
       if (draft.kind === 'event') parts.push(...event());
       box.replaceChildren(...parts.filter(Boolean));
-      agentBox.replaceChildren(agents.length > 1
+      modeBox.replaceChildren(group('Как выполнять', chips(MODES, mode, next => { mode = next; draw(); })));
+      taskName.textContent = ui.t(mode === 'agent' ? 'Задание агенту' : 'Что делать');
+      codeField.hidden = mode === 'agent';
+      code.disabled = writing;
+      writeButton.disabled = writing;
+      writeButton.replaceChildren(ui.icon('spark'), ui.t(writing ? 'Агент пишет код' : code.value.trim() ? 'Переписать код по заданию' : 'Написать код по заданию'));
+      agentBox.replaceChildren(agents.length > 1 && mode !== 'script'
         ? group('Кто выполняет', chips(agents.map(item => [item.id, item.title || item.id, ui.mark(item)]), agent, id => { agent = id; draw(); }))
         : '');
     }
+
+    // The list changed (render() calls this while the sheet is open): the code the agent wrote comes in.
+    sheetWatch = list => {
+      const now = list.find(item => item.id === source.id);
+      if (!now) return;
+      const done = writing && !now.writing;
+      writing = Boolean(now.writing);
+      if (done) {
+        code.value = now.script || code.value;
+        if (now.wrote) {
+          wrote.className = 'small wrote' + (now.wrote.ok ? '' : ' bad');
+          wrote.textContent = now.wrote.text;
+        }
+      }
+      draw();
+    };
 
     /** The condition as lib/routines.js keeps it: only the fields of the chosen kind, nothing empty. */
     function condition() {
@@ -384,17 +447,45 @@
       return made;
     }
 
-    async function save() {
+    /** Saves what the sheet holds; returns the saved routine, or null when something is missing. */
+    async function persist() {
       const name = title.value.trim();
       const what = task.value.trim();
-      if (!name) { title.focus(); ui.toast('Назовите рутину'); return; }
-      if (draft.kind === 'event' && draft.name === 'place' && !draft.place) { ui.toast('Выберите место'); return; }
-      if (!what) { task.focus(); ui.toast('Напишите, что делать'); return; }
+      if (!name) { title.focus(); ui.toast('Назовите рутину'); return null; }
+      if (draft.kind === 'event' && draft.name === 'place' && !draft.place) { ui.toast('Выберите место'); return null; }
+      if (!what) { task.focus(); ui.toast('Напишите, что делать'); return null; }
       try {
-        await lib('set', { id: source.id, title: name, when: condition(), do: what, agent });
-        close();
-        render();
+        const saved = await lib('set', { id: source.id, title: name, when: condition(), do: what, agent, mode, script: code.value });
+        source.id = saved.id;
+        fresh = false;
+        return saved;
       } catch (error) {
+        ui.toast(error.message);
+        return null;
+      }
+    }
+
+    async function save() {
+      if (mode !== 'agent' && !code.value.trim() && !writing) {
+        code.focus();
+        ui.toast('Напишите код или попросите агента');
+        return;
+      }
+      if (!(await persist())) return;
+      close();
+      render();
+    }
+
+    async function writeCode() {
+      if (!(await persist())) return;
+      wrote.textContent = '';
+      writing = true;
+      draw();
+      try {
+        await lib('write', source.id);
+      } catch (error) {
+        writing = false;
+        draw();
         ui.toast(error.message);
       }
     }
@@ -405,10 +496,13 @@
       h('h3', fresh ? {} : { 'data-raw': '' }, fresh ? 'Новая рутина' : source.title),
       h('label', { class: 'field' }, h('span', {}, 'Название'), title),
       group('Когда', box),
-      h('label', { class: 'field' }, h('span', {}, 'Что делать'), task),
+      modeBox,
+      h('label', { class: 'field' }, taskName, task),
+      codeField,
       agentBox,
       last && group('Последний запуск', h('div', { class: 'last-run' + (last.ok ? '' : ' bad') },
-        h('div', { class: 'last-head' }, ui.raw(ui.ago(last.at)), ' · ', last.ok ? 'выполнена' : 'не выполнена'),
+        h('div', { class: 'last-head' }, ui.raw(ui.ago(last.at)), ' · ', last.ok ? 'выполнена' : 'не выполнена',
+          mode !== 'agent' && last.agent && [' · ', 'с агентом']),
         h('div', { 'data-raw': '', html: ui.md(last.text || '') }))),
       h('div', { class: 'actions' },
         fresh
@@ -420,12 +514,13 @@
             render();
           } }, 'Удалить'),
         h('button', { class: 'btn primary', onclick: save }, 'Сохранить')),
-    ]);
+    ], () => { sheetWatch = null; });
     if (fresh) title.focus();
   }
 
   async function render() {
     const list = await lib('list');
+    if (sheetWatch) sheetWatch(list);
     const box = document.getElementById('list');
     if (!list.length) {
       box.replaceChildren(h('div', { class: 'empty' }, 'Пока ни одной. Примеры: «когда приходит уведомление от банка — записывай трату», «по будням в 9 напоминай про воду», «каждый час проверяй почту и говори только о важном».'));
@@ -438,8 +533,10 @@
         h('button', { class: 'grow routine-open', onclick: () => edit(routine) },
           h('div', { class: 'routine-title', 'data-raw': '' }, routine.title),
           h('div', { class: 'when' }, ui.raw(when(routine.when || {}))),
-          routine.last && h('div', { class: 'last' + (routine.last.ok ? '' : ' bad') },
-            ui.raw(ui.ago(routine.last.at)), ' · ', routine.last.ok ? 'выполнена' : 'не выполнена')),
+          h('div', { class: 'last' + (routine.last && !routine.last.ok ? ' bad' : '') },
+            label(MODES, routine.mode || 'agent'),
+            routine.writing && [' · ', 'пишется код'],
+            routine.last && [' · ', ui.raw(ui.ago(routine.last.at)), ' · ', routine.last.ok ? 'выполнена' : 'не выполнена'])),
         h('button', { class: 'icon-btn', 'aria-label': 'Запустить сейчас', title: 'Запустить сейчас', onclick: event => {
           const button = event.currentTarget;
           button.disabled = true;
@@ -480,7 +577,7 @@
   }).finally(render);
   ui.tour.offer('routines', [
     { target: '#wish', title: 'Рутины', text: 'То, что приложение делает само: по расписанию или по событию. Опишите словами — «каждое утро в 8 рассказывай погоду», «когда приходит письмо от банка, запиши трату».' },
-    { target: '#add', title: 'Вручную', text: 'Плюс открывает рутину без чата: выберите, когда она срабатывает и что делать.' },
+    { target: '#add', title: 'Вручную', text: 'Плюс открывает рутину без чата: выберите, когда она срабатывает и кто её выполняет — агент, алгоритм или алгоритм, который зовёт агента только при необходимости.' },
     { target: '#list', title: 'Что уже заведено', text: 'Нажмите на рутину, чтобы поменять условие, задание или исполнителя и прочитать ответ прошлого запуска.' },
   ]);
 </script>

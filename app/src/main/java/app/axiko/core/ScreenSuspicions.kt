@@ -66,6 +66,7 @@ internal object ScreenSuspicions {
         "tools/web_search.js" to "Инструмент web_search",
         "tools/memory_save.js" to "Инструмент memory_save",
         "tools/memory_search.js" to "Инструмент memory_search",
+        "tools/memory_forget.js" to "Инструмент memory_forget",
         "tools/base_add.js" to "Инструмент base_add",
         "tools/base_find.js" to "Инструмент base_find",
         "tools/module_check.js" to "Инструмент module_check",

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Память</title>
+<link rel="stylesheet" href="/ui/kit/kit.css">
+<style>
+  .note {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .note-text {
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+
+  .note-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  .note-meta .gone {
+    color: var(--danger);
+  }
+
+  .note-meta .new {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .note.old .note-text {
+    color: var(--ink-3);
+  }
+
+  .settings > * {
+    flex-wrap: wrap;
+  }
+
+  .settings .chips {
+    width: 100%;
+  }
+
+  .count {
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+
+  .chip.on .count {
+    color: inherit;
+  }
+
+  .pair {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .pair .input {
+    flex: 1;
+    min-width: 9em;
+  }
+</style>
+<body>
+<main class="page">
+  <header class="topbar">
+    <button class="icon-btn" onclick="axiko.back()" aria-label="Назад" data-icon="back"></button>
+    <h1>Память</h1>
+    <button class="icon-btn" id="add" aria-label="Новая запись" title="Новая запись" data-icon="plus"></button>
+  </header>
+
+  <section class="section">
+    <input class="input" id="query" type="search" placeholder="Найти в памяти">
+    <div class="chips" id="filters"></div>
+    <div id="bulk"></div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section class="section">
+    <h2 class="small muted">Как работает память</h2>
+    <div class="list settings" id="settings"></div>
+  </section>
+</main>
+<script src="/ui/kit/kit.js"></script>
+<script>
+  // Notes of the long-term memory (lib/memory.js) and the owner's settings for it.
+  const h = ui.h;
+  const lib = (fn, ...args) => axiko.call('lib/memory.js', fn, ...args);
+  const routines = (fn, ...args) => axiko.call('lib/routines.js', fn, ...args);
+  const SOURCES = { agent: 'Записал агент', auto: 'Из разговора', owner: 'Вы' };
+  const TIDY = 'memory-tidy';
+  const TIDY_TASK = 'Приведите долгую память в порядок. Пройдите все записи (memory_search без запроса, порциями по 50): ' +
+    'слейте повторы в одну запись (memory_save с replaces, лишние — memory_forget), исправьте противоречия в пользу более новой записи, ' +
+    'сотрите записи с истёкшим сроком и то, что явно устарело. Затем прочитайте agent/memory.md: то, что не нужно в каждом разговоре, ' +
+    'перенесите в долгую память и уберите из файла. Ничего не выдумывайте. Ответьте одной строкой, что изменилось, или «ничего».';
+
+  let show = 'all';
+  let agentFilter = '';
+  let agents = [];
+  let searchTimer = null;
+
+  const day = time => new Date(Number(time)).toLocaleDateString(window.__lang || 'ru', { day: 'numeric', month: 'long', year: 'numeric' });
+  const isoDay = time => {
+    const date = new Date(Number(time));
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+  };
+  const agentTitle = id => (agents.find(agent => agent.id === id) || {}).title || id;
+
+  function chips(options, value, pick) {
+    return h('div', { class: 'chips' }, options.map(([option, text, extra]) => h('button', {
+      type: 'button',
+      class: 'chip' + (option === value ? ' on' : ''),
+      'aria-pressed': String(option === value),
+      onclick: () => pick(option),
+    }, text, extra !== undefined && h('span', { class: 'count' }, ui.raw(' ' + extra)))));
+  }
+
+  function edit(note) {
+    const fresh = !note;
+    const text = h('textarea', { class: 'input', rows: 4, placeholder: 'Например: владелец не ест острое' });
+    text.value = note ? note.text : '';
+    const tags = h('input', { class: 'input', value: note ? note.tags || '' : '', placeholder: 'здоровье, еда' });
+    const until = h('input', { class: 'input', type: 'date', value: note && note.until ? isoDay(note.until) : '' });
+    const clear = h('button', { type: 'button', class: 'btn small', onclick: () => { until.value = ''; } }, 'Без срока');
+    if (note && note.fresh) lib('seen', [note.id]).then(render);
+    const close = ui.sheet([
+      h('h3', {}, fresh ? 'Новая запись' : 'Запись'),
+      h('label', { class: 'field' }, h('span', {}, 'Что помнить'), text),
+      h('label', { class: 'field' }, h('span', {}, 'Слова для поиска'), tags),
+      h('div', { class: 'field' }, h('span', {}, 'Верно до'), h('div', { class: 'pair' }, until, clear)),
+      note && h('p', { class: 'small muted' }, ui.raw(day(note.time) + ' · ' + ui.t(SOURCES[note.source || 'agent'] || SOURCES.agent) +
+        (note.agent ? ' · ' + agentTitle(note.agent) : ''))),
+      h('div', { class: 'actions' },
+        fresh
+          ? h('button', { class: 'btn', onclick: () => close() }, 'Отмена')
+          : h('button', { class: 'btn danger', onclick: async () => {
+            if (!(await ui.confirm('Стереть эту запись?', 'Стереть', true))) return;
+            await lib('remove', note.id);
+            close();
+            render();
+          } }, 'Стереть'),
+        h('button', { class: 'btn primary', onclick: async () => {
+          const value = text.value.trim();
+          if (!value) { text.focus(); return; }
+          try {
+            if (fresh) await lib('save', value, tags.value.trim(), '', { source: 'owner', until: until.value || null });
+            else await lib('update', note.id, { text: value, tags: tags.value.trim(), until: until.value || null, fresh: 0 });
+            close();
+            render();
+          } catch (error) {
+            ui.toast(error.message);
+          }
+        } }, 'Сохранить')),
+    ]);
+    if (fresh) text.focus();
+  }
+
+  async function render() {
+    const query = document.getElementById('query').value.trim();
+    const { items, counts } = await lib('list', { query, show, agent: agentFilter });
+    document.getElementById('filters').replaceChildren(chips([
+      ['all', 'Все', counts.all],
+      ['new', 'Новые из разговоров', counts.new],
+      ['expired', 'Истёкшие', counts.expired],
+    ], show, next => { show = next; render(); }),
+    agents.length > 1 && chips([['', 'Все агенты']].concat(agents.map(agent => [agent.id, agent.title || agent.id])), agentFilter, next => { agentFilter = next; render(); }));
+    const bulk = [];
+    if (show === 'new' && counts.new) {
+      bulk.push(h('button', { class: 'btn small', onclick: async () => { await lib('seen'); render(); } }, ui.icon('check'), 'Отметить все просмотренными'));
+    }
+    if (show === 'expired' && counts.expired) {
+      bulk.push(h('button', { class: 'btn small danger', onclick: async () => {
+        if (!(await ui.confirm('Стереть все истёкшие записи?', 'Стереть', true))) return;
+        await lib('removeExpired');
+        render();
+      } }, ui.icon('trash'), 'Стереть истёкшие'));
+    }
+    document.getElementById('bulk').replaceChildren(...bulk);
+    const box = document.getElementById('list');
+    if (!items.length) {
+      box.replaceChildren(h('div', { class: 'empty' }, query ? 'Ничего не нашлось' : show === 'all' ? 'Пока пусто. Агент запоминает сам, а запись можно добавить плюсом.' : 'Здесь пусто'));
+      return;
+    }
+    const at = Date.now();
+    box.replaceChildren(...items.map(note => {
+      const gone = note.until && note.until <= at;
+      return h('button', { class: 'note' + (gone ? ' old' : ''), onclick: () => edit(note) },
+        h('div', { class: 'note-text', 'data-raw': '' }, note.text),
+        h('div', { class: 'note-meta' },
+          note.fresh ? h('span', { class: 'new' }, 'новая') : null,
+          h('span', {}, ui.raw(day(note.time))),
+          h('span', {}, SOURCES[note.source || 'agent'] || SOURCES.agent),
+          note.agent && agents.length > 1 && h('span', {}, ui.raw(agentTitle(note.agent))),
+          note.until && h('span', { class: gone ? 'gone' : '' }, ui.raw(ui.t(gone ? 'истекла {}' : 'до {}', day(note.until)))),
+          note.tags && h('span', { 'data-raw': '' }, note.tags)));
+    }));
+  }
+
+  async function pref(key, fallback) {
+    const value = await axiko.native('pref.get', key);
+    return value === null || value === undefined || value === '' ? fallback : String(value);
+  }
+
+  function toggle(title, on, change) {
+    const input = h('input', { type: 'checkbox', class: 'switch', checked: on, 'aria-label': title });
+    input.onchange = () => change(input.checked);
+    return [h('span', { class: 'grow' }, title), input];
+  }
+
+  async function renderSettings() {
+    const [recall, count, remember, after, list] = await Promise.all([
+      pref('memory.recall', 'on'), pref('memory.recall.count', '4'),
+      pref('memory.remember', 'off'), pref('memory.remember.after', '10'),
+      routines('list').catch(() => []),
+    ]);
+    const tidy = list.find(item => item.id === TIDY);
+    const set = async (key, value) => { await axiko.native('pref.set', key, value); renderSettings(); };
+    document.getElementById('settings').replaceChildren(...[
+      h('div', {},
+        ...toggle('Подсказывать агенту из памяти', recall !== 'off', on => set('memory.recall', on ? 'on' : 'off')),
+        recall !== 'off' && h('div', { class: 'field grow' }, h('span', {}, 'Записей к сообщению'),
+          chips(['2', '4', '6', '8'].map(value => [value, value]), count, value => set('memory.recall.count', value)))),
+      h('div', {},
+        ...toggle('Запоминать из разговоров', remember === 'on', on => set('memory.remember', on ? 'on' : 'off')),
+        remember === 'on' && h('div', { class: 'field grow' }, h('span', {}, 'Когда разговор затих на'),
+          chips([['5', '5 мин'], ['10', '10 мин'], ['30', '30 мин'], ['60', '1 ч']], after, value => set('memory.remember.after', value)))),
+      remember === 'on' && h('button', { onclick: () => axiko.open('ui/settings/index.html') },
+        h('span', { class: 'grow' }, h('div', {}, 'Модель для запоминания'),
+          h('div', { class: 'small muted' }, 'Настройки → Кто на какой модели → Запоминание из разговоров')),
+        ui.icon('right')),
+      h('div', {},
+        ...toggle('Уборка раз в неделю', Boolean(tidy && tidy.enabled), async on => {
+          try {
+            if (tidy) await routines('enable', TIDY, on);
+            else if (on) await routines('set', { id: TIDY, title: 'Уборка памяти', mode: 'agent', when: { kind: 'daily', at: '04:00', days: [7] }, do: TIDY_TASK, enabled: true });
+          } catch (error) {
+            ui.toast(error.message);
+          }
+          renderSettings();
+        })),
+      tidy && h('button', { onclick: () => axiko.open('ui/routines/index.html') },
+        h('span', { class: 'grow' }, h('div', {}, 'Рутина «Уборка памяти»'),
+          h('div', { class: 'small muted' }, ui.raw(ui.t('Каждое воскресенье в {}', tidy.when.at || '04:00')))),
+        ui.icon('right')),
+    ].filter(Boolean));
+  }
+
+  document.getElementById('add').onclick = () => edit(null);
+  document.getElementById('query').oninput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(render, 250);
+  };
+  axiko.on('memory', render);
+  axiko.on('routines', renderSettings);
+  axiko.native('agent.list').catch(() => []).then(list => { agents = list || []; }).finally(() => {
+    render();
+    renderSettings();
+  });
+  ui.tour.offer('memory', [
+    { target: '#list', title: 'Память', text: 'То, что агенты запомнили о вас. Нажмите на запись, чтобы поправить её, поставить срок или стереть.' },
+    { target: '#settings', title: 'Как работает память', text: 'Подсказки подкладывают агенту подходящие записи к вашему сообщению. Запоминание само выбирает из затихших разговоров, что стоит помнить.' },
+  ]);
+</script>
+</body>
+</html>

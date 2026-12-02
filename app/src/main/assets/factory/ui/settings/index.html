@@ -758,6 +758,7 @@
     rows.push(roleRow('helper', 'Помощники: модель попроще', 'Простые части работы, которые раздаёт агент'));
     modules.forEach(module => (module.models || []).forEach(model =>
       rows.push(roleRow(model.id, model.title || model.id, 'Модуль «' + module.title + '»'))));
+    rows.push(roleRow('memory', 'Запоминание из разговоров', 'Выбирает из разговоров, что стоит помнить'));
     rows.push(roleRow('embed', 'Поиск по смыслу в памяти', 'Модель эмбеддингов; без неё память ищет по словам', true));
     document.getElementById('roles').replaceChildren(...rows);
     renderSpecializedCatalog();

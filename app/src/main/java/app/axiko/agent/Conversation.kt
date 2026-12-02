@@ -140,6 +140,13 @@ class Conversation(
     /** The conversation as the API takes it, without the system message. */
     private val messages = ArrayList<JSONObject>()
 
+    /** Notes of the long-term memory already put beside the owner's messages in this chat. */
+    private val recalled = java.util.Collections.synchronizedSet(HashSet<Long>())
+
+    /** The owner's own chat with this agent: the long-term memory helps here and learns from it. */
+    private val ownersChat: Boolean get() = lasting && persist && parent == null && !chatParticipant && thread.isNotEmpty()
+    private val memoryKey: String get() = "$id/$thread"
+
     /** Advances the model context without removing any owner-visible messages or their marks. */
     private var contextFold: TranscriptFold? = null
 
@@ -1245,7 +1252,9 @@ class Conversation(
         }
         if (replay == null) {
             // The screen note rides inside the message, so the prompt before it stays cacheable.
-            val said = text + (aside?.let { "\n\n[$it]" } ?: "")
+            MemoryHints.busy(memoryKey)
+            val hint = if (ownersChat) MemoryHints.recall(id, text, recalled) else null
+            val said = text + (aside?.let { "\n\n[$it]" } ?: "") + (hint?.let { "\n\n$it" } ?: "")
             aside = null
             append(JSONObject().put("role", "user").put("content", if (where.isNullOrBlank()) said else "$said\n\n$WHERE_OPEN$where]"))
             emit(JSONObject().put("type", "user").put("text", text))
@@ -1513,6 +1522,7 @@ class Conversation(
         }
         emitQueue()
         emit(JSONObject().put("type", "idle").put("more", next != null))
+        if (next == null && ownersChat) MemoryHints.idle(memoryKey, id, synchronized(messages) { ArrayList(messages) })
         if (next != null) worker.execute { turn(next.text, next.attached, next.where, browserVoice = next.browserVoice) }
     }
 
@@ -2028,10 +2038,11 @@ class Conversation(
 
         /** What an agent on a phone-sized model works with when it names no tools of its own. */
         private val LIGHT_TOOLS = listOf("ask_owner", "chat_find", "chat_open", "chat_invite", "chat_present", "chat_poll_result", "command_register", "goal_update", "fs_list", "fs_read", "fs_write",
-            "fs_edit", "js_eval", "web_search", "web_read", "memory_save", "memory_search", "specialized_models", "specialized_run", "specialized_job")
+            "fs_edit", "js_eval", "web_search", "web_read", "memory_save", "memory_search", "memory_forget", "specialized_models", "specialized_run", "specialized_job")
         private const val KEEP_IMAGES = 3
 
         /** The owner's words without the screen note the shell added. */
-        fun spoken(text: String): String = text.substringBefore("\n\n$WHERE_OPEN").substringBefore(STEER_NOTE)
+        fun spoken(text: String): String =
+            text.substringBefore("\n\n$WHERE_OPEN").substringBefore(STEER_NOTE).substringBefore("\n\n${MemoryHints.OPEN}")
     }
 }

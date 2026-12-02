@@ -16,6 +16,11 @@
       "open": "ui/routines/index.html"
     },
     {
+      "title": "Память",
+      "icon": "book",
+      "open": "ui/memory/index.html"
+    },
+    {
       "title": "Артефакты",
       "icon": "box",
       "open": "ui/artifacts/index.html"
