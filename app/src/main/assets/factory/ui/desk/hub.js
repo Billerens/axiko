@@ -613,20 +613,38 @@
       const lines = await T.native('log.engine', 500);
       journalLines = Array.isArray(lines) ? lines : [];
       renderJournal();
-      $('journal-meta').textContent = 'Последние ' + journalLines.length + ' сообщений · обновлено ' + new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      $('journal-meta').textContent = 'Последние ' + journalLines.length + ' сообщений · обновлено ' + new Date().toLocaleTimeString(window.__lang || 'ru', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch (error) { $('journal-meta').textContent = 'Журнал недоступен: ' + error.message; }
     finally { journalBusy = false; }
   }
+  /** An engine line is "[level] message"; lines without the mark are judged by their words. */
+  function journalEntry(line) {
+    const text = String(line);
+    const match = /^\[(\w+)\]\s?/.exec(text);
+    const tag = match ? match[1].toLowerCase() : '';
+    const level = tag === 'error' || (!tag && /error|ошибк/i.test(text)) ? 'error' :
+      tag === 'warn' || tag === 'warning' || (!tag && /warn|предупрежд/i.test(text)) ? 'warn' : 'info';
+    return { level, tag: tag || level, message: match ? text.slice(match[0].length) : text };
+  }
+  let journalShown = '';
   function renderJournal() {
     const query = $('journal-search').value.toLocaleLowerCase();
     const level = $('journal-level').value;
-    const lines = journalLines.filter(line => {
-      const text = String(line).toLocaleLowerCase();
-      return (!query || text.includes(query)) && (level === 'all' || (level === 'error' ? /error|ошибк/.test(text) : /warn|предупрежд/.test(text)));
-    });
+    const wanted = level === 'warning' ? 'warn' : level;
+    const entries = journalLines.map(journalEntry).filter(entry =>
+      (!query || entry.message.toLocaleLowerCase().includes(query)) && (wanted === 'all' || entry.level === wanted));
     const box = $('journal-lines');
+    // Redrawn only when something changed: the journal is read every few seconds.
+    const shown = [query, level, journalLines.length, journalLines[journalLines.length - 1]].join('\n');
+    if (shown === journalShown) return;
+    journalShown = shown;
     const pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 50;
-    box.textContent = lines.length ? lines.join('\n') : journalLines.length ? 'Нет сообщений по выбранному фильтру.' : 'Журнал пока пуст.';
+    if (!entries.length) {
+      box.replaceChildren(h('p', { class: 'journal-empty' }, journalLines.length ? 'Нет сообщений по выбранному фильтру.' : 'Журнал пока пуст.'));
+      return;
+    }
+    box.replaceChildren(...entries.map(entry => h('div', { class: 'journal-line ' + entry.level, 'data-raw': '' },
+      h('span', { class: 'journal-tag' }, ui.raw(entry.tag)), h('span', { class: 'journal-text' }, ui.raw(entry.message)))));
     if (pinned) box.scrollTop = box.scrollHeight;
   }
 
