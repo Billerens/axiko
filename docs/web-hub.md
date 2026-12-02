@@ -113,7 +113,9 @@ routines are read when the menu opens, at most every 30 s.
 Screens open in workspace tabs. Each tab keeps its own frame, so switching back keeps the
 page's state; at most six frames stay loaded, older tabs reload when shown again. The shown
 tab's frame has the id `page`. The same page with another query (a settings section) reuses
-its tab. Tabs are kept in this browser and a middle click closes one.
+its tab. Tabs are kept in this browser and a middle click closes one. The tabs sit in the
+header in place of the screen's title, are reordered by dragging, and "+" opens the menu.
+When they do not fit, the tabs behind show only their icons, then the strip scrolls.
 
 The bell in the chat header turns on browser notifications when the agent finishes, waits for
 an answer or stops with an error; they appear only while the hub is out of focus and need a

@@ -40,6 +40,8 @@
     <header class="workspace-head">
       <button class="desk-icon mobile-menu" id="mobile-menu" aria-label="Открыть навигацию" data-icon="list"></button>
       <div class="location"><span class="location-eyebrow" id="location-eyebrow">Рабочее место</span><h1 id="location-title">Обзор</h1></div>
+      <div class="work-tabs" id="work-tabs" hidden><div class="work-tabs-scroll" id="work-tabs-scroll" role="tablist" aria-label="Открытые экраны"></div></div>
+      <button class="desk-icon work-tab-add" id="work-tab-add" title="Открыть экран (Ctrl+K)" aria-label="Открыть экран" data-icon="plus" hidden></button>
       <span class="draft-label" id="draft-label" hidden>Черновик</span>
       <span class="factory-label" id="factory-label" hidden>Заводская версия</span>
       <button class="phone-bar" id="phone-bar" hidden></button>
@@ -50,7 +52,6 @@
         <button class="chat-toggle" id="chat-toggle" aria-pressed="true"><span data-icon="message"></span><span>Чат</span></button>
       </div>
     </header>
-    <div class="work-tabs" id="work-tabs" role="tablist" aria-label="Открытые экраны" hidden></div>
     <div class="hub-notice" id="hub-notice" role="status" hidden><span id="hub-notice-text"></span><button id="hub-retry">Повторить</button><button class="desk-icon" id="notice-close" aria-label="Скрыть сообщение" data-icon="close"></button></div>
     <div class="studio-bar" id="studio-bar" hidden>
       <div class="studio-tabs" role="tablist" aria-label="Инструменты студии">

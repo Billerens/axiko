@@ -376,28 +376,103 @@
     const strip = $('work-tabs');
     const shown = state.mode === 'app' && tabs.length > 0 && !desk.classList.contains('stage');
     strip.hidden = !shown;
-    desk.classList.toggle('has-tabs', shown);
+    $('work-tab-add').hidden = !shown;
+    // The shown tab names the screen; on the overview the title stays beside the tabs.
+    desk.classList.toggle('has-tabs', shown && !!state.path);
     if (!shown) return;
-    strip.replaceChildren(...tabs.map(tab => {
+    $('work-tabs-scroll').replaceChildren(...tabs.map(tab => {
       const on = tab === activeTab && !!state.path;
       const title = titleOf(tab.path);
       const open = h('button', { class: 'work-tab-open', role: 'tab', 'aria-selected': String(on), title },
-        mark({ open: tab.path, icon: iconOf(tab.path), title }), h('span', { class: 'work-tab-title' }, title));
+        mark(iconOf(tab.path)), h('span', { class: 'work-tab-title' }, title));
       open.addEventListener('click', () => openScreen(tab.path));
       open.addEventListener('auxclick', event => { if (event.button === 1) { event.preventDefault(); closeTab(tab); } });
       const close = h('button', { class: 'work-tab-close', title: ui.t('Закрыть вкладку'), 'aria-label': ui.t('Закрыть вкладку {}', title) });
       close.append(ui.icon('close'));
       close.addEventListener('click', () => closeTab(tab));
-      return h('div', { class: 'work-tab' + (on ? ' on' : '') }, open, close);
+      const item = h('div', { class: 'work-tab' + (on ? ' on' : ''), draggable: 'true' }, open, close);
+      dragTab(item, tab);
+      return item;
     }));
-    strip.querySelector('.work-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    fitTabs();
   }
+  /**
+   * When the tabs do not fit, the ones behind show only their icons (the name stays in the hint);
+   * if even that is too wide, the strip scrolls and fades at the edge with more tabs.
+   */
+  function fitTabs() {
+    const scroller = $('work-tabs-scroll');
+    if ($('work-tabs').hidden) return;
+    scroller.classList.remove('compact');
+    scroller.classList.toggle('compact', scroller.scrollWidth > scroller.clientWidth + 1);
+    const active = scroller.querySelector('.work-tab.on');
+    if (active) {
+      // Bring the shown tab into view without scrolling the page around it.
+      const left = active.offsetLeft;
+      if (left < scroller.scrollLeft) scroller.scrollLeft = left - 24;
+      else if (left + active.offsetWidth > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = left + active.offsetWidth - scroller.clientWidth + 24;
+    }
+    fadeTabs();
+  }
+  /** Tabs are put in another order by dragging one onto its new place. */
+  let draggedTab = null;
+  function dragTab(item, tab) {
+    item.addEventListener('dragstart', event => {
+      draggedTab = tab;
+      item.classList.add('dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', titleOf(tab.path));
+    });
+    item.addEventListener('dragend', () => {
+      draggedTab = null;
+      $('work-tabs-scroll').querySelectorAll('.work-tab').forEach(other => other.classList.remove('dragging', 'drop-before', 'drop-after'));
+    });
+    item.addEventListener('dragover', event => {
+      if (!draggedTab || draggedTab === tab) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const box = item.getBoundingClientRect();
+      const before = event.clientX < box.left + box.width / 2;
+      item.classList.toggle('drop-before', before);
+      item.classList.toggle('drop-after', !before);
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drop-before', 'drop-after'));
+    item.addEventListener('drop', event => {
+      if (!draggedTab || draggedTab === tab) return;
+      event.preventDefault();
+      const before = item.classList.contains('drop-before');
+      tabs.splice(tabs.indexOf(draggedTab), 1);
+      tabs.splice(tabs.indexOf(tab) + (before ? 0 : 1), 0, draggedTab);
+      draggedTab = null;
+      saveTabs();
+      renderTabs();
+    });
+  }
+  /** The strip fades out at an edge where more tabs are hidden. */
+  function fadeTabs() {
+    const strip = $('work-tabs-scroll');
+    const end = strip.scrollWidth - strip.clientWidth;
+    strip.classList.toggle('more-left', strip.scrollLeft > 1);
+    strip.classList.toggle('more-right', strip.scrollLeft < end - 1);
+  }
+  $('work-tabs-scroll').addEventListener('scroll', fadeTabs, { passive: true });
+  $('work-tabs-scroll').addEventListener('wheel', event => {
+    const strip = $('work-tabs-scroll');
+    if (strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    strip.scrollLeft += event.deltaY;
+  }, { passive: false });
+  $('work-tab-add').addEventListener('click', () => openCommands());
+  // The header narrows with the window, the chat and the screen panel.
+  new ResizeObserver(() => fitTabs()).observe(document.querySelector('.workspace-head'));
   function restoreTabs() {
     const saved = readLocal('tabs', []);
     if (!Array.isArray(saved)) return;
     saved.forEach(path => {
       try { path = validPath(path); } catch (error) { return; }
-      if (!tabs.some(tab => tab.path === path)) tabs.push({ path, el: null, nav: null, used: 0 });
+      // One tab per page: two sections of the settings are the same tab.
+      const page = value => String(value).split(/[?#]/)[0];
+      if (!tabs.some(tab => page(tab.path) === page(path))) tabs.push({ path, el: null, nav: null, used: 0 });
     });
   }
   function openScreen(path, options) {

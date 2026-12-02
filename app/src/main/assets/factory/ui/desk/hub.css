@@ -399,54 +399,121 @@ button svg.i, [data-icon] svg.i {
   background: var(--bg);
 }
 
-/* Screens open in the workspace, one tab each. */
+/* Screens open in the workspace, one tab each; the tabs take the title's place in the header. */
+.desk.has-tabs .location {
+  display: none;
+}
+
 .work-tabs {
   display: flex;
-  flex: none;
-  gap: 4px;
+  flex: 0 1 auto;
   min-width: 0;
-  padding: 0 14px 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
 }
 
 .work-tabs[hidden] {
   display: none;
 }
 
+.work-tabs-scroll {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.work-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.work-tabs-scroll.more-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+
+.work-tabs-scroll.more-right {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+
+.work-tabs-scroll.more-left.more-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
+/* Not enough room: the tabs behind show only their icons. */
+.work-tabs-scroll.compact .work-tab:not(.on) .work-tab-title,
+.work-tabs-scroll.compact .work-tab:not(.on) .work-tab-close {
+  display: none;
+}
+
+.work-tabs-scroll.compact .work-tab:not(.on) .work-tab-open {
+  padding: 0 9px;
+}
+
 .work-tab {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  max-width: 240px;
-  border: 1px solid transparent;
-  border-radius: 11px;
-  color: var(--ink-2);
+  border-radius: 10px;
+  color: var(--ink-3);
+  transition: color 140ms ease, background-color 140ms ease;
 }
 
 .work-tab:hover {
-  background: var(--surface);
+  background: var(--surface-2);
+  color: var(--ink-2);
 }
 
 .work-tab.on {
-  border-color: var(--line);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--ink);
+}
+
+.work-tab.dragging {
+  opacity: .45;
+}
+
+.work-tab.drop-before::before,
+.work-tab.drop-after::after {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  content: "";
+}
+
+.work-tab.drop-before::before {
+  left: -2px;
+}
+
+.work-tab.drop-after::after {
+  right: -2px;
 }
 
 .work-tab-open {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 34px;
-  padding: 0 4px 0 10px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 2px 0 9px;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -454,15 +521,14 @@ button svg.i, [data-icon] svg.i {
 .work-tab-open > svg.i,
 .work-tab-open > img {
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
 }
 
-.work-tab-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.2;
+.work-tab:not(.on) .work-tab-open .mark,
+.work-tab:not(.on) .work-tab-open > img {
+  opacity: .7;
 }
 
 .work-tab-close {
@@ -470,24 +536,32 @@ button svg.i, [data-icon] svg.i {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-right: 4px;
+  width: 22px;
+  height: 22px;
+  margin: 0 4px 0 2px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.work-tab:hover .work-tab-close,
+.work-tab.on .work-tab-close,
+.work-tab:focus-within .work-tab-close {
+  opacity: 1;
 }
 
 .work-tab-close svg.i {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .work-tab-close:hover {
-  background: var(--surface-2);
+  background: var(--line);
   color: var(--ink);
 }
 
@@ -495,6 +569,25 @@ button svg.i, [data-icon] svg.i {
 .work-tab-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+  border-radius: 10px;
+}
+
+.work-tab-add {
+  flex: none;
+}
+
+.work-tab-add[hidden] {
+  display: none;
+}
+
+.desk.has-tabs .work-tab-add {
+  margin-right: auto;
+}
+
+@media (hover: none) {
+  .work-tab-close {
+    opacity: 1;
+  }
 }
 
 .workspace-head {
@@ -1678,7 +1771,7 @@ and the frames made for the spark step back. */
 
 .desk.stage .workspace { margin: 0; border: 0; border-radius: 0; }
 
-.desk.stage .sidebar, .desk.stage .chat-panel, .desk.stage .chat-divider, .desk.stage .screen-panel, .desk.stage .screen-divider, .desk.stage .workspace-head, .desk.stage .studio-bar, .desk.stage .preview-bar, .desk.stage .work-tabs {
+.desk.stage .sidebar, .desk.stage .chat-panel, .desk.stage .chat-divider, .desk.stage .screen-panel, .desk.stage .screen-divider, .desk.stage .workspace-head, .desk.stage .studio-bar, .desk.stage .preview-bar, .desk.stage .work-tabs, .desk.stage .work-tab-add {
   display: none !important;
 }
 
