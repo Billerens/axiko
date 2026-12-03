@@ -172,6 +172,20 @@ class ScreenSuspicionTest {
     }
 
     @Test
+    fun mergeGetsTheKeptBaseAndResolvingMovesItToTheFactoryVersion() {
+        val bases = File(folder.root, "state/factory-base")
+        val base = "<main>Прежние заводские настройки</main>"
+        ScreenSuspicionStore.keepBase(bases, path, base.toByteArray())
+        write(local)
+        val store = ScreenSuspicionStore(root, metadata, { factory.toByteArray() }, {}, bases)
+        notice(store)
+        val revision = store.compare(path).getString("revision")
+        assertEquals(base, store.mergeInput(path, revision).base)
+        store.dismiss(path, revision)
+        assertEquals(factory, File(bases, path).readText())
+    }
+
+    @Test
     fun malformedScreenDoesNotHideOtherFindings() {
         write(local)
         val broken = write("Моя главная", home)

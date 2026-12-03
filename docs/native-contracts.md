@@ -362,7 +362,11 @@ With `screen.suspicions`, `suspicions.state` returns the open entries and a noti
 generation. `suspicions.compare(path)` returns the difference from the working file to the
 factory file and the current revision. These two calls are available in the paired web hub.
 On the phone, the owner confirms dismissal for the current factory version or restoration of the
-factory screen in a native dialog. The agent can prepare a merge proposal for one screen. The
+factory screen in a native dialog. The agent can prepare a merge proposal for one screen.
+Axiko keeps the factory version each working copy last matched. When it has that base, the
+owner's changes and the factory's are merged line by line and both kept; only a stretch both
+changed differently goes to the model, and the owner's choice wins there. Without the base the
+model brings over every factory change it cannot attribute to the owner. The
 owner sees the proposed diff before applying it. Restore and apply verify the revision and save
 a snapshot for rollback. The shell's recovery menu can open the factory review when a customized
 Settings page omits the section.

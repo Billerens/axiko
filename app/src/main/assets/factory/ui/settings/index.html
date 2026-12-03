@@ -39,6 +39,13 @@
     font-size: var(--text-small);
   }
 
+  /* A row's title, its description and its state, one under another. */
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
   .value.set {
     color: var(--accent);
     font-family: var(--mono);
@@ -679,7 +686,7 @@
         } finally { toggle.disabled = false; }
       } });
       return h('label', { class: 'row', style: 'align-items: flex-start; gap: var(--space-6)' },
-        h('span', { class: 'grow', style: 'min-width: 0; overflow-wrap: anywhere' },
+        h('span', { class: 'grow stack', style: 'min-width: 0; overflow-wrap: anywhere' },
           h('strong', { class: 'mono' }, ui.raw(label)),
           h('span', { class: 'value' }, ui.raw(commandOrigin(entry))),
           h('span', { class: 'value' }, ui.raw(ui.t(entry.description))),
@@ -707,7 +714,7 @@
           commands.filter(entry => entry.enabled && entry.available).length, commands.length));
         return h('div', { class: 'row', style: 'gap: var(--space-6); flex-wrap: wrap' },
           h('span', { class: 'muted' }, ui.mark(module)),
-          h('span', { class: 'grow', style: 'min-width: 120px; overflow-wrap: anywhere' },
+          h('span', { class: 'grow stack', style: 'min-width: 120px; overflow-wrap: anywhere' },
             h('strong', {}, ui.raw(module.title)),
             module.description && h('span', { class: 'value' }, ui.raw(module.description)),
             states.length ? h('span', { class: 'value' }, ui.raw(states.join(' · '))) : null),

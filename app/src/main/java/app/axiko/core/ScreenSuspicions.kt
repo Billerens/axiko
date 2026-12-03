@@ -22,7 +22,8 @@ internal object ScreenSuspicions {
         val preservedLocalEdit: Boolean,
     )
 
-    internal data class MergeInput(val local: String, val factory: String, val diff: String)
+    /** [base] is the factory version the local copy last matched, when the app kept it. */
+    internal data class MergeInput(val local: String, val factory: String, val diff: String, val base: String? = null)
 
     /** The screens this feature began with: an install that has no record of what it has seen has seen these. */
     internal val firstScreens = setOf(
@@ -88,7 +89,14 @@ internal object ScreenSuspicions {
         File(Workspace.state, "screen-suspicions.json"),
         { path -> Workspace.factoryBytes(context, path) },
         { title -> Workspace.snapshot("Перед восстановлением экрана «$title»") },
+        bases(),
     )
+
+    /** The factory version of every system file its local copy last matched: the base a later merge starts from. */
+    fun bases() = File(Workspace.state, "factory-base")
+
+    /** Keeps [bytes] as the base of [path] after the local copy has taken this factory version. */
+    fun keepBase(path: String, bytes: ByteArray) = ScreenSuspicionStore.keepBase(bases(), path, bytes)
 
     fun observe(context: Context, observations: List<FactoryObservation>, hasLegacyManifest: Boolean) =
         synchronized(Workspace) { store(context).observe(observations, hasLegacyManifest) }
@@ -118,6 +126,7 @@ internal class ScreenSuspicionStore(
     private val metadata: File,
     private val factory: (String) -> ByteArray,
     private val beforeWrite: (String) -> Unit,
+    private val bases: File? = null,
 ) {
     private data class Records(
         val findings: MutableMap<String, String> = linkedMapOf(),
@@ -218,7 +227,10 @@ internal class ScreenSuspicionStore(
     fun mergeInput(path: String, revision: String): ScreenSuspicions.MergeInput {
         val screen = pending(path).also { require(it.revision == revision) { STALE } }
         val (local, factory) = screen.texts()
-        return ScreenSuspicions.MergeInput(local.orEmpty(), factory, Workspace.unified(local, factory))
+        val base = bases?.let { File(it, path) }?.takeIf { it.isFile && it.length() <= DeskFiles.MAX_BYTES }
+            ?.let { runCatching { it.readText() }.getOrNull() }
+            ?.takeIf { it != factory }
+        return ScreenSuspicions.MergeInput(local.orEmpty(), factory, Workspace.unified(local, factory), base)
     }
 
     fun applyMerged(path: String, revision: String, merged: String): JSONObject {
@@ -240,10 +252,12 @@ internal class ScreenSuspicionStore(
         return state()
     }
 
+    /** Restored, merged or dismissed: the local copy now answers this factory version, which a later merge starts from. */
     private fun resolve(records: Records, screen: Screen) {
         records.findings.remove(screen.path)
         records.dismissed[screen.path] = screen.factoryVersion
         write(records)
+        bases?.let { runCatching { keepBase(it, screen.path, screen.factoryBytes) } }
     }
 
     private fun pending(path: String, records: Records = read() ?: Records()): Screen {
@@ -317,6 +331,16 @@ internal class ScreenSuspicionStore(
     }
 
     companion object {
+        fun keepBase(bases: File, path: String, bytes: ByteArray) {
+            require(path in ScreenSuspicions.titles)
+            val file = File(bases, path)
+            if (file.isFile && file.length() == bytes.size.toLong() && file.readBytes().contentEquals(bytes)) return
+            file.parentFile?.mkdirs()
+            val temporary = File(file.parentFile, file.name + ".tmp")
+            temporary.writeBytes(bytes)
+            require(temporary.renameTo(file) || (file.delete() && temporary.renameTo(file))) { "Не удалось сохранить базу экрана." }
+        }
+
         private const val STALE = "Экран изменился после сравнения. Сравните версии заново."
 
         private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }

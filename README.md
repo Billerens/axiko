@@ -214,5 +214,7 @@ The [documentation index](docs/README.md) ([Русский](docs/README.ru.md)) 
 ## License
 
 Axiko's own code, including its factory modules, is licensed under the
-[Apache License, Version 2.0](LICENSE). Third-party components carry their own licenses.
+[Apache License, Version 2.0](LICENSE). Third-party components carry their own licenses. Packages in the Axiko Store
+are distributed under the [Axiko Store License 1.0](https://github.com/Billerens/axiko-store/blob/main/licenses/axiko-store-1.0.txt):
+they can be used and changed in Axiko and shared as mods through Axiko catalogs, but not taken out of Axiko.
 For example, the APK bundles the PRoot executable under GPL-2.0.

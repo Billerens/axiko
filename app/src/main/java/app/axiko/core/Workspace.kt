@@ -145,7 +145,14 @@ object Workspace {
                 target.parentFile?.mkdirs()
                 target.writeBytes(bytes)
             }
-            if (important) observations.add(ScreenSuspicions.FactoryObservation(path, previous, hash, !replace && local != hash))
+            if (important) {
+                observations.add(ScreenSuspicions.FactoryObservation(path, previous, hash, !replace && local != hash))
+                // The version a local copy matches is what a later merge with the factory starts from.
+                if ((replace || local == hash) && (previous != hash || !File(ScreenSuspicions.bases(), path).isFile)) {
+                    runCatching { ScreenSuspicions.keepBase(path, bytes) }
+                        .onFailure { Log.w("Axiko", "Не удалось сохранить базу экрана $path", it) }
+                }
+            }
         }
         // If recording a finding fails, retry it against the previous factory hash next time.
         runCatching { ScreenSuspicions.observe(ctx, observations, hasLegacyManifest = installed.length() > 0) }

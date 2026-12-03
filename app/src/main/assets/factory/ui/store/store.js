@@ -9,6 +9,9 @@
   const listOf = (value, key) => Array.isArray(value) ? value : value && Array.isArray(value[key]) ? value[key] : [];
   const packageId = item => item.packageId || item.id;
   const installationKey = item => item.installationKey || item.key;
+  // The licenses this store's own packages use, by name; any other identifier is shown as it is.
+  const LICENSE_NAMES = { 'LicenseRef-Axiko-Store-1.0': 'Лицензия Axiko Store 1.0', UNLICENSED: 'Без лицензии' };
+  function licenseName(id) { return id ? (LICENSE_NAMES[id] ? tr(LICENSE_NAMES[id]) : id) : ''; }
   function bytes(value) { const n = Number(value) || 0; return n < 1024 ? tr('{} Б', n) : n < 1048576 ? tr('{} КиБ', Math.round(n / 1024)) : tr('{} МиБ', (n / 1048576).toFixed(1)); }
   function errorText(error) { return error && error.message ? error.message : String(error || tr('Не удалось выполнить действие')); }
   function button(text, fn, options) { return h('button', Object.assign({ class: 'btn small', type: 'button', onclick: fn }, options || {}), text); }
@@ -851,7 +854,7 @@
     const banned = display.status === 'banned' || !!display.ban && !installed;
     const compatible = !banned && display.compatible !== false && display.status !== 'incompatible';
     current.body.append(h('p', {}, raw(display.summary || '')), facts([
-      ['Тип', kindItem(display.kind)], ['Для пакета', isMod(display) ? (display.targetTitle || display.extends) + (display.targetVersion ? ' ' + display.targetVersion : '') : ''], ['Версия', display.version], ['Установлена', installed && installed.version], ['Выпуск от', display.updated], ['Автор', display.publisher], ['Лицензия', display.license], ['Источник', display.sourceTitle || sourceName(item.sourceId)], ['Загрузка', display.archive && bytes(display.archive.size)], ['После распаковки', display.archive && bytes(display.archive.unpackedSize)]
+      ['Тип', kindItem(display.kind)], ['Для пакета', isMod(display) ? (display.targetTitle || display.extends) + (display.targetVersion ? ' ' + display.targetVersion : '') : ''], ['Версия', display.version], ['Установлена', installed && installed.version], ['Выпуск от', display.updated], ['Автор', display.publisher], ['Лицензия', licenseName(display.license)], ['Источник', display.sourceTitle || sourceName(item.sourceId)], ['Загрузка', display.archive && bytes(display.archive.size)], ['После распаковки', display.archive && bytes(display.archive.unpackedSize)]
     ]));
     if (Array.isArray(display.tags) && display.tags.length) current.body.append(h('div', { class: 'store-meta', 'data-tags': '' }, display.tags.map(tag => h('span', { class: 'store-tag' }, raw('#' + tag)))));
     if (display.compatibility) current.body.append(note(tr('API Axiko: от {}', display.compatibility.minAxikoApi) + Object.keys(display.compatibility).filter(key => key !== 'minAxikoApi').map(key => ' · ' + kindTitle(display.kind) + ': ' + display.compatibility[key]).join('')));
@@ -953,7 +956,7 @@
     const blockers = Array.isArray(plan.blockers) ? plan.blockers : [];
     const blocked = plan.status === 'blocked' || blockers.length > 0;
     const changes = Array.isArray(plan.changes) ? plan.changes : [];
-    const about = facts([['Пакет', plan.title || manifest.id || plan.packageId], ['Версия', plan.version || manifest.version], ['Автор', manifest.publisher], ['Лицензия', manifest.license]]);
+    const about = facts([['Пакет', plan.title || manifest.id || plan.packageId], ['Версия', plan.version || manifest.version], ['Автор', manifest.publisher], ['Лицензия', licenseName(manifest.license)]]);
     current.body.append(about);
     if (plan.status === 'applied') {
       current.body.append(h('p', { class: 'store-notice' }, removal ? tr('Доработка снята: файлы пакета «{}» такие, какими были до неё. Сохранения и настройки на месте.', mod.targetTitle || mod.extends || '') : mod ? tr('Доработка установлена поверх пакета «{}». Сохранения и настройки на месте; снять её можно в карточке пакета.', mod.targetTitle || mod.extends || '') : tr(adoption ? 'Модуль принят под управление магазина: теперь каталог знает его версию и покажет обновления. Сохранения, настройки и оставленные вами файлы на месте.' : 'Пакет установлен. Сохранения, настройки и сохранённые локальные правки остались на месте.')));

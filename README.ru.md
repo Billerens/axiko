@@ -221,5 +221,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 ## Лицензия
 
 Собственный код Axiko, включая заводские модули, распространяется по
-[Apache License 2.0](LICENSE). У сторонних компонентов свои лицензии.
+[Apache License 2.0](LICENSE). У сторонних компонентов свои лицензии. Пакеты Axiko Store
+распространяются по [лицензии Axiko Store 1.0](https://github.com/Billerens/axiko-store/blob/main/licenses/axiko-store-1.0.txt):
+их можно использовать и менять в Axiko и делиться правками модами через каталоги Axiko, но нельзя выносить из Axiko.
 Например, исполняемый файл PRoot входит в APK на условиях GPL-2.0.

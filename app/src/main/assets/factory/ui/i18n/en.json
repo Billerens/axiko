@@ -2617,7 +2617,9 @@
   "Недостающие слова": "Missing words",
   "Добавить недостающие слова": "Add the missing words",
   "Ответ модели не похож на набор правок.": "The model's reply is not a set of edits.",
-  "Агент не предложил правок для этого файла.": "The agent proposed no edits for this file.",
+  "Модель не нашла, что перенести из заводской версии.": "The model found nothing to bring over from the factory version.",
+  "В рабочей копии уже есть все изменения завода.": "The local copy already has every factory change.",
+  "Рабочая копия и завод разошлись слишком сильно.": "The local copy and the factory version differ too much.",
   "Агент предложил слишком много правок сразу.": "The agent proposed too many edits at once.",
   "Одна из правок модели составлена неверно.": "One of the model's edits is malformed.",
   "Рабочий словарь не читается как JSON.": "The working dictionary is not valid JSON.",
@@ -2955,5 +2957,7 @@
   "Работает вместе с": "Works together with",
   "Разрешаю запуск пакетов набора с возможностями Axiko": "I allow the packages of the set to run with Axiko's capabilities",
   "Ставим {} из {}: {}": "Installing {} of {}: {}",
-  "Установится вместе с ним": "Installed together with it"
+  "Установится вместе с ним": "Installed together with it",
+  "Лицензия Axiko Store 1.0": "Axiko Store License 1.0",
+  "Без лицензии": "No license"
 }

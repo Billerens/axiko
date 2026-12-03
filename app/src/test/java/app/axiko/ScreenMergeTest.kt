@@ -1,6 +1,7 @@
 package app.axiko
 
 import app.axiko.core.ScreenMerge
+import app.axiko.core.ThreeWayMerge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -60,6 +61,46 @@ class ScreenMergeTest {
             assertThrows(IllegalArgumentException::class.java) {
                 ScreenMerge.candidate("old", response)
             }
+        }
+    }
+
+    @Test fun dropsEditsThatChangeNothingAndStripsCopiedDiffMarks() {
+        val local = "a {\n  gap: 12px;\n}\nb {\n  color: red;\n}\n"
+        val response = JSONObject().put("edits", JSONArray()
+            .put(JSONObject().put("find", "b {").put("replace", "b {"))
+            .put(JSONObject().put("find", "-  gap: 12px;").put("replace", "+  gap: var(--space-6);"))).toString()
+        assertEquals(local.replace("12px", "var(--space-6)"), ScreenMerge.candidate(local, response).text)
+    }
+
+    @Test fun threeWayMergeKeepsTheOwnersChangesAndTheFactorysChanges() {
+        val base = "<title>Settings</title>\n.row {\n  gap: 8px;\n  padding: 4px;\n}\n.footer {}\n"
+        val local = "<title>My settings</title>\n.row {\n  gap: 8px;\n  padding: 4px;\n}\n.footer {}\n.mine {}\n"
+        val factory = "<title>Settings</title>\n.row {\n  gap: var(--space-4);\n  padding: 4px;\n}\n.footer { margin: 0; }\n"
+        val merge = ThreeWayMerge.merge(base, local, factory)
+        assertTrue(merge.conflicts.isEmpty())
+        assertEquals(
+            "<title>My settings</title>\n.row {\n  gap: var(--space-4);\n  padding: 4px;\n}\n.footer { margin: 0; }\n.mine {}\n",
+            merge.text { _, _ -> error("no conflicts") },
+        )
+    }
+
+    @Test fun threeWayMergeHandsOnlyStretchesBothChangedToTheModel() {
+        val base = "a\nb\nc\nd\ne"
+        val merge = ThreeWayMerge.merge(base, "a\nB-local\nc\nd\ne", "a\nB-factory\nc\nd\nE")
+        assertEquals(listOf(ThreeWayMerge.Conflict("b", "B-local", "B-factory")), merge.conflicts)
+        assertEquals("a\nB-both\nc\nd\nE", merge.text { _, _ -> "B-both" })
+        assertEquals("a\nc\nd\nE", merge.text { _, _ -> "" })
+        // The same change on both sides is no conflict.
+        assertTrue(ThreeWayMerge.merge(base, "a\nX\nc\nd\ne", "a\nX\nc\nd\ne").conflicts.isEmpty())
+        // Insertions at one place clash; changes that only meet at an edge do not.
+        assertEquals(1, ThreeWayMerge.merge(base, "a\nlocal\nb\nc\nd\ne", "a\nfactory\nb\nc\nd\ne").conflicts.size)
+        assertEquals("a\nB\nC\nd\ne", ThreeWayMerge.merge(base, "a\nB\nc\nd\ne", "a\nb\nC\nd\ne").text { _, _ -> "" })
+    }
+
+    @Test fun conflictResolutionsMustMatchTheConflicts() {
+        assertEquals(listOf("one", "two\nlines"), ScreenMerge.resolutions("""{"resolved":["one","two\r\nlines"]}""", 2))
+        listOf("{}", """{"resolved":["one"]}""", """{"resolved":["one",2]}""", """{"resolved":["a","b"],"x":1}""").forEach {
+            assertThrows(IllegalArgumentException::class.java) { ScreenMerge.resolutions(it, 2) }
         }
     }
 
