@@ -2103,13 +2103,25 @@
       if (!idle.value || !idle.checkValidity()) { idle.value = profile.conversationIdleSeconds ?? 180; return; }
       save('conversationIdleSeconds', Number(idle.value), idle, previous => { idle.value = previous ?? 180; });
     };
+    const historyRow = select('history', 'Сохранение разговора', [['save', 'Сохранять в истории чатов'], ['temporary', 'Временный разговор']]);
+    const threadRow = select('thread', 'Разговор при вызове',
+      [['shared', 'Общий разговор «Ассистент»'], ['last', 'Последний разговор'], ['new', 'Каждый раз новый']]);
+    // A temporary chat is new on every call, so the choice of chat applies only to saved ones.
+    threadRow.hidden = profile.history === 'temporary';
+    const historyControl = historyRow.querySelector('select');
+    const saveHistory = historyControl.onchange;
+    historyControl.onchange = async () => {
+      await saveHistory();
+      threadRow.hidden = profile.history === 'temporary';
+    };
     document.getElementById('assistant-talk').replaceChildren(
       select('agent', 'Агент в панели', agentOptions, null, true),
       select('activation', 'При открытии', [['manual', 'Ждать нажатия'], ['voice', 'Сразу слушать']]),
       switchRow('wakePanel', 'Открывать панель по имени', 'Использует настройку «Откликаться на имя» во вкладке «Голос».'),
       select('voice', 'Голос в панели', [['default', 'Голос из настроек'], ['local', 'Голос на телефоне'], ['silent', 'Только текст']]),
       row('Настройки голоса', 'Распознавание речи, голос и имя', () => showTab('voice')),
-      select('history', 'Сохранение разговора', [['save', 'Сохранять в истории чатов'], ['temporary', 'Временный разговор']]),
+      historyRow,
+      threadRow,
       h('label', {}, about(idleLabel, 'Удерживайте микрофон, чтобы начать разговор. Ноль оставляет микрофон активным до завершения вручную.'), idle),
       switchRow('screen', 'Разрешить добавлять экран', 'Контекст попадёт в сообщение только после нажатия «Добавить экран».'));
 

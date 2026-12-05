@@ -21,7 +21,7 @@ or approve a plan in the overlay. The regular Axiko chat keeps its selected conv
    Under **Voice → Agent wake phrases**, you can assign one or more wake phrases to each
    agent. Say one of those phrases to open that agent's own conversation.
 
-Each invocation starts a fresh conversation. Use **Sessions** to open a recent assistant
+Each invocation continues the shared "Assistant" conversation with the selected agent. The **Conversation on each call** setting can open the last conversation or a new one every time instead. Use **Sessions** to open a recent assistant
 conversation or start another. The keyboard button opens the same conversation in text mode.
 The center microphone then dictates into an editable draft. While you speak, a separate preview
 shows the provisional transcription. Each finished phrase is appended to the draft in text mode
@@ -89,6 +89,7 @@ The **Assistant** tab exposes these preferences.
 | `wakePanel` | Opens the panel on name detection when the separate wake setting is on. |
 | `voice` | `default` follows Axiko's configured voice, `local` uses the phone's voice, `silent` keeps replies in text. |
 | `history` | `save` puts the conversation in chat history, `temporary` keeps it in memory. |
+| `thread` | `shared` (default) continues the agent's shared "Assistant" chat, `last` the chat used last, `new` starts a new one. A temporary conversation is always new. |
 | `screen` | Allows the session to accept screen context for an explicit attachment. |
 | `layout` | `bottom` anchors at the bottom, `side` uses a side layout on a wide display. |
 | `opacity` | Opacity of the visible assistant surfaces, from 0 to 100. |

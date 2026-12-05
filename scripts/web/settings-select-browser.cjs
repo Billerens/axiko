@@ -6,7 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const factory = path.resolve(__dirname, '../../app/src/main/assets/factory');
 const origin = 'https://axiko.local';
 const sections = [
-  ['assistant', '#assistant-talk select, #assistant-look select', 5],
+  ['assistant', '#assistant-talk select, #assistant-look select', 6],
   ['voice', '#voice select', 1],
   ['agents', '#retry-limit select', 1],
   ['look', '#lang select', 1],

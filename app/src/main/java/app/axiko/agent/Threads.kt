@@ -1,6 +1,7 @@
 package app.axiko.agent
 
 import app.axiko.App
+import app.axiko.core.I18n
 import app.axiko.core.Workspace
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +34,22 @@ object Threads {
         return id
     }
 
+    /**
+     * The one chat the system panel keeps going with this agent, made the first time it is asked for.
+     * A deleted shared chat simply starts again empty under the same id.
+     */
+    @Synchronized
+    fun shared(agent: String): String {
+        val key = "assistant.shared.$agent"
+        App.prefs.getString(key, null)?.takeIf { isAssistant(it) }?.let { return it }
+        return create(agent, select = false).also { App.prefs.edit().putString(key, it).apply() }
+    }
+
+    private fun isShared(agent: String, thread: String) = App.prefs.getString("assistant.shared.$agent", null) == thread
+
+    /** The chat the owner used last with this agent, in the app or in the panel. */
+    fun latest(agent: String): String = list(agent).optJSONObject(0)?.getString("id") ?: current(agent)
+
     /** The system panel reserves UUIDs. Chats created by the main app use timestamp IDs. */
     fun isAssistant(thread: String): Boolean = assistantId.matches(thread)
 
@@ -42,12 +59,13 @@ object Threads {
         App.prefs.edit().putString("chat.current.$agent", thread).apply()
     }
 
-    /** Notes that the chat was used; its title is the owner's first message. */
+    /** Notes that the chat was used; its title is the owner's first message, or "Ассистент" for the panel's shared chat. */
     @Synchronized
     fun touch(agent: String, thread: String, title: String) {
         val all = index(agent)
         val entry = all.optJSONObject(thread) ?: JSONObject()
-        if (entry.optString("title").isBlank() && title.isNotBlank()) entry.put("title", title.take(80))
+        if (isShared(agent, thread)) entry.put("title", I18n.t("Ассистент"))
+        else if (entry.optString("title").isBlank() && title.isNotBlank()) entry.put("title", title.take(80))
         entry.put("time", System.currentTimeMillis())
         all.put(thread, entry)
         indexFile(agent).writeText(all.toString())

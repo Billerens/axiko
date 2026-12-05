@@ -111,6 +111,7 @@ object OnScreenAssistant {
         .put("wakePanel", input.optBoolean("wakePanel", true))
         .put("screen", input.optBoolean("screen", true))
         .put("history", if (input.optString("history") == "temporary") "temporary" else "save")
+        .put("thread", input.optString("thread").takeIf { it == "last" || it == "new" } ?: "shared")
         .put("layout", if (input.optString("layout") == "side") "side" else "bottom")
         .put("opacity", input.optInt("opacity", 90).coerceIn(0, 100))
         .put("animation", input.optBoolean("animation", true))
@@ -145,10 +146,19 @@ object OnScreenAssistant {
         return status(session)
     }
 
-    private fun newDialog(profile: JSONObject): Dialog {
+    /**
+     * The chat a call opens: the panel's shared chat, the one used last, or a new one, as the owner chose.
+     * [fresh] is the panel's own "new chat"; a temporary chat is always new.
+     */
+    private fun newDialog(profile: JSONObject, fresh: Boolean = false): Dialog {
         val agent = profile.getString("agent")
-        val thread = Threads.create(agent, select = false)
         val save = profile.getString("history") == "save"
+        val thread = when {
+            fresh || !save -> Threads.create(agent, select = false)
+            profile.getString("thread") == "shared" -> Threads.shared(agent)
+            profile.getString("thread") == "last" -> Threads.latest(agent)
+            else -> Threads.create(agent, select = false)
+        }
         val chat = if (save) Agent.chat(agent, thread) else Conversation(agent, lasting = true, parent = null, thread = thread, persist = false)
         return Dialog(chat, save)
     }
@@ -256,7 +266,7 @@ object OnScreenAssistant {
             "assistant.cards.list" -> chat.cards(args.optString(0).takeIf { it.isNotBlank() && it != "null" })
             "assistant.cards.action" -> chat.cardAction(args.getString(0), args.optJSONObject(1) ?: JSONObject())
             "assistant.newSession" -> {
-                switchDialog(session, newDialog(JSONObject(session.profile.toString()).put("agent", chat.id)), continueVoice = false)
+                switchDialog(session, newDialog(JSONObject(session.profile.toString()).put("agent", chat.id), fresh = true), continueVoice = false)
                 true
             }
             "assistant.setMode" -> setMode(session, args.getString(0))
