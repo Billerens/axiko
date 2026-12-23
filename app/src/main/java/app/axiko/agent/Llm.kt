@@ -15,7 +15,10 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 
-class LlmError(message: String, val retryable: Boolean = false, val retryAfterMs: Long = 0) : Exception(message)
+class LlmError(
+    message: String, val retryable: Boolean = false, val retryAfterMs: Long = 0,
+    val retryInRoutine: Boolean = retryable,
+) : Exception(message)
 
 /** Chat completions over any OpenAI-compatible endpoint. */
 object Llm {
@@ -107,15 +110,13 @@ object Llm {
                 return Reply("", emptyList())
             }
             call.execute().use { response ->
+                val wait = retryAfter(response.header("Retry-After"))
                 if (!response.isSuccessful) {
-                    throw LlmError(
-                        "Модель ответила ошибкой ${response.code}: " + errorText(runCatching { response.body?.string() }.getOrNull()),
-                        transientStatus(response.code), retryAfter(response.header("Retry-After")),
-                    )
+                    throw httpFailure(response.code, runCatching { response.body?.string() }.getOrNull(), wait)
                 }
                 // A provider that does not stream answers with the whole message at once.
                 if (response.header("Content-Type").orEmpty().contains("application/json")) {
-                    val reply = whole(response.body?.string())
+                    val reply = whole(response.body?.string(), wait)
                     if (cancelled()) return Reply("", emptyList())
                     if (reply.text.isNotEmpty()) onText(reply.text)
                     return reply
@@ -132,12 +133,11 @@ object Llm {
                     }
                     val chunk = runCatching { JSONObject(payload) }.getOrNull()
                         ?: throw LlmError("Поток ответа модели повреждён", retryable = true)
-                    chunk.optJSONObject("error")?.let {
-                        throw LlmError("Ошибка модели: " + it.optString("message", it.toString()), transientStatus(it.optInt("code")))
-                    }
+                    checkProviderError(chunk, wait)
                     // The last chunk carries the usage and no choices.
                     chunk.optJSONObject("usage")?.let { usage = it }
                     val choice = chunk.optJSONArray("choices")?.optJSONObject(0) ?: continue
+                    checkChoice(choice, wait)
                     if (!choice.isNull("finish_reason")) finishReason = choice.optString("finish_reason")
                     val delta = choice.optJSONObject("delta") ?: continue
                     if (!delta.isNull("content")) {
@@ -195,13 +195,12 @@ object Llm {
     }
 
     /** A plain (not streamed) response read into a [Reply]. */
-    private fun whole(body: String?): Reply {
+    private fun whole(body: String?, wait: Long): Reply {
         val parsed = runCatching { JSONObject(body.orEmpty()) }.getOrNull() ?: throw LlmError("Непонятный ответ модели", retryable = true)
-        parsed.optJSONObject("error")?.let {
-            throw LlmError("Ошибка модели: " + it.optString("message", it.toString()), transientStatus(it.optInt("code")))
-        }
+        checkProviderError(parsed, wait)
         val choice = parsed.optJSONArray("choices")?.optJSONObject(0) ?: throw LlmError("Пустой ответ модели", retryable = true)
-        val message = choice.optJSONObject("message") ?: throw LlmError("Непонятный ответ модели")
+        checkChoice(choice, wait)
+        val message = choice.optJSONObject("message") ?: throw LlmError("Непонятный ответ модели", retryable = true)
         val listed = message.optJSONArray("tool_calls") ?: JSONArray()
         if (listed.length() == 0 && choice.optString("finish_reason") == "tool_calls") throw incompleteToolCall()
         if (listed.length() > 0 && choice.optString("finish_reason") in setOf("length", "content_filter")) {
@@ -233,7 +232,52 @@ object Llm {
     }
 
     private fun transientStatus(code: Int): Boolean =
-        code == 408 || code == 429 || code == 500 || code in 502..504 || code in 520..524 || code == 529
+        code == 408 || code == 425 || code == 429 || code == 500 || code in 502..504 || code in 520..524 || code == 529
+
+    private val transientCodes = setOf(
+        "server_error", "internal_error", "internal_server_error", "overloaded_error", "model_overloaded",
+        "rate_limit_exceeded", "rate_limit_error", "service_unavailable", "temporarily_unavailable", "timeout",
+    )
+    private val permanentCodes = setOf(
+        "insufficient_quota", "billing_error", "invalid_api_key", "authentication_error", "permission_error",
+        "invalid_request_error", "context_length_exceeded", "model_not_found", "content_filter", "content_policy_violation",
+    )
+
+    private fun httpFailure(status: Int, body: String?, wait: Long): LlmError {
+        val error = runCatching { JSONObject(body.orEmpty()).optJSONObject("error") }.getOrNull()
+        return providerFailure(status, error, "Модель ответила ошибкой $status: " + errorText(body), wait)
+    }
+
+    private fun providerFailure(status: Int, error: JSONObject?, message: String, wait: Long): LlmError {
+        val codes = listOf("code", "type", "status").mapNotNull { error?.optString(it)?.lowercase() }
+        val permanent = codes.any { it in permanentCodes } || (status in 400..499 && !transientStatus(status))
+        val transient = !permanent && (transientStatus(status) || codes.any { it in transientCodes })
+        // A provider can report an upstream failure inside a successful HTTP response, without a code.
+        return LlmError(message, transient, wait, retryInRoutine = transient || (!permanent && status == 0))
+    }
+
+    private fun checkProviderError(value: JSONObject, wait: Long) {
+        if (value.isNull("error")) return
+        val error = value.optJSONObject("error")
+        val detail = error?.optString("message").orEmpty().ifBlank { value.optString("error") }
+        val code = error?.optInt("code", error.optInt("status")) ?: 0
+        throw providerFailure(code, error, "Ошибка модели: " + detail.take(500), wait)
+    }
+
+    private fun checkChoice(choice: JSONObject, wait: Long) {
+        checkProviderError(choice, wait)
+        val message = choice.optJSONObject("delta") ?: choice.optJSONObject("message")
+        if (message != null) {
+            checkProviderError(message, wait)
+            if ((message.opt("refusal") as? String)?.isNotBlank() == true) {
+                throw LlmError("Модель отказалась выполнить запрос")
+            }
+        }
+        when (choice.optString("finish_reason")) {
+            "error" -> throw LlmError("Провайдер прервал генерацию с ошибкой", retryable = true, retryAfterMs = wait)
+            "content_filter", "refusal" -> throw LlmError("Модель отклонила запрос из-за ограничений содержимого")
+        }
+    }
 
     private fun retryAfter(header: String?): Long {
         val value = header?.trim().orEmpty()
@@ -305,14 +349,18 @@ object Llm {
         if (target.openRouter) body.put("usage", JSONObject().put("include", true))
         try {
             client.newCall(post(target, "/chat/completions", body)).execute().use { response ->
+                val wait = retryAfter(response.header("Retry-After"))
+                if (!response.isSuccessful) throw httpFailure(response.code, runCatching { response.body?.string() }.getOrNull(), wait)
                 val text = response.body?.string()
-                if (!response.isSuccessful) throw LlmError("Модель ответила ошибкой ${response.code}: " + errorText(text))
-                val parsed = runCatching { JSONObject(text.orEmpty()) }.getOrNull() ?: throw LlmError("Непонятный ответ модели")
-                parsed.optJSONObject("error")?.let { throw LlmError("Ошибка модели: " + it.optString("message", it.toString())) }
+                val parsed = runCatching { JSONObject(text.orEmpty()) }.getOrNull()
+                    ?: throw LlmError("Непонятный ответ модели", retryable = true)
+                checkProviderError(parsed, wait)
+                parsed.optJSONArray("choices")?.optJSONObject(0)?.let { checkChoice(it, wait) }
                 return parsed
             }
         } catch (error: IOException) {
-            throw LlmError("Нет связи с моделью: ${error.message}")
+            throw LlmError("Нет связи с моделью: ${error.message}",
+                retryable = error !is SSLHandshakeException && error !is SSLPeerUnverifiedException)
         }
     }
 

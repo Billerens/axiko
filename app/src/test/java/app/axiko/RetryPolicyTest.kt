@@ -2,6 +2,7 @@ package app.axiko
 
 import app.axiko.agent.RetryPolicy
 import app.axiko.agent.RetryWaiter
+import app.axiko.agent.LlmError
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -12,6 +13,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RetryPolicyTest {
+    @Test
+    fun unattendedRequestsCanRecoverBeyondAThreeSecondOutage() {
+        val policy = RetryPolicy.read(null, null, null, null, automatic = true)
+        val outage = LlmError("upstream", retryInRoutine = true)
+        assertEquals(listOf(2_000L, 6_000L, 18_000L, 54_000L, 60_000L, null),
+            (0..5).map { policy.nextDelay(outage, it, 0) })
+        assertEquals(null, policy.nextDelay(LlmError("auth"), 0, 0))
+        assertEquals(null, RetryPolicy.read(null, null, null, null).nextDelay(outage, 0, 0))
+    }
+
+    @Test
+    fun automaticRoutinesRespectUserLimitsAndNeverShortenAProviderWait() {
+        val outage = LlmError("busy", retryable = true, retryAfterMs = 20_000)
+        val policy = RetryPolicy.read("unlimited", "1", "2", "10", automatic = true)
+        assertEquals(20_000L, policy.nextDelay(outage, 0, 280_000))
+        assertEquals(null, policy.nextDelay(outage, 1, 280_001))
+        assertEquals(null, policy.nextDelay(outage, 10, 0))
+        assertEquals(null, RetryPolicy.read("0", null, null, null, automatic = true).nextDelay(outage, 0, 0))
+        assertEquals(null, RetryPolicy.read("1", null, null, null, automatic = true).nextDelay(outage, 1, 0))
+    }
+
     @Test
     fun missingSettingsKeepTwoAutomaticRetries() {
         val policy = RetryPolicy.read(null, null, null, null)

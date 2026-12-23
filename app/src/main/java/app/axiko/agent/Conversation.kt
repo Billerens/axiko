@@ -365,12 +365,13 @@ class Conversation(
         emit(JSONObject().put("type", "retry").put("retry", retryStatus()))
     }
 
-    private fun retryPolicy(): RetryPolicy = RetryPolicy.read(
-        App.prefs.getString("chat.retryLimit", null),
-        App.prefs.getString("chat.retryInitialDelaySec", null),
-        App.prefs.getString("chat.retryBackoffMultiplier", null),
-        App.prefs.getString("chat.retryMaxDelaySec", null),
-    )
+    private val routine: RoutineRequests? = when {
+        lasting -> null
+        parent != null -> parent.routine
+        else -> RoutineRequests.active()
+    }
+
+    private fun retryPolicy(): RetryPolicy = routine?.policy ?: RetryPolicy.configured()
 
     // ---- what waits while the agent works ---------------------------------------------------------
 
@@ -1157,6 +1158,7 @@ class Conversation(
         var partial = previousFailure?.partial.orEmpty()
         var speechQueued = previousFailure?.speechQueued == true
         var attempt = 0
+        var waitedMs = 0L
         val step = if (replay.finishing) (replay.step - 1).coerceAtLeast(1) else replay.step
         while (!cancelled) {
             val voice = if (!speechQueued && (!replay.finishing || replay.waitReport)) speaker(browserVoice) else null
@@ -1164,6 +1166,7 @@ class Conversation(
             var awaitingModel = false
             writing.setLength(0)
             try {
+                if (attempt > 0) routine?.checkEnabled()
                 Usage.guard()
                 stage = Stage(local = target.onPhone)
                 entry.model = target.model
@@ -1182,6 +1185,10 @@ class Conversation(
                     }
                 }
                 awaitingModel = false
+                if (routine != null && !cancelled && reply.text.isBlank() && reply.calls.isEmpty()) {
+                    Usage.record(id, target.model, reply.usage, session = home)
+                    throw LlmError("Пустой ответ модели", retryable = reply.finishReason != "length")
+                }
                 if (!cancelled) voice?.finish()
                 updateRetry(RetryState())
                 val complete = if (cancelled && reply.text.isEmpty()) Llm.Reply(partial, emptyList(), usage = reply.usage) else reply
@@ -1199,12 +1206,12 @@ class Conversation(
                 partial = writing.toString().take(RETRY_PARTIAL_LIMIT).ifBlank { partial }
                 writing.setLength(0)
                 val message = stepError(error)
-                val transient = error as? LlmError
-                if (transient?.retryable != true || !policy.allows(attempt)) {
+                val delay = policy.nextDelay(error as? LlmError, attempt, waitedMs)
+                if (delay == null) {
                     updateRetry(RetryState("failed", attempt, limit, partial, message, replay = replay, speechQueued = speechQueued))
                     throw error
                 }
-                val delay = policy.delayMs(attempt, transient.retryAfterMs)
+                if (routine != null) waitedMs += delay
                 val startedAt = android.os.SystemClock.elapsedRealtime()
                 attempt = RetryPolicy.nextAttempt(attempt)
                 updateRetry(RetryState("waiting", attempt, limit, partial, message, delay, speechQueued = speechQueued,

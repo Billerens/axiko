@@ -68,6 +68,8 @@ object OnScreenAssistant {
         val command: String?,
         val autoListen: Boolean,
     ) {
+        // A wake command may already be in the chat when the WebView first asks for status.
+        var previewFrom = dialog.chat.size()
         var visible = false
         var started = false
         var refreshQueued = false
@@ -607,6 +609,7 @@ object OnScreenAssistant {
         detach(session.dialog)
         clearAttachments(session)
         session.dialog = next
+        session.previewFrom = next.chat.size()
         session.work = ""
         session.error = ""
         session.attach = false
@@ -784,6 +787,7 @@ object OnScreenAssistant {
 
     private fun status(session: Session): JSONObject = session.dialog.chat.assistantView()
         .put("id", session.id).put("agent", session.dialog.chat.id).put("agentTitle", Agent.spec(session.dialog.chat.id).title)
+        .put("previewFrom", session.previewFrom)
         .put("thread", session.dialog.chat.thread).put("busy", session.dialog.chat.busy).put("work", session.work).put("error", session.error)
         .put("mode", session.mode).put("saved", session.dialog.saved).put("draft", session.dialog.draft)
         .put("conversation", session.conversation).put("participants", ChatParticipants.view(session.dialog.chat))

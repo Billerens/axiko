@@ -46,7 +46,8 @@
   let participantKey = '';
 
   const bubbleTimers = {};
-  let previewKeys = {};
+  let nextBubbleIndex = 0;
+  let pendingReplyKey = '';
   let draft = { thread: null, agent: null, text: '', revision: -1, audioRevision: 0 };
   let pendingDraft = null;
   let writingDraft = null;
@@ -201,7 +202,7 @@
 
   function transcript() {
     const messages = Array.isArray(state?.messages) ? state.messages : [];
-    const reply = typeof state?.reply === 'string' ? state.reply : '';
+    const reply = state?.busy && typeof state.reply === 'string' ? state.reply : '';
     const latest = messages.at(-1);
     const live = reply && (reply !== latest?.text || latest?.role !== 'assistant') ? reply : '';
     return { messages, live };
@@ -209,25 +210,31 @@
 
   function renderBubbles(changedThread) {
     const { messages, live } = transcript();
+    // The panel receives only the last 24 messages. Their positions in this array shift
+    // on every turn, while their source indices in the chat stay stable.
+    const end = (messages.at(-1)?.index ?? messages.length - 1) + 1;
     if (changedThread) {
       showBubble('user', '');
       showBubble('assistant', '');
+      nextBubbleIndex = state.previewFrom ?? end;
     }
-    const lastUser = messages.findLastIndex(message => message.role === 'user');
-    const lastReply = messages.findLastIndex(message => message.role === 'assistant');
-    const user = messages[lastUser]?.text || '';
+    const added = messages.filter((message, index) => (message.index ?? index) >= nextBubbleIndex);
+    nextBubbleIndex = end;
+    const user = added.findLast(message => message.role === 'user');
+    if (user) showBubble('user', user.text);
+
     const partial = (state?.retry?.phase === 'failed' || state?.retry?.phase === 'waiting') ? state.retry.partial : '';
-    const answer = live || partial || messages[lastReply]?.text || '';
-    visibleText(byId('name'), (!live && !partial && messages[lastReply]?.author) || state.agentTitle || 'Axiko');
-    const keys = {
-      user: lastUser + '|' + user,
-      assistant: (live ? 'live' : lastReply) + '|' + answer,
-    };
-    if ((!changedThread || state.busy) && keys.user !== previewKeys.user) showBubble('user', user);
-    if ((!changedThread || live) && keys.assistant !== previewKeys.assistant) {
-      showBubble('assistant', answer, Boolean(live));
+    const pending = live ? 'live|' + live : partial ? 'partial|' + partial : '';
+    visibleText(byId('name'), (!pending && messages.at(-1)?.author) || state.agentTitle || 'Axiko');
+    if (pending) {
+      const showPending = changedThread ? Boolean(live) : pending !== pendingReplyKey;
+      if (showPending) showBubble('assistant', live || partial, Boolean(live));
+    } else if (added.length || pendingReplyKey) {
+      // When a stream stops or a new turn starts, never fall back to a previous answer.
+      const answer = added.at(-1);
+      showBubble('assistant', answer?.role === 'assistant' ? answer.text : '');
     }
-    previewKeys = keys;
+    pendingReplyKey = pending;
   }
 
   function messageRow(message, index) {

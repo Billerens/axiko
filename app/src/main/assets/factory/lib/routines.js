@@ -45,8 +45,25 @@ var batteryLow = false;
 var writing = {};
 var wrote = {};
 
-function load() { return axiko.files.readJson(PATH, []); }
-function save(list) { axiko.files.writeJson(PATH, list); emit('routines', null); }
+// Multiple events can finish together. Keep the read and the matching update under one
+// lock, and release it before running a script, waiting for a model or notifying the UI.
+var listLock = new java.util.concurrent.locks.ReentrantLock();
+function withList(change) {
+  var changed = false;
+  listLock.lock();
+  try {
+    var list = axiko.files.readJson(PATH, []);
+    if (change && change(list) !== false) {
+      axiko.files.writeJson(PATH, list);
+      changed = true;
+    }
+    return list;
+  } finally {
+    listLock.unlock();
+    if (changed) emit('routines', null);
+  }
+}
+function load() { return withList(null); }
 
 /** The routines, with `writing` and `wrote` for code an agent is writing or has written. */
 exports.list = function () {
@@ -120,8 +137,9 @@ function runScript(routine, cause, event) {
  * Runs the routine now; cause says in words what set it off, event is the same as data
  * ({ kind, name, data }; by hand when absent). Returns the answer that went to the owner.
  */
-function run(id, cause, event) {
+function run(id, cause, event, current) {
   var routine = load().filter(function (item) { return item.id === id; })[0];
+  if (current && !current(routine)) return '';
   if (!routine) throw new Error('Нет рутины ' + id);
   var mode = MODES.indexOf(routine.mode) >= 0 ? routine.mode : 'agent';
   var happened = event || { kind: 'manual' };
@@ -139,13 +157,16 @@ function run(id, cause, event) {
     }
   } catch (error) {
     outcome.ok = false;
-    outcome.text = String(error && error.message ? error.message : error);
+    outcome.text = String(error && error.message ? error.message : error).replace(/^app\.axiko\.agent\.LlmError:\s*/, '');
   }
-  var list = load();
-  list.forEach(function (item) {
-    if (item.id === id) item.last = { at: outcome.at, ok: outcome.ok, text: outcome.text.slice(0, 600), agent: outcome.agent };
+  var obsolete = false;
+  withList(function (list) {
+    var saved = list.filter(function (item) { return item.id === id; })[0];
+    obsolete = current && !current(saved);
+    if (obsolete || !saved || (saved.last && saved.last.at > outcome.at)) return false;
+    saved.last = { at: outcome.at, ok: outcome.ok, text: outcome.text.slice(0, 600), agent: outcome.agent };
   });
-  save(list);
+  if (obsolete) return '';
   if (!outcome.ok) axiko.notify({ title: 'Рутина «' + routine.title + '» не выполнена', text: outcome.text, open: 'ui/routines/index.html' });
   else if (outcome.text && !/^ничего[.!]?$/i.test(outcome.text)) axiko.notify({ title: routine.title, text: outcome.text, open: 'ui/routines/index.html' });
   return outcome.text;
@@ -156,9 +177,15 @@ function fire(routine, cause, event) {
   var now = Date.now();
   if (now - (lastFired[routine.id] || 0) < QUIET_MS) return;
   lastFired[routine.id] = now;
-  spawn(function () {
-    try { run(routine.id, cause, event); } catch (error) { console.error('routine ' + routine.id + ': ' + error); }
-  });
+  function current(item) {
+    return !!item && item.enabled && item.agent === routine.agent && item.mode === routine.mode &&
+      item.do === routine.do && item.script === routine.script && JSON.stringify(item.when) === JSON.stringify(routine.when);
+  }
+  host.spawnRoutine(new java.lang.Runnable({ run: function () {
+    try { run(routine.id, cause, event, current); } catch (error) { console.error('routine ' + routine.id + ': ' + error); }
+  } }), new java.util.concurrent.Callable({ call: function () {
+    return current(load().filter(function (item) { return item.id === routine.id; })[0]);
+  } }));
 }
 
 function has(text, words) {
@@ -274,21 +301,21 @@ exports.set = function (routine) {
   if (routine.script) {
     try { compile(routine.script); } catch (error) { throw new Error('Ошибка в коде: ' + (error && error.message ? error.message : error)); }
   }
-  var list = load();
   var saved = null;
-  if (routine.id) list.forEach(function (item) { if (item.id === routine.id) saved = item; });
-  if (!saved) {
-    saved = { id: routine.id || 'r' + Date.now().toString(36), enabled: true };
-    list.push(saved);
-  }
-  saved.title = routine.title;
-  saved.when = when;
-  saved.do = routine.do;
-  saved.agent = routine.agent || saved.agent || 'axiko';
-  saved.mode = routine.mode || saved.mode || 'agent';
-  if (routine.script !== undefined) saved.script = String(routine.script || '');
-  if (routine.enabled !== undefined) saved.enabled = Boolean(routine.enabled);
-  save(list);
+  withList(function (list) {
+    if (routine.id) list.forEach(function (item) { if (item.id === routine.id) saved = item; });
+    if (!saved) {
+      saved = { id: routine.id || 'r' + Date.now().toString(36), enabled: true };
+      list.push(saved);
+    }
+    saved.title = routine.title;
+    saved.when = when;
+    saved.do = routine.do;
+    saved.agent = routine.agent || saved.agent || 'axiko';
+    saved.mode = routine.mode || saved.mode || 'agent';
+    if (routine.script !== undefined) saved.script = String(routine.script || '');
+    if (routine.enabled !== undefined) saved.enabled = Boolean(routine.enabled);
+  });
   arm();
   return saved;
 };
@@ -342,13 +369,17 @@ exports.write = function (id) {
 };
 
 exports.enable = function (id, on) {
-  var list = load();
-  list.forEach(function (item) { if (item.id === id) item.enabled = Boolean(on); });
-  save(list);
+  withList(function (list) {
+    list.forEach(function (item) { if (item.id === id) item.enabled = Boolean(on); });
+  });
   arm();
 };
 
 exports.remove = function (id) {
-  save(load().filter(function (item) { return item.id !== id; }));
+  withList(function (list) {
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i].id === id) list.splice(i, 1);
+    }
+  });
   arm();
 };

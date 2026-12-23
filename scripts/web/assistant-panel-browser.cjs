@@ -669,6 +669,40 @@ async function main() {
     assert.match(await mic.evaluate(node => getComputedStyle(node).fontFamily), /Georgia/iu);
     assert.equal(await panel.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
 
+    // Reopening a shared chat can race the first user message, a remote retry, or a stream.
+    const userBubble = page.locator('#assistant-user-bubble');
+    const replyBubble = page.locator('#assistant-reply-bubble');
+    const updatePanel = async patch => {
+      await page.evaluate(update => {
+        Object.assign(window.fixture.state, update);
+        window.fixture.push();
+      }, patch);
+      await page.waitForFunction(work => document.querySelector('#assistant-work').textContent === work, patch.work);
+    };
+    const history = Array.from({ length: 24 }, (_, i) => ({
+      role: i % 2 ? 'assistant' : 'user', index: 40 + i, text: 'Previous message ' + i,
+    }));
+    await updatePanel({ id: 'reopened', previewFrom: 64, busy: true, messages: history, work: 'Opening' });
+    assert.equal(await userBubble.isVisible(), false, 'A busy chat can still contain only previous turns');
+    assert.equal(await replyBubble.isVisible(), false);
+    await transcript.click();
+    await log.getByText('Previous message 23', { exact: true }).waitFor();
+    await transcript.click();
+    const shifted = [...history.slice(1), { role: 'user', index: 64, text: 'New request' }];
+    await updatePanel({ messages: shifted, work: 'New turn' });
+    await userBubble.getByText('New request').waitFor();
+    assert.equal(await replyBubble.isVisible(), false, 'The rolling transcript must not replay the preceding reply');
+    await updatePanel({ reply: 'Current stream', work: 'Streaming' });
+    await replyBubble.getByText('Current stream').waitFor();
+    await updatePanel({ reply: '', work: 'Retrying' });
+    assert.equal(await replyBubble.isVisible(), false, 'Clearing a live fragment must not reveal an old answer');
+    await updatePanel({ id: 'again', previewFrom: 65, busy: false, reply: 'Stale fragment', work: 'Idle' });
+    assert.equal(await replyBubble.isVisible(), false);
+    assert.equal(await userBubble.isVisible(), false);
+    await updatePanel({ id: 'wake', previewFrom: 64, busy: true, reply: 'Already streaming', work: 'Wake' });
+    await userBubble.getByText('New request').waitFor();
+    await replyBubble.getByText('Already streaming').waitFor();
+
     await page.setViewportSize({ width: 360, height: 720 });
     await page.goto('https://axiko.local/ui/settings/index.html?tab=assistant');
     const preview = page.getByRole('button', { name: 'Try the panel', exact: true });

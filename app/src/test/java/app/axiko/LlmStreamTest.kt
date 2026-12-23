@@ -119,6 +119,67 @@ class LlmStreamTest {
     }
 
     @Test
+    fun serverErrorInsideSuccessfulJsonRetainsTheRetryDelay() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Retry-After", "3")
+            .setBody("""{"error":{"code":"server_error","message":"Unavailable"}}"""))
+        val error = assertThrows(LlmError::class.java) { ask(target()) }
+        assertTrue(error.retryable)
+        assertEquals(3000L, error.retryAfterMs)
+    }
+
+    @Test
+    fun overloadInsideAStreamRetainsTheRetryDelay() {
+        val body = """{"error":{"type":"overloaded_error","message":"Busy"}}"""
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setHeader("Retry-After", "4")
+            .setBody("data: $body\n\ndata: [DONE]\n\n"))
+        val error = assertThrows(LlmError::class.java) { ask(target()) }
+        assertTrue(error.retryable)
+        assertEquals(4000L, error.retryAfterMs)
+    }
+
+    @Test
+    fun errorFinishNeverReleasesAnOtherwiseCompleteToolCall() {
+        val body = """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","function":{"name":"ui_open","arguments":"{}"}}]},"finish_reason":"error"}]}"""
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: $body\n\ndata: [DONE]\n\n"))
+        assertTrue(assertThrows(LlmError::class.java) { ask(target()) }.retryable)
+    }
+
+    @Test
+    fun errorFinishNeverReportsPartialTextAsASuccessfulAnswer() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"choices":[{"message":{"content":"Начало"},"finish_reason":"error"}]}"""))
+        assertTrue(assertThrows(LlmError::class.java) { ask(target()) }.retryable)
+    }
+
+    @Test
+    fun contentFilterAndExplicitRefusalArePermanentFailures() {
+        val filtered = """{"choices":[{"delta":{},"finish_reason":"content_filter"}]}"""
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: $filtered\n\ndata: [DONE]\n\n"))
+        assertFalse(assertThrows(LlmError::class.java) { ask(target()) }.retryable)
+
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"choices":[{"message":{"content":null,"refusal":"Declined"},"finish_reason":"stop"}]}"""))
+        assertFalse(assertThrows(LlmError::class.java) { ask(target()) }.retryable)
+    }
+
+    @Test
+    fun exhaustedQuotaInsideSuccessfulJsonIsPermanent() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"error":{"code":"insufficient_quota","message":"Quota exhausted"}}"""))
+        assertFalse(assertThrows(LlmError::class.java) { ask(target()) }.retryable)
+    }
+
+    @Test
+    fun plainCompletionRetainsTemporaryFailureAndRetryDelay() {
+        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "5")
+            .setBody("""{"error":{"message":"Unavailable"}}"""))
+        val request = JSONObject().put("messages", JSONArray()).put("stream", false)
+        val error = assertThrows(LlmError::class.java) { Llm.complete(target(), request) }
+        assertTrue(error.retryable)
+        assertEquals(5000L, error.retryAfterMs)
+    }
+
+    @Test
     fun thinkingBlocksAreMergedByIndex() {
         server.enqueue(
             events(

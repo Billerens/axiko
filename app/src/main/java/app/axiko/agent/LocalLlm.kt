@@ -522,7 +522,7 @@ object LocalLlm {
                 }
             }
             lastUse = System.currentTimeMillis()
-            failure?.let { if (!stopped) throw LlmError("Локальная модель не справилась: ${it.message}") }
+            failure?.let { if (!stopped) throw LlmError("Локальная модель не справилась: ${it.message}", retryInRoutine = true) }
             // Only an answer given in full leaves the model where the next request can pick up.
             finished = !stopped && failure == null && (text.isNotBlank() || calls.isNotEmpty())
             // How full the window is, by the model's own count.

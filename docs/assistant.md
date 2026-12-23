@@ -112,6 +112,9 @@ The session-scoped bridge handles messages, supported session changes, attachmen
 as `attachmentsAvailable`, picker activity as `attachmentsPicking`, and `attachments` as an array
 of `id`, `name` and `kind` (`image` or `file`). The panel bridge also exposes continuous voice, model
 retry and chat participants.
+When the panel opens or switches chats, `assistant.status.previewFrom` marks the first
+message index eligible for a new bubble. Use each message's `index` in the chat to
+identify new arrivals as the visible history moves.
 The factory page reports the interactive areas in CSS viewport pixels through
 `assistant.hitAreas`. Update those areas when your layout changes so Android can route touches
 to the underlying app elsewhere. In browser fixtures, stub the bridge and exercise the actual

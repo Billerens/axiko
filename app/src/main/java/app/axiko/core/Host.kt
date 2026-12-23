@@ -6,6 +6,8 @@ import android.os.Looper
 import android.util.Log
 import app.axiko.App
 import app.axiko.MainActivity
+import app.axiko.agent.LlmError
+import app.axiko.agent.RoutineRequests
 import org.json.JSONArray
 import com.android.dx.stock.ProxyBuilder
 import org.mozilla.javascript.Context
@@ -129,6 +131,10 @@ class Host {
         }
     }
 
+    fun spawnRoutine(task: Runnable, enabled: Callable<Boolean>) = spawn {
+        RoutineRequests(enabled).run(task)
+    }
+
     // ---- classes --------------------------------------------------------------------------
 
     /**
@@ -191,6 +197,10 @@ class Host {
     }
 
     /** The shell's own operations (agent, snapshots, settings, navigation), JSON in and out. */
-    fun native(method: String, argsJson: String): String? =
+    fun native(method: String, argsJson: String): String? = try {
         Native.encode(Native.call(method, JSONArray(argsJson)))
+    } catch (error: LlmError) {
+        // A provider can echo a key. Scripts may persist this message or send it as a notification.
+        throw LlmError(Vault.scrub(error.message.orEmpty()), error.retryable, error.retryAfterMs, error.retryInRoutine)
+    }
 }

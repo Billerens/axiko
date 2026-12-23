@@ -23,6 +23,7 @@ import app.axiko.agent.LocalLlm
 import app.axiko.agent.Mcp
 import app.axiko.agent.Connections
 import app.axiko.agent.Models
+import app.axiko.agent.RoutineRequests
 import app.axiko.agent.SpecializedModels
 import app.axiko.agent.Tasks
 import app.axiko.agent.Threads
@@ -162,9 +163,14 @@ object Native {
         }
         // A plain completion for a role: (role, {messages, ...}) → the provider's response.
         "models.complete" -> {
-            Usage.guard()
-            val target = Models.resolve(args.getString(0))
-            Llm.complete(target, args.getJSONObject(1)).also { Usage.record(args.getString(0), target.model, it.optJSONObject("usage")) }
+            val role = args.getString(0)
+            val target = Models.resolve(role)
+            val body = args.getJSONObject(1)
+            val request = {
+                Usage.guard()
+                Llm.complete(target, body).also { Usage.record(role, target.model, it.optJSONObject("usage")) }
+            }
+            RoutineRequests.active()?.complete(request) ?: request()
         }
 
         // Modules: every folder modules/<id>/ with its module.json.

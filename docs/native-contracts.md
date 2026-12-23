@@ -203,6 +203,19 @@ re-registering sensors and jobs to work around missing access.
   is wrapped as WAV, while encoded output retains its format. Cloud rendering uses the `tts`
   role and its usage accounting. Empty text or no usable voice produces an error.
 
+## Automatic routines
+
+When a schedule or event triggers a routine, Axiko retries the individual model request
+that failed. Earlier tool calls and script statements are retained. The same policy covers
+the routine's agent, hybrid `think()` and synchronous `lib/ai` requests. An empty answer
+with no tool calls counts as a failed model request. A script can still finish silently.
+
+Automatic runs default to five retries after 2, 6, 18, 54 and 60 seconds. Explicit retry
+settings override the defaults, including zero to disable retries. Each unattended request
+allows up to ten retries and five minutes of total delay. A longer provider `Retry-After`
+ends the attempt if it exceeds the remaining allowance. Authentication errors, exhausted
+quota and explicit content refusals are reported immediately. The next trigger stays armed.
+
 ## Specialized models
 
 The `models.specialized` shell feature adds translation, contextual translation, text embeddings
