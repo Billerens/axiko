@@ -91,6 +91,7 @@ object Tasks {
     fun progress(task: Entry, step: Int, note: String) = journal.progress(task, step, note)
     fun end(task: Entry, state: String, result: String) = journal.end(task, state, result).also { tidy() }
     fun list(): JSONArray = journal.list()
+    internal fun running(): Boolean = journal.running()
     fun interrupted(): List<Entry> = journal.interrupted()
     fun forget(key: String) = journal.forget(key).also { tidy() }
     internal fun forgetThread(agent: String, thread: String) = journal.forgetThread(agent, thread).also { tidy() }
@@ -111,6 +112,9 @@ internal class TaskJournal(private val file: () -> File, private val changed: ()
     private val live = LinkedHashMap<String, Entry>()
     private val recent = ArrayList<Entry>()
     private var loaded = false
+
+    @Synchronized
+    fun running(): Boolean = live.isNotEmpty()
 
     private fun read(saved: JSONObject): Entry? {
         fun optional(key: String): String? = (saved.opt(key) as? String)?.takeIf(String::isNotBlank)

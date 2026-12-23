@@ -14,6 +14,7 @@ import android.provider.Telephony
 import android.telephony.TelephonyManager
 import app.axiko.App
 import app.axiko.core.Engine
+import app.axiko.update.AppUpdates
 import org.json.JSONObject
 
 /**
@@ -60,6 +61,7 @@ object Triggers {
         runCatching {
             connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    AppUpdates.get(context).networkChanged(network, capabilities)
                     val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     if (wifi != lastWifi || !lastOnline) {
                         lastWifi = wifi
@@ -69,6 +71,7 @@ object Triggers {
                 }
 
                 override fun onLost(network: Network) {
+                    AppUpdates.get(context).networkChanged(network, null)
                     lastOnline = false
                     Engine.fire("network", JSONObject().put("online", false).put("wifi", false))
                 }

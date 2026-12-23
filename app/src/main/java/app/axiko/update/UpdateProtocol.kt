@@ -1,5 +1,8 @@
 package app.axiko.update
 
+import android.net.Network
+import okhttp3.Call
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -8,6 +11,7 @@ import okhttp3.Response
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.InputStream
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 private const val RELEASES = "https://github.com/Billerens/axiko/releases"
@@ -83,18 +87,35 @@ internal object UpdateProtocol {
     }
 }
 
+/** Actual start of the response. A server may send the full APK even when a range was requested. */
+internal data class ApkStream(val input: InputStream, val offset: Long)
+
 internal interface UpdateSource {
+    fun onNetwork(network: Network): UpdateSource
     fun latest(): JSONObject?
     fun openApk(asset: UpdateAsset): InputStream
+
+    fun openApk(asset: UpdateAsset, offset: Long, onCall: (Call) -> Unit): ApkStream =
+        ApkStream(openApk(asset), 0)
 }
 
-internal class GitHubUpdateSource : UpdateSource {
+internal class GitHubUpdateSource(network: Network? = null) : UpdateSource {
+    override fun onNetwork(network: Network): UpdateSource = GitHubUpdateSource(network)
+
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(5, TimeUnit.MINUTES)
+        .apply {
+            if (network != null) {
+                socketFactory(network.socketFactory)
+                dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList()
+                })
+            }
+        }
         .build()
 
     override fun latest(): JSONObject? {
@@ -112,11 +133,23 @@ internal class GitHubUpdateSource : UpdateSource {
         }
     }
 
-    override fun openApk(asset: UpdateAsset): InputStream {
+    override fun openApk(asset: UpdateAsset): InputStream = openApk(asset, 0) {}.input
+
+    override fun openApk(asset: UpdateAsset, offset: Long, onCall: (Call) -> Unit): ApkStream {
         var url = asset.url
+        var start = offset
         repeat(5) {
-            val response = client.newCall(request(url).build()).execute()
-            if (!response.isRedirect) return downloadBody(response, asset.bytes)
+            val request = request(url).header("Accept-Encoding", "identity")
+            if (start > 0) request.header("Range", "bytes=$start-")
+            val call = client.newCall(request.build())
+            onCall(call)
+            val response = call.execute()
+            if (response.code == 416 && start > 0) {
+                response.close()
+                start = 0
+                return@repeat
+            }
+            if (!response.isRedirect) return downloadBody(response, asset.bytes, start)
             val next = response.use { it.header("Location")?.let(url::resolve) }
                 ?: throw UpdateFailure("network")
             if (!trustedDownload(next)) throw UpdateFailure("metadata")
@@ -125,18 +158,26 @@ internal class GitHubUpdateSource : UpdateSource {
         throw UpdateFailure("network")
     }
 
-    private fun downloadBody(response: Response, size: Long): InputStream {
+    private fun downloadBody(response: Response, size: Long, requested: Long): ApkStream {
         val body = response.body
-        if (response.code != 200 || body == null) {
+        if (response.code !in listOf(200, 206) || body == null) {
             response.close()
             throw UpdateFailure("network")
         }
-        if (body.contentLength() >= 0 && body.contentLength() != size) {
+        val offset = if (response.code == 206) requested else 0L
+        val range = response.header("Content-Range")
+        val validRange = if (response.code == 206) {
+            requested > 0 && range.equals("bytes $requested-${size - 1}/$size", ignoreCase = true)
+        } else range == null
+        val encoding = response.header("Content-Encoding")
+        if (!validRange || (encoding != null && !encoding.equals("identity", ignoreCase = true)) ||
+            (body.contentLength() >= 0 && body.contentLength() != size - offset)
+        ) {
             response.close()
             throw UpdateFailure("hash")
         }
         // Closing the stream closes the response body and releases the connection.
-        return body.byteStream()
+        return ApkStream(body.byteStream(), offset)
     }
 
     private fun request(url: HttpUrl): Request.Builder =

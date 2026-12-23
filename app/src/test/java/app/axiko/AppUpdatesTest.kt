@@ -66,6 +66,17 @@ class AppUpdatesTest {
         assertTrue(AppUpdates.checkDue(last, last - 1))
     }
 
+    @Test fun networkFailuresRetryAfterBackoffOrAsSoonAsConnectivityReturns() {
+        val now = 1780000000000L
+        val due = now + AppUpdates.retryDelay(0)
+        assertFalse(AppUpdates.dueAfterCheck("network", now - 1, now, due, now, false))
+        assertTrue(AppUpdates.dueAfterCheck("network", now - 1, now, due, now, true))
+        assertTrue(AppUpdates.dueAfterCheck("network", now - 1, now, due, due, false))
+        assertFalse(AppUpdates.dueAfterCheck(null, now, now, due, due, true))
+        assertFalse(AppUpdates.dueAfterCheck("metadata", now, now, due, due, true))
+        assertEquals(listOf(60_000L, 300_000L, 900_000L, 3_600_000L, 3_600_000L), (0..4).map { AppUpdates.retryDelay(it) })
+    }
+
     private fun check(remote: String, installed: String, vararg assets: JSONObject) =
         UpdateProtocol.inspect(release(remote, *assets), installed, listOf("x86_64"), null)
 

@@ -300,6 +300,7 @@ class Bridge(val web: WebView, val name: String) : WebViewCompat.WebMessageListe
         /** What a page asks of the owner's screen; on the agent's own screen it is that screen's business. */
         val OWN = setOf("ui.open", "ui.back", "ui.chat", "ui.stage")
         val SCREEN_REVIEW_ACTIONS = setOf("suspicions.dismiss", "suspicions.restore", "suspicions.merge", "suspicions.applyMerge")
+        val UPDATE_ACTIONS = setOf("update.install", "update.download", "update.cancel", "update.autoDownload", "update.remind")
 
         val main = Handler(Looper.getMainLooper())
     }
@@ -389,17 +390,25 @@ class Bridge(val web: WebView, val name: String) : WebViewCompat.WebMessageListe
             }
             return
         }
-        // Only the foreground Settings document can ask Android to install a verified release.
-        if (request.optString("op") == "native" && request.optString("method") == "update.install") {
+        // Only the foreground Settings document can change update preferences or initiate installation.
+        if (request.optString("op") == "native" && request.optString("method") in UPDATE_ACTIONS) {
             val activity = MainActivity.current
             val url = Uri.parse(view.url.orEmpty())
             answer(replyProxy, id) {
-                check(activity != null && activity.page === this && isMainFrame &&
+                check(activity != null && activity.page === this && isMainFrame && MainActivity.visible &&
                     sourceOrigin.toString().trimEnd('/') == Pages.ORIGIN &&
                     url.path == "/ui/settings/index.html"
                 ) { I18n.t("Откройте настройки Axiko на телефоне.") }
-                val version = JSONArray(request.optString("args", "[]")).getString(0)
-                Native.encode(app.axiko.update.UpdateInstaller.request(activity, version))
+                val args = JSONArray(request.optString("args", "[]"))
+                val updates = app.axiko.update.AppUpdates.get(activity)
+                Native.encode(when (request.getString("method")) {
+                    "update.autoDownload" -> updates.autoDownload(args.getBoolean(0))
+                    "update.remind" -> updates.remind(args.getString(0), args.getString(1))
+                    "update.download" -> updates.prepare(args.getString(0))
+                    "update.cancel" -> app.axiko.update.UpdateInstaller.cancelWaiting(args.getString(0)) ||
+                        updates.cancel(args.getString(0))
+                    else -> app.axiko.update.UpdateInstaller.request(activity, args.getString(0))
+                })
             }
             return
         }

@@ -343,7 +343,8 @@ shows the status line and the context meter at once.
 With `app.update`, `update.state` returns the current status of the public Axiko release check.
 `update.check` starts a manual check and returns the current snapshot. Pages can refresh on
 the `update.changed` event, which carries a new snapshot. Opening the Android app triggers
-the automatic check when at least 24 hours have passed since the last attempt.
+the automatic check when at least 24 hours have passed since the last successful check.
+Network failures are retried on reconnection and with increasing delays while online.
 
 Both methods are available to pages, scripts and the paired web hub.
 
@@ -352,10 +353,30 @@ are `idle`, `checking`, `current`, `available`, `unavailable`, `downloading` and
 also include `checkedAt` in epoch milliseconds, a diagnostic `code` and release fields
 `version`, `notes`, `url` and `bytes`. Treat release notes as display text.
 
-`update.install(version)` is accepted only from the top-level Axiko Settings page in the
-foreground Android app. A `true` result means the request was accepted. The shell verifies
-the APK against the offer, including its SHA-256, package ID, version, architecture and pinned
-signing certificate. The system installer asks the owner to confirm an in-place update.
+With `app.update.controls`, `update.history(version)` returns the available stable releases
+since the installed version, newest first, as `[{version, notes, url}]`. If the releases
+list is offline, the cached latest notes remain available. History never selects the APK.
+During a transfer, read `update.state` for `receivedBytes`, `bytesPerSecond`, `automatic`
+and `paused`. The snapshot also includes `lastSuccessAt`, `retryAt`, `remindAt` (when set),
+`skipped`, `agentBusy` and `autoDownload`. The `stage` field identifies downloading, verifying,
+preview, waiting, permission, review, staging or confirmation. A verified APK adds
+`affected: [{path, title, unreadable?}]` for changed factory files with local edits,
+or `previewError` when the comparison failed.
+
+The following actions require the top-level Settings page in the foreground Android app.
+A `true` result means the request was accepted.
+
+| Action | Behavior |
+|---|---|
+| `update.autoDownload(enabled)` | Opt into prefetching over validated Wi-Fi. Off by default. |
+| `update.download(version)` | Download or resume a partial APK and show the compatibility report. |
+| `update.cancel(version)` | Pause a download or cancel an installation waiting for agent work. |
+| `update.remind(version, mode)` | Use `tomorrow`, `skip` or `clear` for that release. Manual checks remain available. |
+| `update.install(version)` | Wait for active agent work, verify the APK again and request installation. |
+
+The shell checks SHA-256, package ID, version, architecture and the pinned signing certificate.
+The owner reviews potential conflicts before the system installer asks for confirmation.
+Local edits, module data and saves follow the normal in-place upgrade rules.
 Package updates for modules and mods use the store contracts below.
 
 ## Important screens and system files

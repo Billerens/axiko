@@ -46,6 +46,7 @@ import app.axiko.agent.Threads
 import app.axiko.voice.Wake
 import app.axiko.sense.Bubble
 import app.axiko.update.AppUpdates
+import app.axiko.update.UpdateHistory
 import app.axiko.update.UpdateInstaller
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -83,6 +84,7 @@ class MainActivity : Activity() {
     private var alive = false
     private var typing = false
     private var appUpdateDialog: AlertDialog? = null
+    private var openedUpdate: String? = null
     private var screenNotice: JSONObject? = null
     private var screenNoticeDialog: AlertDialog? = null
 
@@ -205,15 +207,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun offerAppUpdate() {
+    internal fun offerAppUpdate() {
         if (!visible || current !== this || isFinishing || !hasWindowFocus() || screenNoticeDialog?.isShowing == true) return
         if (page.location.substringBefore('?').endsWith("/ui/settings/index.html")) return
         val update = AppUpdates.get(this).state()
         val version = update.optString("version")
-        if (update.optString("status") != "available" || !update.optBoolean("canInstall") ||
-            version.isBlank() || App.prefs.getString("update.offered", null) == version
+        if ((update.optString("status") != "available" && !update.optBoolean("automatic")) ||
+            version.isBlank() || openedUpdate == version || update.optBoolean("skipped") ||
+            update.optLong("remindAt") > System.currentTimeMillis()
         ) return
-        showAppUpdate(update)
+        showAppUpdate(update, automatic = true)
     }
 
     private fun offerScreenReview() {
@@ -249,28 +252,32 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showAppUpdate(update: JSONObject) {
+    private fun showAppUpdate(update: JSONObject, automatic: Boolean = false) {
         if (appUpdateDialog?.isShowing == true) return
         val version = update.getString("version")
-        val raw = update.optString("notes")
-        val headings = Regex("(?im)^[ \\t]*##[ \\t]+(English|Русский|Russian)[ \\t]*#*[ \\t]*\\r?$")
-        val sections = headings.findAll(raw).toList()
-        val notes = sections.mapIndexed { index, heading ->
-            val language = if (heading.groupValues[1].equals("English", ignoreCase = true)) "en" else "ru"
-            language to raw.substring(heading.range.last + 1, sections.getOrNull(index + 1)?.range?.first ?: raw.length).trim()
-        }.toMap().filterValues(String::isNotBlank)
-        val localized = (notes[I18n.language.substringBefore('-')] ?: notes["en"] ?: notes["ru"] ?: raw)
-            .trim().take(12_000).replace(Regex("(?m)^[ \\t]*[-*][ \\t]+"), "• ")
+        val updates = AppUpdates.get(this)
+        val localized = UpdateHistory.localized(update.optString("notes"), I18n.language)
         val message = listOf(I18n.t("Версия $version"), localized).filter(String::isNotBlank).joinToString("\n\n")
-        App.prefs.edit().putString("update.offered", version).apply()
-        appUpdateDialog = AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(I18n.t("Доступно обновление Axiko"))
             .setMessage(message)
-            .setNegativeButton(I18n.t("Позже"), null)
-            .setNeutralButton(I18n.t("Настройки")) { _, _ -> open("ui/settings/index.html?tab=system") }
-            .setPositiveButton(I18n.t(if (update.optBoolean("downloaded")) "Установить" else "Скачать и установить")) { _, _ ->
-                if (!UpdateInstaller.request(this, version)) toast("Не удалось начать установку. Повторите попытку.")
-            }.show()
+        if (automatic) {
+            dialog.setNegativeButton(I18n.t("Напомнить завтра")) { _, _ -> updates.remind(version, "tomorrow") }
+                .setOnCancelListener { updates.remind(version, "tomorrow") }
+                .setNeutralButton(I18n.t("Пропустить эту версию")) { _, _ -> updates.remind(version, "skip") }
+                .setPositiveButton(I18n.t("Перейти к обновлению")) { _, _ ->
+                    openedUpdate = version
+                    open("ui/settings/index.html?tab=system")
+                }
+        } else {
+            // The recovery menu can install even when a customized Settings page is broken.
+            dialog.setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(I18n.t("Настройки")) { _, _ -> open("ui/settings/index.html?tab=system") }
+                .setPositiveButton(I18n.t(if (update.optBoolean("downloaded")) "Установить" else "Скачать и установить")) { _, _ ->
+                    if (!UpdateInstaller.request(this, version)) toast("Не удалось начать установку. Повторите попытку.")
+                }
+        }
+        appUpdateDialog = dialog.show()
     }
 
     override fun onPause() {
@@ -285,6 +292,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        openedUpdate = null
         seen(false)
         // The home screen may be what is seen now: the live widgets look.
         if (!shown) app.axiko.sense.Widgets.wake(sign = true)
@@ -317,6 +325,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        UpdateInstaller.activityDestroyed(this)
         startedActivities.remove(this)
         Bubble.activityStopped(this)
         if (current === this) current = null

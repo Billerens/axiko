@@ -61,7 +61,7 @@ object Native {
         "vibrate.pattern", "app.visible", "speech.stream", "speech.partial", "transcribe.segments", "speech.render",
         "theme.decor", "widget.image", "home.cards", "usage", "store.v1", "button.face", "launcher.icon",
         "launcher.icons", "ui.scale", "store.adopt", "ui.probe", "bubble.looks", "store.pages", "store.kinds", "store.mods", "store.carry", "store.share", "secrets.sealed",
-        "assistant.panel", "app.update", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
+        "assistant.panel", "app.update", "app.update.controls", "screen.suspicions", "chat.commands", "chat.cards", "chat.search", "chat.work",
         "models.specialized", "widget.faces", "widget.live", "widget.zones", "widget.pin", "widget.notes", "artifacts.live", "share.in", "outside.calls", "emit.scripts",
         "artifacts", "location", "places", "ble", "nfc", "calendar", "triggers.battery", "triggers.bluetooth",
         "phone", "notice.actions", "screen.cast", "phone.files", "phone.messages", "phone.media", "phone.camera",
@@ -830,6 +830,7 @@ object Native {
             ScreenMerge.status(getString("path"), getString("revision"))?.let { put("merge", it) }
         }
         "update.state" -> AppUpdates.get(App.instance).state()
+        "update.history" -> AppUpdates.get(App.instance).history(args.getString(0))
         "update.check" -> AppUpdates.get(App.instance).let { updates ->
             updates.check(manual = true)
             updates.state()

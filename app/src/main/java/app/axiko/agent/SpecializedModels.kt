@@ -41,6 +41,7 @@ object SpecializedModels {
     private val localQueue = Executors.newSingleThreadExecutor()
     private val networkQueue = Executors.newFixedThreadPool(2)
     private val jobs = ConcurrentHashMap<String, Job>()
+    internal fun running(): Boolean = jobs.values.any { it.executing || it.done.count > 0L }
     private val downloads = ConcurrentHashMap.newKeySet<String>()
     private val stateLock = Any()
     private val fileHandlers = setOf("gguf", "bergamot", "tinyaudio", "opus", "embedding-onnx")

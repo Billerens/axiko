@@ -234,26 +234,49 @@
     cursor: pointer;
   }
 
-  #update-status:empty, #update-size:empty {
+  .app-updates .value:empty, #update-notes:empty {
     display: none;
   }
 
-  #update-offer {
+  #update-offer, #update-auto-row {
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space-6);
   }
 
-  #update-details, #update-phone {
+  #update-details, #update-phone, #update-progress, #update-affected, #update-impact {
     margin: var(--space-4) 0 0;
   }
 
-  #update-notes {
-    max-height: min(42vh, 260px);
+  #update-history, #update-files, #update-notes {
+    max-height: min(42vh, 300px);
     overflow: auto;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-    margin: var(--space-3) 0 0;
   }
+
+  #update-notes, #update-history p {
+    white-space: pre-wrap;
+  }
+
+  #update-history {
+    gap: var(--space-4);
+  }
+
+  #update-notes {
+    max-height: min(32vh, 240px);
+  }
+
+  #update-files {
+    margin: var(--space-4) 0 0;
+    padding-inline-start: var(--space-9);
+  }
+
+  #update-files li + li {
+    margin-block-start: var(--space-3);
+  }
+
+  #update-size {
+    font-variant-numeric: tabular-nums;
+  }
+
   #suspicions {
     scroll-margin-block-start: 66px;
   }
@@ -546,22 +569,51 @@
         <div class="stack">
           <label for="update-check"><strong id="update-installed" data-raw>Axiko</strong></label>
           <div id="update-status" class="value" role="status"></div>
+          <div id="update-checked" class="value"></div>
+          <div id="update-retry" class="value"></div>
         </div>
         <div class="stack" id="update-offer" hidden>
           <strong id="update-version"></strong>
           <div id="update-size" class="value"></div>
+          <div id="update-progress" class="progress" role="progressbar" aria-labelledby="update-size" hidden><div></div></div>
           <details id="update-details" open>
-            <summary>Что нового</summary>
+            <summary id="update-summary">Что нового</summary>
             <p id="update-notes" class="small" data-raw></p>
+          </details>
+          <details id="update-previous" hidden>
+            <summary id="update-previous-title"></summary>
+            <div id="update-history" class="stack"></div>
+          </details>
+          <div id="update-impact" class="value"></div>
+          <details id="update-affected" hidden>
+            <summary id="update-files-title"></summary>
+            <ul id="update-files" class="small"></ul>
           </details>
           <p id="update-phone" class="value" hidden>Для установки откройте настройки Axiko на телефоне.</p>
         </div>
         <div class="section">
-          <button type="button" class="btn primary wide" id="update-install" data-icon="download" hidden><span id="update-install-text">Скачать и установить</span></button>
+          <button type="button" class="btn primary wide" id="update-download" data-icon="download" hidden><span id="update-download-text">Скачать обновление</span></button>
+          <button type="button" class="btn primary wide" id="update-install" data-icon="check" hidden><span id="update-install-text">Установить</span></button>
+          <button type="button" class="btn wide" id="update-cancel" hidden></button>
           <button type="button" class="btn soft wide" id="update-check" data-icon="refresh" aria-labelledby="update-check-text" aria-controls="update-status update-offer" disabled>
             <span id="update-check-text">Проверить обновления</span>
           </button>
+          <details id="update-reminders" hidden>
+            <summary id="update-reminder-title">Напоминания об обновлении</summary>
+            <div class="section">
+              <button type="button" class="btn wide" id="update-tomorrow" data-icon="clock">Напомнить завтра</button>
+              <button type="button" class="btn wide" id="update-skip">Пропустить эту версию</button>
+              <button type="button" class="btn wide" id="update-clear" hidden></button>
+            </div>
+          </details>
         </div>
+        <label id="update-auto-row" class="row" hidden>
+          <span class="grow stack">
+            <span>Автозагрузка по Wi-Fi</span>
+            <span class="value">Установку вы подтверждаете отдельно.</span>
+          </span>
+          <input type="checkbox" class="switch" id="update-auto">
+        </label>
       </div>
     </section>
 
@@ -2961,7 +3013,15 @@
   // ---- system ------------------------------------------------------------------------------
 
   const updateCheck = document.getElementById('update-check');
+  const updateDownload = document.getElementById('update-download');
   const updateInstall = document.getElementById('update-install');
+  const updateCancel = document.getElementById('update-cancel');
+  const updateAuto = document.getElementById('update-auto');
+  const updateReminders = document.getElementById('update-reminders');
+  const updateTomorrow = document.getElementById('update-tomorrow');
+  const updateSkip = document.getElementById('update-skip');
+  const updateClear = document.getElementById('update-clear');
+  const updateControls = [updateCheck, updateDownload, updateInstall, updateCancel, updateAuto, updateTomorrow, updateSkip, updateClear];
   const updateErrors = {
     abi: 'Для этого устройства нет совместимой сборки.',
     signer: 'Эта сборка подписана другим сертификатом.',
@@ -2979,15 +3039,25 @@
     checking: 'Проверяем обновления…',
     current: 'У вас актуальная версия.',
     downloading: 'Загружаем обновление…',
+    verifying: 'Проверяем файл и подпись…',
+    preview: 'Проверяем локальные изменения…',
+    waiting: 'Обновление отложено до завершения задач агента.',
+    permission: 'Разрешите установку в настройках Android.',
+    review: 'Проверьте локальные изменения перед установкой.',
+    staging: 'Готовим обновление к установке…',
+    confirmation: 'Подтвердите установку в Android.',
     unavailable: 'Для этой сборки Axiko обновление недоступно.',
     error: 'Не удалось проверить обновления.',
   };
   let updateState;
   let updateRequest = 0;
   let updatePoll;
+  let updateSaving = false;
+  let updateHistoryKey = '';
+  let updateImpactKey = '';
 
   function releaseNotes(notes) {
-    const chunks = String(notes || '').split(/^[ \t]*##[ \t]+(English|Русский|Russian)[ \t]*#*[ \t]*\r?$/gmi);
+    const chunks = String(notes || '').split(/^[ \t]*#{1,2}[ \t]+(English|Русский|Russian)[ \t]*#*[ \t]*\r?$/gmi);
     if (chunks.length === 1) return chunks[0].trim();
     const languages = {};
     for (let index = 1; index < chunks.length; index += 2) {
@@ -2997,28 +3067,122 @@
     return languages[language] || languages.en || languages.ru || chunks[0].trim();
   }
 
+  function updateTime(at) {
+    return new Date(at).toLocaleString(window.__lang || 'ru', {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+  }
+
+  // Keep the open disclosures and reading position while progress and task state change.
+  async function renderUpdateHistory(state) {
+    const key = state ? [state.installedVersion, state.version, state.lastSuccessAt || state.checkedAt].join('/') : '';
+    if (key === updateHistoryKey) return;
+    updateHistoryKey = key;
+    const history = document.getElementById('update-history');
+    const details = document.getElementById('update-details');
+    const previous = document.getElementById('update-previous');
+    const formatted = notes => releaseNotes(notes).replace(/^[ \t]*[-*][ \t]+/gm, '• ');
+    const patch = formatted(state?.notes);
+    document.getElementById('update-notes').textContent = patch;
+    details.hidden = !patch;
+    previous.hidden = true;
+    history.replaceChildren();
+    if (!state) return;
+    try {
+      const versions = await axiko.native('update.history', state.version);
+      if (key !== updateHistoryKey || !Array.isArray(versions)) return;
+      const older = versions.filter(item => item?.version && item.version !== state.version);
+      if (!older.length) return;
+      history.replaceChildren(...older.map(item => h('details', {},
+        h('summary', {}, ui.raw(ui.t('Версия {}', item.version))),
+        h('p', { class: 'small' }, ui.raw(formatted(item.notes) || ui.t('Нет описания изменений.'))))));
+      document.getElementById('update-previous-title').textContent = ui.t('Пропущенные версии · {}', older.length);
+      previous.hidden = false;
+    } catch { /* The latest release notes are already available offline. */ }
+  }
+
+  function renderUpdateImpact(state) {
+    const files = state?.affected;
+    const key = JSON.stringify([state?.version, state?.previewError, files]);
+    if (key === updateImpactKey) return;
+    updateImpactKey = key;
+    const details = document.getElementById('update-affected');
+    details.hidden = !files?.length;
+    details.open = false;
+    const message = state?.previewError ? 'Не удалось сравнить локальные файлы.'
+      : files?.length ? 'Axiko сохранит ваши правки. После обновления проверьте затронутые файлы.'
+      : Array.isArray(files) ? 'Обновление не затрагивает файлы с вашими правками.' : '';
+    document.getElementById('update-impact').textContent = ui.t(message);
+    if (details.hidden) return;
+    document.getElementById('update-files-title').textContent = ui.t('Файлы с локальными правками · {}', files.length);
+    document.getElementById('update-files').replaceChildren(...files.map(file => h('li', {},
+      file.title && file.title !== file.path && ui.raw(ui.t(file.title)),
+      h('div', { class: 'mono value' }, ui.raw(file.path)),
+      file.unreadable && h('span', { class: 'value' }, 'Не удалось прочитать файл.'))));
+  }
+
+  function renderUpdateProgress(state) {
+    const total = Number(state.bytes);
+    const received = Math.min(total, Math.max(0, Number(state.receivedBytes) || 0));
+    const show = total > 0 && !state.downloaded && (state.stage === 'downloading' || received > 0);
+    const progress = document.getElementById('update-progress');
+    progress.hidden = !show;
+    const size = document.getElementById('update-size');
+    if (!show) {
+      size.textContent = total > 0 ? ui.t(state.downloaded ? 'Загружено · {}' : 'Размер загрузки {}', sized(total)) : '';
+      return;
+    }
+    const percent = Math.floor(received / total * 100);
+    progress.setAttribute('aria-valuenow', String(percent));
+    progress.firstElementChild.style.width = percent + '%';
+    const rate = Number(state.bytesPerSecond);
+    const speed = rate < 1048576 ? ui.t('{} КБ', Math.max(1, Math.round(rate / 1024))) : sized(rate);
+    size.textContent = ui.t('{} из {} · {}%', sized(received), sized(total), percent) +
+      (state.stage === 'downloading' && rate > 0 ? ' · ' + ui.t('{}/с', speed) : '');
+  }
+
   function renderUpdate(state) {
     updateState = state;
-    const { status, code, installedVersion, version, notes, bytes, canInstall, downloaded, downloadError } = state;
+    const { status, stage, code, installedVersion, version, bytes, canInstall, downloaded, downloadError } = state;
     if (installedVersion) document.getElementById('update-installed').textContent = 'Axiko ' + installedVersion;
     const busy = status === 'checking' || status === 'downloading';
-    const offer = Boolean(version) && ['available', 'downloading', 'error', 'checking'].includes(status);
+    const offer = Boolean(version) && status !== 'current';
     const web = axiko.platform === 'web';
-    const actionVisible = offer && Number(bytes) > 0 && (busy || canInstall !== false);
+    const actionable = offer && Number(bytes) > 0 && !busy && canInstall === true;
     const error = downloadError && (downloadErrors[downloadError] || 'Не удалось проверить скачанное обновление.');
-    const message = busy ? updateMessages[status] : error || updateErrors[code] || updateMessages[status];
+    const message = busy ? (stage === 'downloading' && state.automatic ? 'Загружаем обновление по Wi-Fi…'
+      : updateMessages[stage] || updateMessages[status])
+      : error || updateErrors[code] || updateMessages[status] || (state.paused ? 'Загрузка приостановлена.' : '');
     document.getElementById('update-status').textContent = ui.t(message || '');
+    document.getElementById('update-checked').textContent = state.lastSuccessAt > 0
+      ? ui.t('Последняя успешная проверка · {}', updateTime(state.lastSuccessAt)) : '';
+    document.getElementById('update-retry').textContent = state.retryAt > 0 && !busy
+      ? ui.t('Повторная проверка при наличии сети · {}', updateTime(state.retryAt)) : '';
     document.getElementById('update-offer').hidden = !offer;
     document.getElementById('update-version').textContent = offer ? ui.t('Доступна версия {}', version) : '';
-    document.getElementById('update-size').textContent = offer && Number(bytes) > 0 ? ui.t('Размер загрузки {}', sized(bytes)) : '';
-    const patch = offer ? releaseNotes(notes) : '';
-    document.getElementById('update-notes').textContent = patch.replace(/^[ \t]*[-*][ \t]+/gm, '• ');
-    document.getElementById('update-details').hidden = !patch;
-    document.getElementById('update-phone').hidden = !actionVisible || !web;
-    updateInstall.hidden = !actionVisible || web;
-    document.getElementById('update-install-text').textContent = ui.t(downloaded ? 'Установить' : 'Скачать и установить');
-    updateInstall.disabled = busy || (status !== 'available' && canInstall !== true);
-    updateCheck.disabled = busy;
+    if (status !== 'checking') renderUpdateHistory(offer ? state : null);
+    if (offer) renderUpdateProgress(state);
+    renderUpdateImpact(offer ? state : null);
+    document.getElementById('update-phone').hidden = !actionable || !web;
+    for (const control of updateControls) control.disabled = updateSaving;
+    updateCheck.disabled = busy || updateSaving;
+    updateDownload.hidden = web || !actionable || downloaded;
+    document.getElementById('update-download-text').textContent = ui.t(state.receivedBytes > 0 ? 'Продолжить загрузку' : 'Скачать обновление');
+    updateInstall.hidden = web || !actionable || !downloaded;
+    document.getElementById('update-install-text').textContent = ui.t(state.agentBusy ? 'Установить после завершения задач' : 'Установить');
+    updateCancel.hidden = web || !offer || (stage !== 'waiting' && stage !== 'downloading');
+    updateCancel.textContent = ui.t(stage === 'waiting' ? 'Отменить отложенную установку' : 'Приостановить загрузку');
+    document.getElementById('update-auto-row').hidden = web || typeof state.autoDownload !== 'boolean'
+      || ['package', 'signer', 'version', 'abi'].includes(code);
+    updateAuto.checked = state.autoDownload === true;
+    updateReminders.hidden = web || !actionable;
+    const remind = state.remindAt > Date.now();
+    document.getElementById('update-reminder-title').textContent = state.skipped ? ui.t('Версия пропущена')
+      : remind ? ui.t('Напоминание · {}', updateTime(state.remindAt)) : ui.t('Напоминания об обновлении');
+    updateTomorrow.hidden = remind;
+    updateSkip.hidden = state.skipped;
+    updateClear.hidden = !state.skipped && !remind;
+    updateClear.textContent = ui.t(state.skipped ? 'Вернуть уведомления об этой версии' : 'Отменить напоминание');
     if (busy && !document.hidden && !updateCheck.closest('.tab').hidden) {
       updatePoll = setTimeout(refreshUpdate, 1500);
     }
@@ -3044,19 +3208,41 @@
     return readUpdate('update.check');
   };
 
-  updateInstall.onclick = async () => {
-    updateInstall.disabled = true;
+  async function changeUpdate(method, ...args) {
+    if (updateSaving || axiko.platform === 'web') return;
+    updateSaving = true;
+    for (const control of updateControls) control.disabled = true;
     try {
-      if (!(await axiko.native('update.install', updateState.version))) {
-        ui.toast('Не удалось начать установку. Повторите попытку.');
-      }
+      if (!(await axiko.native(method, ...args))) throw new Error();
+      if (method === 'update.remind') updateReminders.open = false;
     } catch {
-      ui.toast('Не удалось начать установку. Повторите попытку.');
+      ui.toast(method === 'update.install' ? 'Не удалось начать установку. Повторите попытку.'
+        : 'Не удалось выполнить действие. Повторите попытку.');
+    } finally {
+      updateSaving = false;
+      await refreshUpdate();
     }
-    refreshUpdate();
-  };
+  }
 
-  axiko.on('update.changed', refreshUpdate);
+  updateAuto.onchange = () => changeUpdate('update.autoDownload', updateAuto.checked);
+  updateDownload.onclick = () => changeUpdate('update.download', updateState.version);
+  updateInstall.onclick = () => changeUpdate('update.install', updateState.version);
+  updateCancel.onclick = () => changeUpdate('update.cancel', updateState.version);
+  updateTomorrow.onclick = () => changeUpdate('update.remind', updateState.version, 'tomorrow');
+  updateSkip.onclick = () => changeUpdate('update.remind', updateState.version, 'skip');
+  updateClear.onclick = () => changeUpdate('update.remind', updateState.version, 'clear');
+
+  axiko.on('update.changed', () => {
+    if (!document.hidden && !updateCheck.closest('.tab').hidden) refreshUpdate();
+  });
+  let updateTaskRefresh;
+  axiko.on('tasks', () => {
+    if (!updateState?.downloaded || updateState.stage || updateTaskRefresh || document.hidden || updateCheck.closest('.tab').hidden) return;
+    updateTaskRefresh = setTimeout(() => {
+      updateTaskRefresh = null;
+      if (!document.hidden && !updateCheck.closest('.tab').hidden) refreshUpdate();
+    }, 500);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(updatePoll);
