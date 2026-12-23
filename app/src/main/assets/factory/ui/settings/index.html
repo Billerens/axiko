@@ -218,45 +218,33 @@
   }
 
   .assistant-opacity output { min-width: 3em; font-variant-numeric: tabular-nums; }
+  .app-updates .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    overflow-wrap: anywhere;
+  }
+
   .app-updates .btn {
-    max-width: 100%;
     white-space: normal;
   }
 
-  #update-check .value {
-    display: block;
+  .app-updates label[for="update-check"] {
+    align-self: flex-start;
+    cursor: pointer;
   }
 
-  #update-check:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
-  #update-status {
-    display: block;
-    min-height: 0;
-    padding-block-start: 0;
-    border: 0;
-  }
-
-  #update-status:empty {
-    padding-block-end: 0;
+  #update-status:empty, #update-size:empty {
+    display: none;
   }
 
   #update-offer {
-    align-items: start;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-6);
   }
 
-  #update-offer .btn {
-    align-self: end;
-  }
-
-  #update-details {
-    margin-top: var(--space-4);
-  }
-
-  #update-details summary {
-    cursor: pointer;
+  #update-details, #update-phone {
+    margin: var(--space-4) 0 0;
   }
 
   #update-notes {
@@ -554,26 +542,25 @@
   <div class="tab" data-tab="system">
     <section class="section app-updates" aria-labelledby="update-heading">
       <h2 id="update-heading">Обновления Axiko</h2>
-      <div class="list">
-        <button type="button" id="update-check" aria-controls="update-status update-offer" disabled>
-          <span class="grow">
-            <strong id="update-installed" data-raw>Axiko</strong>
-            <span class="value">Проверить обновления</span>
-          </span>
-          <span class="muted" data-icon="refresh" aria-hidden="true"></span>
-        </button>
-        <div id="update-status" class="value" role="status"></div>
-        <div id="update-offer" hidden>
-          <div class="grow">
-            <strong id="update-version"></strong>
-            <div id="update-size" class="value"></div>
-            <details id="update-details" open>
-              <summary>Что нового</summary>
-              <p id="update-notes" class="small" data-raw></p>
-            </details>
-            <p id="update-phone" class="value" hidden>Для установки откройте настройки Axiko на телефоне.</p>
-          </div>
-          <button type="button" class="btn primary" id="update-install" data-icon="download" hidden><span id="update-install-text">Скачать и установить</span></button>
+      <div class="card">
+        <div class="stack">
+          <label for="update-check"><strong id="update-installed" data-raw>Axiko</strong></label>
+          <div id="update-status" class="value" role="status"></div>
+        </div>
+        <div class="stack" id="update-offer" hidden>
+          <strong id="update-version"></strong>
+          <div id="update-size" class="value"></div>
+          <details id="update-details" open>
+            <summary>Что нового</summary>
+            <p id="update-notes" class="small" data-raw></p>
+          </details>
+          <p id="update-phone" class="value" hidden>Для установки откройте настройки Axiko на телефоне.</p>
+        </div>
+        <div class="section">
+          <button type="button" class="btn primary wide" id="update-install" data-icon="download" hidden><span id="update-install-text">Скачать и установить</span></button>
+          <button type="button" class="btn soft wide" id="update-check" data-icon="refresh" aria-labelledby="update-check-text" aria-controls="update-status update-offer" disabled>
+            <span id="update-check-text">Проверить обновления</span>
+          </button>
         </div>
       </div>
     </section>
