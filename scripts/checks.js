@@ -770,6 +770,18 @@ check('local model: answers a greeting', function () {
   return model.id + ', окно ' + P.agent.LocalLlm.INSTANCE.getWindow() + ' из ' + model.context + ': «' + out.text.slice(0, 60).replace(/\n/g, ' ') + '»';
 });
 
+check('local model: a clipped emoji survives the native JSON parser', function () {
+  var models = localModels();
+  if (!models.length) skip('нет скачанных моделей');
+  var emoji = '\ud83d\ude42';
+  var out = ask(models[0].id, [
+    { role: 'system', content: 'Reply with OK. ' + emoji.slice(1) },
+    { role: 'user', content: [{ type: 'text', text: emoji + ' ' + emoji.slice(0, 1) + '…' }] }
+  ], [], 2048);
+  expect(out.text.length > 0, 'пустой ответ');
+  return models[0].id;
+});
+
 check('local model: the main agent\'s real prompt and tools', function () {
   var models = localModels();
   if (!models.length) skip('нет скачанных моделей');

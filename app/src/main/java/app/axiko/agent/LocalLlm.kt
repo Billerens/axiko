@@ -26,6 +26,29 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
+ * A JS slice can leave half of a supplementary character in a message. LiteRT-LM 0.19.1
+ * parses the JNI string as UTF-8 JSON and aborts the process on an unpaired surrogate.
+ * Repair only the model's copy, keeping valid pairs and the common path allocation-free.
+ */
+internal fun String.forLiteRt(): String {
+    var fixed: StringBuilder? = null
+    var i = 0
+    while (i < length) {
+        val c = this[i]
+        if (c.isHighSurrogate() && i + 1 < length && this[i + 1].isLowSurrogate()) {
+            i += 2
+            continue
+        }
+        if (c.isSurrogate()) {
+            if (fixed == null) fixed = StringBuilder(this)
+            fixed[i] = '\uFFFD'
+        }
+        i++
+    }
+    return fixed?.toString() ?: this
+}
+
+/**
  * Language models that run on the phone itself (Google's LiteRT-LM runtime): free, private,
  * working without a network. To the rest of the app this is one more provider, "На устройстве":
  * its models are assigned to roles in Settings like any others, and they take tools the same
@@ -319,8 +342,10 @@ object LocalLlm {
     // ---- answering ----------------------------------------------------------------------------
 
     private fun plain(value: Any?): Any? = when (value) {
-        is JSONObject -> value.keys().asSequence().associateWith { plain(value.get(it)) }
+        // Parsing nested tool arguments can turn an escaped \uXXXX back into a lone surrogate.
+        is JSONObject -> value.keys().asSequence().associate { it.forLiteRt() to plain(value.get(it)) }
         is JSONArray -> (0 until value.length()).map { plain(value.get(it)) }
+        is String -> value.forLiteRt()
         JSONObject.NULL -> null
         else -> value
     }
@@ -333,7 +358,7 @@ object LocalLlm {
             for (i in 0 until content.length()) {
                 val part = content.optJSONObject(i) ?: continue
                 when (part.optString("type")) {
-                    "text" -> parts.add(Content.Text(part.optString("text")))
+                    "text" -> parts.add(Content.Text(part.optString("text").forLiteRt()))
                     "image_url" -> {
                         val data = part.optJSONObject("image_url")?.optString("url").orEmpty()
                         if (data.startsWith("data:")) {
@@ -344,7 +369,7 @@ object LocalLlm {
             }
             return Contents.of(parts)
         }
-        return Contents.of(if (content is String) content else "")
+        return Contents.of(if (content is String) content.forLiteRt() else "")
     }
 
     /**
@@ -394,7 +419,10 @@ object LocalLlm {
                 callNames[calls.getJSONObject(j).optString("id")] = calls.getJSONObject(j).getJSONObject("function").getString("name")
             }
         }
-        fun result(message: JSONObject) = Content.ToolResponse(callNames[message.optString("tool_call_id")] ?: "tool", message.optString("content"))
+        fun result(message: JSONObject) = Content.ToolResponse(
+            (callNames[message.optString("tool_call_id")] ?: "tool").forLiteRt(),
+            message.optString("content").forLiteRt(),
+        )
         fun turn(message: JSONObject): Message = when (message.optString("role")) {
             "assistant" -> {
                 val calls = ArrayList<ToolCall>()
@@ -404,7 +432,7 @@ object LocalLlm {
                         @Suppress("UNCHECKED_CAST")
                         val arguments = runCatching { plain(JSONObject(function.optString("arguments", "{}"))) as Map<String, Any?> }
                             .getOrDefault(emptyMap())
-                        calls.add(ToolCall(function.getString("name"), arguments))
+                        calls.add(ToolCall(function.getString("name").forLiteRt(), arguments))
                     }
                 }
                 Message.model(contents = contents(message), toolCalls = calls)
@@ -462,7 +490,7 @@ object LocalLlm {
             val kept = wire.drop(skip).map { turn(it) }
 
             val offered = (0 until tools.length()).map { index ->
-                val description = tools.getJSONObject(index).getJSONObject("function").toString()
+                val description = tools.getJSONObject(index).getJSONObject("function").toString().forLiteRt()
                 tool(
                     object : OpenApiTool {
                         override fun getToolDescriptionJsonString(): String = description
@@ -554,7 +582,7 @@ object LocalLlm {
         lastUse = System.currentTimeMillis()
         val out = JSONArray()
         for (i in 0 until texts.length()) {
-            val vector = engine.computeEmbedding(listOf(InputData.Text(texts.getString(i)))).embedding
+            val vector = engine.computeEmbedding(listOf(InputData.Text(texts.getString(i).forLiteRt()))).embedding
             out.put(JSONArray(vector.map { it.toDouble() }))
         }
         return out
